@@ -1,0 +1,23 @@
+# Reluva3D extraction audit (M0.1, preliminary)
+
+Pinned source: https://github.com/Eldricos/Reluva3D/tree/7b7266417432e418343005bd74ed7fd8b97f45d0
+
+Inspected upstream root CMakeLists.txt and src/{common,graphics,image,audio,backends}/CMakeLists.txt; previous review of shared and game-specific headers. This is a build-target audit, not yet a verified transitive include closure.
+
+| Batch | Candidate files (upstream relative) | Dependencies / notes |
+|---|---|---|
+| M1.1 | src/common/{types.h,bytes.h,stream.h,stream.cpp,log.h,log.cpp,fs.h,fs.cpp,config.h,config.cpp,text.h,text.cpp,serializer.h} | inspect includes and symbols individually; no SDL |
+| M1.2 | src/common/{archive,zip,inflate,stb_image}.*; src/image/{image,bmp}.* | third_party/stb; image links graphics upstream |
+| M1.3 | src/graphics/{gfx3d,gpu_compute,cursor,draw,font,palette,truetype,truetype_hinting}.* | common, stb_truetype; optional soft3d headers after include audit |
+| M1.4 | src/audio/{mixer,sound,stream,decode,compressed,wav,mp3,prologic}.* | common, minimp3, stb, dr_flac; inspect codec dependencies; tracker/directmusic deferred |
+| M1.5 | src/common/{system.h,events.h,headless_system.h,net.*}; src/backends/platform/sdl3/*; src/backends/graphics/sdl3/*; src/backends/networking/sockets/* | SDL3 release-3.4.14, graphics, common, sockets; Windows ws2_32/iphlpapi; preserve compiled shader headers |
+| M2 | src/graphics/glide/{pixel,glide_utils,raster_setup,pipeline,textures}.* | extract selected math after dependency audit; avoid full API emulation |
+| M4 | src/engines/unreal/{game/zones,render/lighting,render/level_view}.*; src/engines/idtech3/render/{world_renderer,light_grid}.* | reference/adapt; BSP and format coupling |
+| M5 | src/engines/{unreal/game,idtech3}/collision.*; AWE game/camera.* | reference; collision tied to legacy BSP |
+| M6 | src/engines/awe/{formats/model,formats/curves,game/animator,render/model_draw}.* | separate GR2 loaders from generic pose/skinning; new glTF import |
+| M8 | src/engines/awe/game/walk_grid.*; src/engines/idtech3/botlib/* | reference; fixed grid and AAS constraints |
+| M9 | src/engines/awe/render/{particles,sprite}.*; src/engines/unreal/audio/level_audio.* | adapt particle and sound logic, remove format/game dependencies |
+
+Exclude by default: src/emulation, launcher, original game modules as complete targets, VM hosting, legacy installer/CD support, historical networking protocols, video codecs. Upstream build also fetches ImGui v1.92.9b; defer until viewer/debug UI needed.
+
+For each imported file record exact path, pinned source revision, modifications and license; retain headers. Inspect third-party README/license files before copying. Verify include closure and build/tests per batch. No upstream implementation files have yet been copied.

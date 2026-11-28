@@ -4,8 +4,14 @@
 
 Modern technology. Vintage graphics.
 
-Retrogiva is a GPL-3.0-or-later engine for original retro 3D games, derived from Reluva3D. Initial target: late-1990s PC hardware-accelerated aesthetics (1997–2000, 3Dfx-inspired). C++20, CMake, SDL3 GPU, Blender/glTF. Windows first; Linux headless validation.
+GPL-3.0-or-later engine for original retro 3D games. Initial target: 1997–2000 PC hardware-accelerated aesthetics, especially 3Dfx. C++20, CMake, SDL3 GPU (planned), Blender/glTF (planned). Windows first; Linux headless validation.
 
-Status: M0 project initialization; no playable engine yet. See ROADMAP.md and docs/ for development plans as they are added.
+Current status: M0 bootstrap, not a playable engine. See [roadmap](ROADMAP.md), [architecture](docs/ARCHITECTURE.md), [extraction audit](docs/RELUVA_EXTRACTION.md) and [testing](docs/TESTING.md).
 
-Upstream: https://github.com/Eldricos/Reluva3D (retain upstream copyright and license notices). The project is private during early development.
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
+cmake --build build --config Debug
+ctest --test-dir build -C Debug --output-on-failure
+```
+
+Upstream: https://github.com/Eldricos/Reluva3D. Retain upstream copyright and license notices. Private during early development.

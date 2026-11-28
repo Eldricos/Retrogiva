@@ -1,0 +1,3 @@
+# Rendering specification
+
+Initial target: PC 3Dfx-inspired 1997–2000, not PS1 affine distortion or vertex jitter. Native SDL3 GPU with perspective-correct texturing, bilinear filtering, mipmaps, optional nearest, vertex lighting, baked lightmaps, fog, environment maps, alpha/additive blending. Suggested internal modes 640x480 and 800x600; optional widescreen. Evaluate RGB565 and position-dependent dithering from upstream Glide math. Final quantization is an approximation, not exact per-operation hardware behaviour. Avoid PBR, normal maps and modern effects by default. Visual acceptance requires hardware tests. Art budgets are not hardware limits.

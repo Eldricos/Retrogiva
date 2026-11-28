@@ -1,0 +1,12 @@
+# Testing
+
+Use CTest and synthetic fixtures; keep tests independent of commercial game data. Linux GCC and Clang Debug/Release for assistant-side tests; Windows MSVC Debug/Release through CI and local milestone checks. Headless tests for gameplay, math, collision and resource loading; physical GPU, audio, input, Blender integration and gameplay feel need targeted local validation.
+
+M0 bootstrap: two distinct tests (version and invalid argument), passed on GCC 14.2 and Clang 17, Debug and Release: 8 executions, zero failures. CMake 3.31.6. No SDL or GPU tested. Direct GitHub access from local shell unavailable (DNS); connector used for repository access. CI results not yet verified.
+
+Commands:
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
+cmake --build build --config Debug
+ctest --test-dir build -C Debug --output-on-failure
+```

@@ -1,0 +1,9 @@
+# Decisions
+
+- 001: Retrogiva name (Retro Engine Technology for Rendering Original Games Inspired by Vintage Aesthetics); game unnamed.
+- 002: Separate GPL-3.0-or-later repository, private until stable and owner approves publication.
+- 003: C++20/CMake/SDL3 GPU, Windows first, Linux headless tests.
+- 004: Blender/glTF, no historical game resource dependency.
+- 005: 3Dfx-inspired late-1990s rendering, room-based indoor world, simple original-game components.
+- 006: Pin Reluva3D 7b7266417432e418343005bd74ed7fd8b97f45d0; incremental extraction, retain notices and initially preserve imported include paths and namespace.
+- 007: Assistant-side tests and CI first; owner tests at milestones. Standalone dependency-free bootstrap before SDL integration. Physics and glTF library selections deferred.
