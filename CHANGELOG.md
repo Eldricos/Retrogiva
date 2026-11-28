@@ -29,3 +29,9 @@
 - Vendored minimp3, stb_vorbis and dr_flac with notices.
 - Added retrogiva_audio and nine regression topics (35 total). M1.3 CI passed (owner confirmed); M1.4 CI pending.
 - Next: M1.5 SDL3 platform integration after validation.
+
+## 0.1.0-dev — M1.5
+- Imported 15 platform/backend/network/shader files and pinned SDL3 release-3.4.14.
+- Added optional full SDL3 build, retained default headless build; runtime window and silent audio lifecycle, compute factory registration.
+- Expanded CI to eight jobs; 39 headless / 40 full tests. M1.4 CI passed (owner confirmed); M1.5 CI pending.
+- Next: M1.6 first GPU scene and physical hardware validation.

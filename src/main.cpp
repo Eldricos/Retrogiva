@@ -1,16 +1,69 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <iostream>
 #include <string_view>
+#include "common/headless_system.h"
+#if RETROGIVA_HAS_SDL3
+#include "backends/platform/sdl3/sdl_system.h"
+#include "backends/graphics/sdl3/sdl_compute.h"
+#include "graphics/gpu_compute.h"
+#include "audio/mixer.h"
+#endif
 
-int main(int argc, char **argv) {
-    if (argc == 2 && std::string_view(argv[1]) == "--version") {
-        std::cout << "Retrogiva 0.1.0-dev\n";
+#if RETROGIVA_HAS_SDL3
+namespace {
+int runPlatform(bool smoke) {
+    reluva::SdlSystem sys;
+    if(auto err=sys.init()) {std::cerr<<err.message<<'\n';return 1;}
+    sys.setWindowTitle("Retrogiva");
+    reluva::gfx::setComputeFactory(reluva::makeSdlCompute);
+    if(auto err=sys.initGraphics(640,480,reluva::PixelFormat::kRGBA32)){
+        reluva::gfx::setComputeFactory({});std::cerr<<err.message<<'\n';return 1;
+    }
+    reluva::Surface surface;surface.create(640,480,reluva::PixelFormat::kRGBA32);
+    for(size_t i=0;i<surface.pixels.size();i+=4){
+        surface.pixels[i]=24;surface.pixels[i+1]=32;surface.pixels[i+2]=40;surface.pixels[i+3]=255;
+    }
+    reluva::audio::Mixer mixer(sys.audioRate());
+    auto audioError=reluva::audio::startMixerOutput(sys,mixer);
+    if(audioError)std::cerr<<"Audio unavailable: "<<audioError.message<<'\n';
+    if(smoke && audioError){sys.stopAudio();reluva::gfx::setComputeFactory({});return 1;}
+    bool quit=false;
+    do {
+        reluva::Event event;
+        while(sys.pollEvent(event)){
+            if(event.type==reluva::EventType::kQuit || event.type==reluva::EventType::kReturnToLauncher ||
+               (event.type==reluva::EventType::kKeyDown && event.key==reluva::key::kEscape))quit=true;
+        }
+        if(sys.quitRequested())quit=true;
+        if(!quit)sys.updateScreen(surface);
+        sys.delayMillis(smoke?30:8);
+    }while(!quit&&!smoke);
+    sys.stopAudio(); // mixer must outlive the callback
+    reluva::gfx::setComputeFactory({});
+    return 0;
+}
+}
+#endif
+
+int main(int argc,char **argv){
+    const std::string_view arg=argc==2?argv[1]:"";
+    if(argc==2&&arg=="--version"){std::cout<<"Retrogiva 0.1.0-dev\n";return 0;}
+    if(argc==2&&arg=="--backend"){
+#if RETROGIVA_HAS_SDL3
+        std::cout<<"SDL3\n";
+#else
+        std::cout<<"headless\n";
+#endif
         return 0;
     }
-    if (argc != 1) {
-        std::cerr << "Usage: retrogiva [--version]\n";
-        return 2;
-    }
-    std::cout << "Retrogiva bootstrap: renderer not yet integrated.\n";
-    return 0;
+#if RETROGIVA_HAS_SDL3
+    if(argc==1||arg=="--platform-smoke")return runPlatform(argc==2);
+#else
+    if(argc==1){std::cout<<"Retrogiva headless bootstrap.\n";return 0;}
+#endif
+    std::cerr<<"Usage: retrogiva [--version|--backend";
+#if RETROGIVA_HAS_SDL3
+    std::cerr<<"|--platform-smoke";
+#endif
+    std::cerr<<"]\n";return 2;
 }

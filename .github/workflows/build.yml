@@ -9,9 +9,15 @@ jobs:
       matrix:
         os: [windows-latest, ubuntu-latest]
         config: [Debug, Release]
+        headless: ['ON', 'OFF']
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=${{ matrix.config }}
-      - run: cmake --build build --config ${{ matrix.config }} --parallel
+      - name: Install SDL Linux build dependencies
+        if: runner.os == 'Linux' && matrix.headless == 'OFF'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libpulse-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxkbcommon-dev libwayland-dev wayland-protocols libegl1-mesa-dev libgl1-mesa-dev libdrm-dev libgbm-dev libudev-dev
+      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=${{ matrix.config }} -DRETROGIVA_HEADLESS=${{ matrix.headless }}
+      - run: cmake --build build --config ${{ matrix.config }} --parallel 2
       - run: ctest --test-dir build -C ${{ matrix.config }} --output-on-failure
