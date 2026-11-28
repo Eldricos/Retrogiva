@@ -5,3 +5,9 @@
 - Recorded architecture, roadmap, licensing, testing and preliminary upstream target dependency audit.
 - Added C++20 standalone bootstrap and two CTest checks; GCC and Clang Debug/Release all pass (8 executions).
 - No renderer or upstream engine implementation imported yet. Next: M1.1 file-level core include/symbol closure and extraction.
+
+## 0.1.0-dev — M1.1
+- Imported 15 unchanged Reluva3D core files, including MD5 dependency of filesystem.
+- Added retrogiva_core static library and eight regression tests.
+- M0 CI passed (owner confirmed). M1.1 CI pending.
+- Next: M1.2 archive/image dependency closure, after M1.1 validation.

@@ -10,3 +10,6 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
 cmake --build build --config Debug
 ctest --test-dir build -C Debug --output-on-failure
 ```
+
+## M1.1
+M0 CI passed (owner confirmed). Added eight core CTest topics (bytes, streams, serializer, config, filesystem, text, types, logging), plus existing bootstrap tests. Linux/Windows CI is the validation gate for this import; results pending. No local compilation claimed for this batch.

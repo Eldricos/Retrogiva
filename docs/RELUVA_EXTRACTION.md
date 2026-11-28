@@ -21,3 +21,24 @@ Inspected upstream root CMakeLists.txt and src/{common,graphics,image,audio,back
 Exclude by default: src/emulation, launcher, original game modules as complete targets, VM hosting, legacy installer/CD support, historical networking protocols, video codecs. Upstream build also fetches ImGui v1.92.9b; defer until viewer/debug UI needed.
 
 For each imported file record exact path, pinned source revision, modifications and license; retain headers. Inspect third-party README/license files before copying. Verify include closure and build/tests per batch. No upstream implementation files have yet been copied.
+
+## M1.1 import
+All 15 files below copied unchanged from the pinned revision; GPL-3.0-or-later notices retained. The include closure adds md5.h/.cpp because fs.cpp uses Md5. No SDL or external libraries needed; logging uses platform standard headers and Threads::Threads.
+
+- src/common/types.h
+- src/common/bytes.h
+- src/common/stream.h
+- src/common/stream.cpp
+- src/common/log.h
+- src/common/log.cpp
+- src/common/fs.h
+- src/common/fs.cpp
+- src/common/config.h
+- src/common/config.cpp
+- src/common/text.h
+- src/common/text.cpp
+- src/common/serializer.h
+- src/common/md5.h
+- src/common/md5.cpp
+
+The original reluva namespace, INI global section and legacy path helpers remain intact for compatibility. MD5 is for non-security file identification only. Retrogiva's own settings schema will be defined separately. Tests cover representative functionality, not exhaustive malformed-input hardening.
