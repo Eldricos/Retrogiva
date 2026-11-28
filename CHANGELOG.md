@@ -17,3 +17,9 @@
 - Added retrogiva_image and six regression topics (16 total).
 - M1.1 CI passed (owner confirmed); M1.2 CI pending.
 - Next: M1.3 shared graphics and renderer after validation.
+
+## 0.1.0-dev — M1.3
+- Imported 16 graphics source/header files and stb_truetype with attribution.
+- Added retrogiva_graphics, moved palette ownership, included header-only software rasterizer and camera utilities.
+- Added ten graphics tests (26 total). M1.2 CI passed (owner confirmed); M1.3 CI pending.
+- Next: M1.4 audio dependency closure and extraction after validation.

@@ -16,3 +16,6 @@ M0 CI passed (owner confirmed). Added eight core CTest topics (bytes, streams, s
 
 ## M1.2
 M1.1 CI passed (owner confirmed). Six new resource topics: directory, priority, zip, compression, images, bitmap. 16 total tests per configuration. Synthetic ZIP and BMP, PNG/TGA round trips, CRC and Adler failures, size limit and truncated input tests. JPEG decoding included but no JPEG fixture yet. CI pending; no local build claimed.
+
+## M1.3
+M1.2 CI passed (owner confirmed). Ten graphics topics: matrices, waves, drawing, palette, cursor, font, compute, rasterizer, camera, truetype. 26 total tests per configuration. TrueType test checks initial state and invalid signature only, not actual font rendering; compute test verifies factory dispatch, not GPU. CI pending; no local compilation claimed.
