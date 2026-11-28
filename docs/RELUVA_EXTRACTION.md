@@ -42,3 +42,6 @@ All 15 files below copied unchanged from the pinned revision; GPL-3.0-or-later n
 - src/common/md5.cpp
 
 The original reluva namespace, INI global section and legacy path helpers remain intact for compatibility. MD5 is for non-security file identification only. Retrogiva's own settings schema will be defined separately. Tests cover representative functionality, not exhaustive malformed-input hardening.
+
+## M1.2 import
+Unchanged GPL-3.0-or-later files: src/common/{archive.h,archive.cpp,zip.h,zip.cpp,inflate.h,inflate.cpp,stb_image.cpp}, src/image/{image.h,image.cpp,bmp.h,bmp.cpp}, src/graphics/{palette.h,palette.cpp}. The BMP loader requires Palette, imported early rather than pulling the full graphics library. stb_image.h and LICENSE copied from pinned third_party/stb; README adapted to current subset. stb_image v2.30, dual MIT/public domain, compiled once in retrogiva_core. Separate retrogiva_image target links core and includes palette.cpp; later graphics integration must avoid duplicate symbols. ZIP is read-only, stored/DEFLATE, CRC checked, no Zip64/encryption. Directory archives index on open. No comprehensive hostile-file hardening or allocation budget yet; use trusted assets and add limits before accepting untrusted packs.

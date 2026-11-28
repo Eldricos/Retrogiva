@@ -11,3 +11,9 @@
 - Added retrogiva_core static library and eight regression tests.
 - M0 CI passed (owner confirmed). M1.1 CI pending.
 - Next: M1.2 archive/image dependency closure, after M1.1 validation.
+
+## 0.1.0-dev — M1.2
+- Imported archive, ZIP, inflate, image and BMP code plus palette dependency and vendored stb_image/license.
+- Added retrogiva_image and six regression topics (16 total).
+- M1.1 CI passed (owner confirmed); M1.2 CI pending.
+- Next: M1.3 shared graphics and renderer after validation.

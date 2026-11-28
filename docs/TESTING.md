@@ -13,3 +13,6 @@ ctest --test-dir build -C Debug --output-on-failure
 
 ## M1.1
 M0 CI passed (owner confirmed). Added eight core CTest topics (bytes, streams, serializer, config, filesystem, text, types, logging), plus existing bootstrap tests. Linux/Windows CI is the validation gate for this import; results pending. No local compilation claimed for this batch.
+
+## M1.2
+M1.1 CI passed (owner confirmed). Six new resource topics: directory, priority, zip, compression, images, bitmap. 16 total tests per configuration. Synthetic ZIP and BMP, PNG/TGA round trips, CRC and Adler failures, size limit and truncated input tests. JPEG decoding included but no JPEG fixture yet. CI pending; no local build claimed.
