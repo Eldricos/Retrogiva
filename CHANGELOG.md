@@ -39,3 +39,8 @@
 ## 0.1.0-dev — M1.5.1
 - Fix Linux SDL3 CI configuration failure caused by missing XScreenSaver development headers; expand Linux dependency installation using SDL documentation.
 - M1.5 initial CI: six of eight jobs passed; both Linux full builds blocked before compilation. Corrected CI pending.
+
+## 0.1.0-dev — M1.6
+- Added procedural indoor GPU demo, textured room and rotating cube, camera controls, filtering/fog/culling toggles, diagnostic HUD and generated tone.
+- Full executable defaults to demo; dummy platform smoke retained separately.
+- Four headless demo tests (43 headless / 44 full). M1.5.1 CI verified successful; M1.6 CI and real GPU validation pending.

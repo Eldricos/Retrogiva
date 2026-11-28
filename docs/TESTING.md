@@ -28,3 +28,6 @@ M1.4 CI passed (owner confirmed). Four new headless-compatible tests (addresses,
 
 ## M1.5.1
 Run 46195290988: six of eight jobs passed, including both Windows SDL3 builds and all headless builds. Linux SDL3 Debug and Release failed during SDL CMake configuration at missing XSCRNSAVER. Added libxss-dev and other commonly needed SDL Linux development packages (XTest, GLES, libdecor, D-Bus, IBus, USB, PipeWire, FriBidi, Thai) based on https://wiki.libsdl.org/SDL3/README-linux. No engine source or test changes; retain full functionality and all eight jobs. Corrected CI pending.
+
+## M1.6
+M1.5.1 CI success verified (46195964769). Four headless demo tests: geometry/winding, deterministic textures, camera and tone. 43 headless / 44 full tests. Existing dummy platform smoke remains separate; real GPU demo not run in CI. Hardware: full build with RETROGIVA_HEADLESS=OFF, run retrogiva --demo; check room, rotating cube, HUD, WASD and mouse, F filtering, G fog, C culling, R reset, T tone, Tab mouse release, Esc exit. Report GPU name, visible issues, sound and shutdown. Camera room bounds only, no cube collision or gameplay. CI pending; no local build claimed.
