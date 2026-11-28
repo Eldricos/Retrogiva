@@ -19,3 +19,6 @@ M1.1 CI passed (owner confirmed). Six new resource topics: directory, priority, 
 
 ## M1.3
 M1.2 CI passed (owner confirmed). Ten graphics topics: matrices, waves, drawing, palette, cursor, font, compute, rasterizer, camera, truetype. 26 total tests per configuration. TrueType test checks initial state and invalid signature only, not actual font rendering; compute test verifies factory dispatch, not GPU. CI pending; no local compilation claimed.
+
+## M1.4
+M1.3 CI passed (owner confirmed). Nine audio topics: wav, decode, streams, mixer, controls, resampling, queue, effects, headless. 35 total tests per configuration. WAV positive round trip, compressed invalid-input rejection only (positive MP3/Vorbis/FLAC fixtures deferred), mixer and stream behavior, filter impulse and effects lifecycle. No physical device, spatial audio or reverb acoustic validation yet. CI pending; no local compilation claimed.

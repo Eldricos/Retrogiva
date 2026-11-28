@@ -23,3 +23,9 @@
 - Added retrogiva_graphics, moved palette ownership, included header-only software rasterizer and camera utilities.
 - Added ten graphics tests (26 total). M1.2 CI passed (owner confirmed); M1.3 CI pending.
 - Next: M1.4 audio dependency closure and extraction after validation.
+
+## 0.1.0-dev — M1.4
+- Imported 15 audio files and four platform interface headers, including Pro Logic dependency and headless System.
+- Vendored minimp3, stb_vorbis and dr_flac with notices.
+- Added retrogiva_audio and nine regression topics (35 total). M1.3 CI passed (owner confirmed); M1.4 CI pending.
+- Next: M1.5 SDL3 platform integration after validation.
