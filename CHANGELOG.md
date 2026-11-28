@@ -35,3 +35,7 @@
 - Added optional full SDL3 build, retained default headless build; runtime window and silent audio lifecycle, compute factory registration.
 - Expanded CI to eight jobs; 39 headless / 40 full tests. M1.4 CI passed (owner confirmed); M1.5 CI pending.
 - Next: M1.6 first GPU scene and physical hardware validation.
+
+## 0.1.0-dev — M1.5.1
+- Fix Linux SDL3 CI configuration failure caused by missing XScreenSaver development headers; expand Linux dependency installation using SDL documentation.
+- M1.5 initial CI: six of eight jobs passed; both Linux full builds blocked before compilation. Corrected CI pending.
