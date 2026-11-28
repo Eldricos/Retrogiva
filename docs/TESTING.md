@@ -31,3 +31,6 @@ Run 46195290988: six of eight jobs passed, including both Windows SDL3 builds an
 
 ## M1.6
 M1.5.1 CI success verified (46195964769). Four headless demo tests: geometry/winding, deterministic textures, camera and tone. 43 headless / 44 full tests. Existing dummy platform smoke remains separate; real GPU demo not run in CI. Hardware: full build with RETROGIVA_HEADLESS=OFF, run retrogiva --demo; check room, rotating cube, HUD, WASD and mouse, F filtering, G fog, C culling, R reset, T tone, Tab mouse release, Esc exit. Report GPU name, visible issues, sound and shutdown. Camera room bounds only, no cube collision or gameplay. CI pending; no local build claimed.
+
+## M2.1
+M1.6 CI success independently verified (46196404529). Physical hardware results not provided. Four retro tests: exhaustive 65536 RGB565 round trips, dither period/endpoints/mean, buffer validation/alpha, profile definitions. 47 headless / 48 full tests per configuration. Demo texture modes and 800x600 launch need hardware verification. No shader changes. CI pending; no local compilation claimed.

@@ -44,3 +44,8 @@
 - Added procedural indoor GPU demo, textured room and rotating cube, camera controls, filtering/fog/culling toggles, diagnostic HUD and generated tone.
 - Full executable defaults to demo; dummy platform smoke retained separately.
 - Four headless demo tests (43 headless / 44 full). M1.5.1 CI verified successful; M1.6 CI and real GPU validation pending.
+
+## 0.1.0-dev — M2.1
+- Added RGB565 CPU reference and 4x4 ordered dither, texture colour comparisons, profile definitions and 800x600 mode.
+- Four new headless tests; 47 headless / 48 full. M1.6 CI verified; hardware validation still outstanding.
+- Next: M2.2 GPU framebuffer quantization and regenerated shaders, then material pipeline.

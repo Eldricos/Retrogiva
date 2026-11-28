@@ -10,7 +10,7 @@
 #endif
 
 #if RETROGIVA_HAS_SDL3
-namespace retrogiva::demo {int run();}
+namespace retrogiva::demo {int run(int width,int height); }
 namespace {
 int runPlatform(bool smoke) {
     reluva::SdlSystem sys;
@@ -58,14 +58,15 @@ int main(int argc,char **argv){
         return 0;
     }
 #if RETROGIVA_HAS_SDL3
-    if(argc==1||(argc==2&&arg=="--demo"))return retrogiva::demo::run();
+    if(argc==1||(argc==2&&arg=="--demo"))return retrogiva::demo::run(640,480);
+    if(argc==2&&arg=="--demo-800")return retrogiva::demo::run(800,600);
     if(argc==2&&arg=="--platform-smoke")return runPlatform(true);
 #else
     if(argc==1){std::cout<<"Retrogiva headless bootstrap.\n";return 0;}
 #endif
     std::cerr<<"Usage: retrogiva [--version|--backend";
 #if RETROGIVA_HAS_SDL3
-    std::cerr<<"|--demo|--platform-smoke";
+    std::cerr<<"|--demo|--demo-800|--platform-smoke";
 #endif
     std::cerr<<"]\n";return 2;
 }
