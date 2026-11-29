@@ -58,3 +58,6 @@ M2.6 CI independently verified successful (46289241267), but browser blocked ZIP
 
 ## M2.6.2
 M2.6.1 run 46290099979: shader job passed, all eight build jobs failed at CMake parse before compiling. Inline SDL release comment swallowed FetchContent_Declare closing parenthesis. Move comment to separate line and restore closing parenthesis. Security gates unchanged; corrected CI pending.
+
+## M2.6.3
+M2.6.2 run 46290353104 independently verified: all eight builds and tests passed; package failed on unavailable Defender. Linux ClamAV final gate added; Windows candidate is unvalidated and expires in one day. 67/68 tests unchanged. CI scanner installation and database updates unverified; no actual malware scan yet.

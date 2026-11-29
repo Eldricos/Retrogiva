@@ -1,0 +1,79 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Verify the Windows candidate, scan its exact bytes, then finalize reports."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+from datetime import datetime, timezone
+
+def digest(path):
+    return hashlib.file_digest(path.open("rb"), "sha256").hexdigest()
+
+def inventory(root):
+    result = {}
+    for path in root.rglob("*"):
+        if path.is_symlink():
+            raise ValueError(f"Symlink in candidate: {path}")
+        if path.is_file():
+            result[path.relative_to(root).as_posix()] = digest(path)
+        elif not path.is_dir():
+            raise ValueError(f"Nonregular file: {path}")
+    return result
+
+def verify(root):
+    actual = inventory(root)
+    actual.pop("SHA256SUMS.txt")
+    expected = {}
+    for line in (root / "SHA256SUMS.txt").read_text(encoding="ascii").splitlines():
+        match = re.fullmatch(r"([0-9a-f]{64})  (.+)", line)
+        if not match or match[2] in expected:
+            raise ValueError("Malformed checksum manifest")
+        expected[match[2]] = match[1]
+    if actual != expected or "retrogiva.exe" not in actual:
+        raise ValueError("Candidate inventory or checksums differ")
+    meta = json.loads((root / "BUILD-PROVENANCE.json").read_text(encoding="utf-8-sig"))
+    if meta["executable_sha256"] != actual["retrogiva.exe"]:
+        raise ValueError("Executable provenance mismatch")
+    if meta["commit"] != os.environ["GITHUB_SHA"] or meta["run_id"] != os.environ["GITHUB_RUN_ID"]:
+        raise ValueError("Candidate is from a different build")
+    if meta["defender_status"] not in ("clean", "unavailable"):
+        raise ValueError("Unexpected Defender status")
+    if meta["defender_status"] == "clean" and meta["defender_scan_exit_code"] != 0:
+        raise ValueError("Defender scan not clean")
+    return actual, meta
+
+def main():
+    root = Path(sys.argv[1]).resolve()
+    db = Path(sys.argv[2]).resolve()
+    before, meta = verify(root)
+    version = subprocess.check_output(["clamscan", "--database", str(db), "--version"], text=True).strip()
+    scan = subprocess.run(["clamscan", "--database", str(db), "--recursive", "--infected", str(root)],
+                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    print(version)
+    print(scan.stdout)
+    if scan.returncode != 0:
+        raise SystemExit(f"ClamAV detected a threat or failed (exit {scan.returncode}); no final package")
+    if not re.search(r"(?m)^Infected files:\s*0\s*$", scan.stdout):
+        raise ValueError("Missing clean scan summary")
+    count = re.search(r"(?m)^Scanned files:\s*(\d+)\s*$", scan.stdout)
+    if not count or int(count[1]) < len(before) + 1:
+        raise ValueError("Incomplete scan")
+    after, _ = verify(root)
+    if before != after:
+        raise ValueError("Candidate changed during scan")
+    (root / "CLAMAV-SCAN.txt").write_text(version + "\n" + scan.stdout, encoding="utf-8")
+    meta["clamav_version"] = version
+    meta["clamav_scan_exit_code"] = scan.returncode
+    meta["clamav_scan_utc"] = datetime.now(timezone.utc).isoformat()
+    meta["clamav_scanned_executable_sha256"] = before["retrogiva.exe"]
+    (root / "BUILD-PROVENANCE.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+    final = inventory(root)
+    final.pop("SHA256SUMS.txt")
+    (root / "SHA256SUMS.txt").write_text("".join(f"{h}  {p}\n" for p,h in sorted(final.items())), encoding="ascii")
+    print("PACKAGE_SECURITY PASS", before["retrogiva.exe"])
+
+if __name__ == "__main__":
+    main()

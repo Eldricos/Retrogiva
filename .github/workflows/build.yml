@@ -50,13 +50,47 @@ jobs:
           cmake -S . -B build "-DCMAKE_BUILD_TYPE=${{ matrix.config }}" "-DRETROGIVA_HEADLESS=OFF" "-DRETROGIVA_SHADER_HEADER:FILEPATH=${PWD}/generated/retrogiva_generated_shaders.h"
       - run: cmake --build build --config ${{ matrix.config }} --parallel 2
       - run: ctest --test-dir build -C ${{ matrix.config }} --output-on-failure
-      - name: Audit and scan Windows hardware validation package
+      - name: Prepare Windows candidate and check Defender if available
         if: runner.os == 'Windows' && matrix.config == 'Release' && matrix.headless == 'OFF' && github.event_name != 'pull_request'
         shell: pwsh
         run: ./scripts/package-windows.ps1
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: runner.os == 'Windows' && matrix.config == 'Release' && matrix.headless == 'OFF' && github.event_name != 'pull_request'
         with:
-          name: retrogiva-m2-windows-x64
+          name: retrogiva-windows-candidate-UNVALIDATED
+          retention-days: 1
           path: package/
+          if-no-files-found: error
+  package-security:
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: retrogiva-windows-candidate-UNVALIDATED
+          path: candidate
+      - name: Install ClamAV
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clamav clamav-freshclam
+      - name: Verify and scan candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          db="$(mktemp -d)"
+          trap 'rm -rf "$db"' EXIT
+          printf 'DatabaseDirectory %s\nDatabaseMirror database.clamav.net\n' "$db" > "$db/freshclam.conf"
+          freshclam --config-file="$db/freshclam.conf" --stdout
+          test -s "$db/daily.cvd" || test -s "$db/daily.cld"
+          test -s "$db/main.cvd" || test -s "$db/main.cld"
+          python3 scripts/scan-package.py candidate "$db"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: retrogiva-m2-windows-x64
+          path: candidate/
           if-no-files-found: error

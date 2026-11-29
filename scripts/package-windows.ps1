@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Windows CI packaging. Fail closed on missing scanner, detection, or scan error.
+# Windows CI candidate preparation. Final publication requires Linux ClamAV.
 param([string]$Build = "build", [string]$Output = "package")
 $ErrorActionPreference = "Stop"
 $exe = (Resolve-Path "$Build/Release/retrogiva.exe").Path
@@ -37,35 +37,42 @@ $deps = & $dumpbin.FullName /DEPENDENTS $binary 2>&1
 if ($LASTEXITCODE -ne 0) { throw "Dependency inspection failed" }
 $deps | Set-Content "$dest/DEPENDENCIES.txt"
 $deps | Write-Host
-# Defender must be active and report a successful custom scan. Do not
-# disable protection, add exclusions, suppress detections, or force-enable
-# services on a runner where the provider has disabled them.
-$status = Get-MpComputerStatus
-if (-not $status.AntivirusEnabled -or -not $status.RealTimeProtectionEnabled) { throw "Defender protection unavailable on this runner" }
-$scanner = Get-ChildItem "$env:ProgramData/Microsoft/Windows Defender/Platform/*/MpCmdRun.exe" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-if (-not $scanner) { $scanner = Get-Item "$env:ProgramFiles/Windows Defender/MpCmdRun.exe" -ErrorAction SilentlyContinue }
-if (-not $scanner) { throw "Defender scanner unavailable" }
-& $scanner.FullName -SignatureUpdate
-if ($LASTEXITCODE -ne 0) { throw "Defender signature update failed: $LASTEXITCODE" }
-$status = Get-MpComputerStatus
-$scan = & $scanner.FullName -Scan -ScanType 3 -File $dest -DisableRemediation 2>&1
-$code = $LASTEXITCODE
-$scan | Write-Host
-if ($code -ne 0) { throw "Defender scan unsuccessful or threat detected: $code" }
-if (-not (Test-Path $binary) -or (Get-FileHash $binary -Algorithm SHA256).Hash.ToLowerInvariant() -ne $hash) { throw "Executable changed during scan" }
-# Scan output and version are evidence of this scan, not a guarantee.
-$scan | Set-Content "$dest/DEFENDER-SCAN.txt"
+# An unavailable Defender is recorded, not treated as a clean scan.
+# Linux ClamAV is mandatory for final artifact publication.
+$status = $null
+$defender = "unavailable"
+$code = $null
+if (Get-Command Get-MpComputerStatus -ErrorAction SilentlyContinue) {
+    try { $status = Get-MpComputerStatus } catch { Write-Warning "Cannot query Defender status: $_" }
+}
+if ($status -and $status.AntivirusEnabled -and $status.RealTimeProtectionEnabled) {
+    $scanner = Get-ChildItem "$env:ProgramData/Microsoft/Windows Defender/Platform/*/MpCmdRun.exe" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    if (-not $scanner) { $scanner = Get-Item "$env:ProgramFiles/Windows Defender/MpCmdRun.exe" -ErrorAction SilentlyContinue }
+    if (-not $scanner) { throw "Active Defender scanner unavailable" }
+    & $scanner.FullName -SignatureUpdate
+    if ($LASTEXITCODE -ne 0) { throw "Defender signature update failed: $LASTEXITCODE" }
+    $status = Get-MpComputerStatus
+    $scan = & $scanner.FullName -Scan -ScanType 3 -File $dest -DisableRemediation 2>&1
+    $code = $LASTEXITCODE
+    $scan | Write-Host
+    if ($code -ne 0) { throw "Defender scan unsuccessful or threat detected: $code" }
+    $scan | Set-Content "$dest/DEFENDER-SCAN.txt"
+    $defender = "clean"
+} else {
+    "Defender unavailable; no Defender scan performed. Mandatory ClamAV gate pending." | Set-Content "$dest/DEFENDER-SCAN.txt"
+}
+if (-not (Test-Path $binary) -or (Get-FileHash $binary -Algorithm SHA256).Hash.ToLowerInvariant() -ne $hash) { throw "Executable changed during preparation" }
 @{
     repository=$env:GITHUB_REPOSITORY; commit=$commit; run_id=$env:GITHUB_RUN_ID;
     run_attempt=$env:GITHUB_RUN_ATTEMPT; runner_image=$env:ImageVersion;
     sdl_commit=$sdlCommit; executable_sha256=$hash;
     signature_status=$sig.Status.ToString();
-    defender_engine=$status.AMEngineVersion; defender_signatures=$status.AntivirusSignatureVersion;
-    scan_exit_code=$code; scan_utc=(Get-Date).ToUniversalTime().ToString("o")
+    defender_status=$defender; defender_engine=$status.AMEngineVersion; defender_signatures=$status.AntivirusSignatureVersion;
+    defender_scan_exit_code=$code; prepared_utc=(Get-Date).ToUniversalTime().ToString("o")
 } | ConvertTo-Json | Set-Content "$dest/BUILD-PROVENANCE.json"
 & $binary --version
 if ($LASTEXITCODE -ne 0) { throw "Packaged executable failed" }
-Get-ChildItem $dest -File -Recurse | Sort-Object FullName | ForEach-Object {
+@(Get-ChildItem $dest -File -Recurse | Sort-Object FullName | ForEach-Object {
     $relative = [IO.Path]::GetRelativePath($dest,$_.FullName).Replace('\','/')
     "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant())  $relative"
-} | Set-Content "$dest/SHA256SUMS.txt" -Encoding ascii
+}) | Set-Content "$dest/SHA256SUMS.txt" -Encoding ascii

@@ -91,3 +91,8 @@
 ## 0.1.0-dev — M2.6.2
 - Fix CMake syntax error introduced when pinning SDL: release comment consumed closing parenthesis.
 - No changes to package security checks or rendering. Corrected CI pending.
+
+## 0.1.0-dev — M2.6.3
+- Record Defender unavailability and require independent Linux ClamAV scan before final Windows package publication. Active Defender failures still block.
+- Verify candidate inventory, checksums and provenance before/after scan, record scanner version and regenerate manifest. Unvalidated staging artifact expires in one day.
+- M2.6.2 builds/tests passed; security gate blocked. M2.6.3 CI pending.

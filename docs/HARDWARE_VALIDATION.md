@@ -14,3 +14,5 @@ No installer, no bundled Vulkan driver or MSVC runtime. Package is a development
 
 ## Package integrity
 If the browser or antivirus blocks the package, stop and report the exact warning. Do not bypass protection. Check GitHub artifact ZIP SHA256 and extracted SHA256SUMS.txt, review DEFENDER-SCAN.txt, DEPENDENCIES.txt and BUILD-PROVENANCE.json. Executable remains unsigned. Scan evidence is not a guarantee of safety. See PACKAGE_SECURITY.md.
+
+Use only final artifact retrogiva-m2-windows-x64 from successful package-security job; never use candidate-UNVALIDATED. Review CLAMAV-SCAN.txt and Defender status (unavailable is not a clean Defender result). If blocked again, stop; seek vendor review.
