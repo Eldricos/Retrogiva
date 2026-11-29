@@ -11,3 +11,5 @@
 - 008: Close M2 on tested Windows RTX 2080/Vulkan configuration; SDL VSync state changes confirmed, uncapped physical presentation remains a non-blocking limitation. Preserve security gate. See M2_ACCEPTANCE.md. Begin M3 next.
 
 - 009: Select cgltf v1.15 MIT, pinned and vendored, for SDL-independent glTF parsing. Retain existing image and graphics subsystems. First batch metadata-only, no untrusted asset support claim.
+
+- 010: Opt-in RGB baked lightmap convention RG_LM_ material prefix plus core occlusionTexture on TEXCOORD_1, strength 1; use independent clamp/bilinear/no-mip texture slot, share source image. Provisional until Blender exporter integration. Ordinary glTF AO is not a lightmap.

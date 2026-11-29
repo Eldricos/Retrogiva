@@ -24,6 +24,7 @@ struct StaticPrimitive {
     std::vector<uint32_t> indices;
     reluva::gfx::Vec3 minimum{},maximum{};
     int material=-1; // source material index, not yet converted
+    bool hasUv2=false;
 };
 struct StaticMesh {
     std::string name;
@@ -63,7 +64,7 @@ struct ImportedTexture {
 };
 struct ImportedMaterial {
     material::Material value; // texture IDs remain zero until binding
-    int baseTexture=-1,emissiveTexture=-1;
+    int baseTexture=-1,emissiveTexture=-1,lightmapTexture=-1;
     bool gltfUnlit=false;
 };
 struct MaterialAssets {

@@ -90,6 +90,9 @@ bool importGlbMaterials(std::span<const uint8_t> bytes,MaterialAssets &out,std::
         result.textures.push_back(texture);
     }
     int white=-1;
+    // Lightmap variants share image bytes but always use clamp and bilinear
+    // without mipmaps to avoid atlas bleed. Cache by decoded image index.
+    std::vector<int> lightmapSlots(result.images.size(),-1);
     for(size_t i=0;i<d->materials_count;++i){
         const auto &src=d->materials[i];ImportedMaterial m;auto &v=m.value;
         v.name="gltf-"+std::to_string(i)+(src.name?std::string("-")+src.name:"");
@@ -107,9 +110,29 @@ bool importGlbMaterials(std::span<const uint8_t> bytes,MaterialAssets &out,std::
         v.cutoff=std::min(1.f,src.alpha_cutoff);
         if(src.alpha_cutoff>1)result.warnings.push_back("Alpha cutoff above one clamped to one");
         if(!textureSlot(p.base_color_texture,*d,m.baseTexture))return fail("Base texture requires unsupported UV set or transform");
+        // Explicit authoring convention: material name starts RG_LM_ and
+        // core occlusionTexture carries a baked RGB multiplier on UV1.
+        // Ordinary glTF AO remains ignored, never silently treated as RGB light.
+        const bool lightmapped=src.name&&std::strncmp(src.name,"RG_LM_",6)==0;
+        if(lightmapped){
+            const auto &lm=src.occlusion_texture;
+            if(v.surface!=material::SurfaceMode::opaque||m.gltfUnlit)return fail("Lightmap material must be opaque and lit");
+            if(!lm.texture||lm.texcoord!=1||lm.has_transform||lm.scale!=1.f)
+                return fail("RG_LM_ requires occlusionTexture on TEXCOORD_1 with strength 1 and no transform");
+            const auto slot=size_t(lm.texture-d->textures);
+            if(slot>=d->textures_count)return fail("Invalid lightmap texture slot");
+            const int image=result.textures[slot].image;
+            if(image<0||size_t(image)>=lightmapSlots.size())return fail("Invalid lightmap image");
+            auto &cached=lightmapSlots[size_t(image)];
+            if(cached<0){
+                ImportedTexture tex;tex.image=image;tex.sampler.clamp=true;tex.sampler.mipmaps=false;
+                cached=int(result.textures.size());result.textures.push_back(tex);
+            }
+            m.lightmapTexture=cached;
+        }
         if(src.has_pbr_specular_glossiness||src.has_transmission||src.has_volume||src.has_clearcoat||src.has_sheen||
             src.has_specular||src.has_ior||src.has_iridescence||src.has_anisotropy||src.has_dispersion||src.has_diffuse_transmission||
-            src.normal_texture.texture||src.occlusion_texture.texture||p.metallic_roughness_texture.texture)
+            src.normal_texture.texture||(!lightmapped&&src.occlusion_texture.texture)||p.metallic_roughness_texture.texture)
             result.warnings.push_back("Material "+std::to_string(i)+": PBR properties not mapped");
         float strength=src.has_emissive_strength?src.emissive_strength.emissive_strength:1.f;
         if(!std::isfinite(strength)||strength<0)return fail("Invalid emissive strength");
@@ -145,7 +168,7 @@ bool bindMaterial(const MaterialAssets &assets,int index,std::span<const reluva:
         if(slot<0||size_t(slot)>=assets.textures.size()||size_t(slot)>=ids.size()||!ids[size_t(slot)])return false;
         id=ids[size_t(slot)];return true;
     };
-    if(!bind(m.baseTexture,v.base)||!bind(m.emissiveTexture,v.emissive)||!material::valid(v))return false;
+    if(!bind(m.baseTexture,v.base)||!bind(m.emissiveTexture,v.emissive)||!bind(m.lightmapTexture,v.lightmap)||!material::valid(v))return false;
     out=std::move(v);return true;
 }
 bool importStaticAsset(std::span<const uint8_t> bytes,StaticAsset &out,std::string &error,int sceneIndex){
@@ -153,6 +176,10 @@ bool importStaticAsset(std::span<const uint8_t> bytes,StaticAsset &out,std::stri
     if(!importStaticScene(bytes,result.scene,error,sceneIndex)||!importGlbMaterials(bytes,result.surfaces,error))return false;
     for(const auto &mesh:result.scene.geometry.meshes)for(const auto &p:mesh.primitives){
         if(p.material< -1||(p.material>=0&&size_t(p.material)>=result.surfaces.materials.size())){error="Invalid primitive material index";return false;}
+        if(p.material>=0&&result.surfaces.materials[size_t(p.material)].lightmapTexture>=0){
+            if(!p.hasUv2){error="Lightmapped primitive missing TEXCOORD_1";return false;}
+            for(const auto &v:p.vertices)for(float uv:v.uv2)if(uv<0||uv>1){error="Lightmap UV outside unit atlas";return false;}
+        }
     }
     out=std::move(result);return true;
 }

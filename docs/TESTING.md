@@ -82,3 +82,6 @@ M3.2 run 46311837259 independently verified all 10 jobs passed, 17 files scanned
 
 ## M3.4
 M3.3 CI run 46314333584 independently verified all ten jobs passed; 17 files scanned zero detections. Five glb_materials topics: images (synthetic PNG and original generated 2x1 JPEG, shared image), materials (base factors, alpha, unlit, binding/fallback), samplers, emission and rejected. Existing material tests retained. 87 headless/88 full tests, 700 planned executions. CI pending; no local compilation or GPU import claimed.
+
+## M3.5
+M3.4 CI run 46315514560 independently verified all ten jobs passed; 17 files scanned, zero detections. Four tests: static_glb.secondaryUv, glb_materials.lightmaps, lightmapRejected, lightmapIntegration. Cover normalized and float UV2, missing/invalid accessor, shared lightmap slot, binding, fog draw order, invalid material/atlas and combined asset import. 91 headless/92 full tests, 732 planned executions. CI pending, no local compilation or real Blender/GPU test claimed.

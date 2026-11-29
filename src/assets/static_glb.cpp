@@ -80,21 +80,23 @@ bool importStaticGlb(std::span<const uint8_t> bytes,StaticGeometry &out,std::str
         for(size_t pi=0;pi<m.primitives_count;++pi){
             const auto &p=m.primitives[pi];
             if(p.type!=cgltf_primitive_type_triangles||p.has_draco_mesh_compression||p.targets_count)return fail("Unsupported primitive topology or compression/morph targets");
-            const cgltf_accessor *pos=nullptr,*normal=nullptr,*uv=nullptr,*color=nullptr;
+            const cgltf_accessor *pos=nullptr,*normal=nullptr,*uv=nullptr,*uv2=nullptr,*color=nullptr;
             for(size_t ai=0;ai<p.attributes_count;++ai){
                 const auto &a=p.attributes[ai];
                 const cgltf_accessor **slot=nullptr;
                 if(a.type==cgltf_attribute_type_position)slot=&pos;
                 else if(a.type==cgltf_attribute_type_normal)slot=&normal;
                 else if(a.type==cgltf_attribute_type_texcoord&&a.index==0)slot=&uv;
+                else if(a.type==cgltf_attribute_type_texcoord&&a.index==1)slot=&uv2;
                 else if(a.type==cgltf_attribute_type_color&&a.index==0)slot=&color;
                 else if(a.type==cgltf_attribute_type_joints||a.type==cgltf_attribute_type_weights)return fail("Skin attributes unsupported");
                 if(slot){if(*slot||!a.data)return fail("Duplicate or missing attribute");*slot=a.data;}
             }
-            Reader rp,rn,rt,rc,ri;
+            Reader rp,rn,rt,rt2,rc,ri;
             if(!floats(pos,cgltf_type_vec3)||!reader(pos,*d,rp)||rp.count>maxVertices-totalVertices)return fail("Invalid POSITION accessor or vertex budget");
             if(normal&&(!floats(normal,cgltf_type_vec3)||!reader(normal,*d,rn)||rn.count!=rp.count))return fail("Invalid NORMAL accessor");
             if(uv&&(uv->type!=cgltf_type_vec2||(!floats(uv,cgltf_type_vec2)&&!normalizedUnsigned(uv))||!reader(uv,*d,rt)||rt.count!=rp.count))return fail("Invalid TEXCOORD_0 accessor");
+            if(uv2&&(uv2->type!=cgltf_type_vec2||(!floats(uv2,cgltf_type_vec2)&&!normalizedUnsigned(uv2))||!reader(uv2,*d,rt2)||rt2.count!=rp.count))return fail("Invalid TEXCOORD_1 accessor");
             if(color&&((color->type!=cgltf_type_vec3&&color->type!=cgltf_type_vec4)||
                 (!floats(color,color->type)&&!normalizedUnsigned(color))||!reader(color,*d,rc)||rc.count!=rp.count))return fail("Invalid COLOR_0 accessor");
             size_t indexCount=rp.count;
@@ -107,7 +109,7 @@ bool importStaticGlb(std::span<const uint8_t> bytes,StaticGeometry &out,std::str
             }
             if(indexCount%3||indexCount>maxIndices-totalIndices)return fail("Invalid triangle index count or budget");
             totalVertices+=rp.count;totalIndices+=indexCount;
-            StaticPrimitive primitive;
+            StaticPrimitive primitive;primitive.hasUv2=uv2!=nullptr;
             if(p.material)primitive.material=int(p.material-d->materials);
             primitive.vertices.resize(rp.count);
             for(size_t i=0;i<rp.count;++i){
@@ -116,6 +118,7 @@ bool importStaticGlb(std::span<const uint8_t> bytes,StaticGeometry &out,std::str
                 v.normal[1]=1;
                 if(normal&&!finiteValues(rn,i,v.normal,3))return fail("Nonfinite normal");
                 if(uv&&!finiteValues(rt,i,v.uv,2))return fail("Nonfinite UV");
+                if(uv2&&!finiteValues(rt2,i,v.uv2,2))return fail("Nonfinite secondary UV");
                 float rgba[4]={1,1,1,1};
                 if(color&&!finiteValues(rc,i,rgba,cgltf_num_components(color->type)))return fail("Nonfinite color");
                 for(size_t c=0;c<4;++c)v.color[c]=uint8_t(std::lround(std::clamp(rgba[c],0.f,1.f)*255.f));

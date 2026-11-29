@@ -111,6 +111,20 @@ void badScene(){
     auto f=sceneFixture(R"("nodes":[{"mesh":0}])");StaticScene s;std::string e;
     check(!importStaticScene(glb(f.json,f.bin),s,e,0),"invalid selection");
 }
+void secondaryUv(){
+    auto x=fixture();
+    replace(x.json,R"("TEXCOORD_0":2)",R"("TEXCOORD_0":2,"TEXCOORD_1":5)");
+    replace(x.json,R"(],"materials":[{}])",R"(,{"bufferView":0,"byteOffset":24,"componentType":5123,"normalized":true,"count":3,"type":"VEC2"}],"materials":[{}])");
+    // UV0 points at the same buffer, UV1 points at a separate float buffer in second fixture.
+    auto g=load(x);auto &p=g.meshes[0].primitives[0];
+    check(p.hasUv2&&p.vertices[1].uv2[0]==1&&p.vertices[2].uv2[1]==1,"normalized UV2");
+    auto y=x;replace(y.json,R"("TEXCOORD_1":5)",R"("TEXCOORD_1":0)");reject(y);
+    y=x;replace(y.json,R"("TEXCOORD_1":5)",R"("TEXCOORD_1":4)");reject(y);
+    y=x;replace(y.json,R"("byteOffset":24,"componentType":5123,"normalized":true,"count":3,"type":"VEC2"}],"materials")",R"("byteOffset":24,"componentType":5123,"normalized":true,"count":2,"type":"VEC2"}],"materials")");reject(y);
+    y=x;replace(y.json,R"("byteOffset":24,"componentType":5123,"normalized":true,"count":3,"type":"VEC2"}],"materials")",R"("byteOffset":0,"componentType":5126,"count":3,"type":"VEC2"}],"materials")");
+    g=load(y);check(g.meshes[0].primitives[0].vertices[0].uv2[0]==-1&&g.meshes[0].primitives[0].vertices[1].uv[0]==1,"independent float UV2");
+    check(!load(fixture()).meshes[0].primitives[0].hasUv2,"missing UV2 flag");
+}
 int main(int argc,char**argv){try{if(argc!=2)return 2;std::string_view t=argv[1];
-    if(t=="indexed")indexed();else if(t=="sequential")sequential();else if(t=="defaults")defaults();else if(t=="bounds")bounds();else if(t=="unsupported")unsupported();else if(t=="hierarchy")hierarchy();else if(t=="selection")selection();else if(t=="mirrored")mirrored();else if(t=="badScene")badScene();else return 2;
+    if(t=="indexed")indexed();else if(t=="sequential")sequential();else if(t=="defaults")defaults();else if(t=="bounds")bounds();else if(t=="unsupported")unsupported();else if(t=="hierarchy")hierarchy();else if(t=="selection")selection();else if(t=="mirrored")mirrored();else if(t=="badScene")badScene();else if(t=="secondaryUv")secondaryUv();else return 2;
     return 0;}catch(const std::exception&e){std::cerr<<e.what()<<'\n';return 1;}}

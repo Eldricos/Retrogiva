@@ -126,3 +126,7 @@
 ## 0.1.0-dev — M3.4
 - Import embedded PNG/JPEG, shared image slots, retro material factors, alpha modes, unlit, emission and approximate samplers; bind uploaded texture IDs separately.
 - Add combined static asset loader, vertex alpha and emissive tint, five tests (87/88). M3.3 CI passed; M3.4 CI pending. No runtime GPU upload yet.
+
+## 0.1.0-dev — M3.5
+- Import and validate TEXCOORD_1, explicit RGB baked lightmap associations, shared atlas sampler variants and combined asset validation.
+- Four new tests, 91 headless/92 full. M3.4 CI passed; M3.5 CI pending. No GPU rendering or Blender exporter changes.

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "assets/gltf.h"
 #include <cmath>
+#include <bit>
 #include <iostream>
 #include <stdexcept>
 #include <string_view>
@@ -67,6 +68,48 @@ void rejected(){
     reject(glb(imageFields(p.size())+R"(,"textures":[{"source":0}],"materials":[{"pbrMetallicRoughness":{"baseColorTexture":{"index":0,"texCoord":1}}}])",p));
     p[0]=0;reject(glb(imageFields(p.size()),p));
 }
+void lightmaps(){
+    auto p=png();auto a=load(glb(imageFields(p.size())+R"(,"textures":[{"source":0},{"source":0}],"materials":[{"name":"RG_LM_Wall","occlusionTexture":{"index":0,"texCoord":1}},{"name":"RG_LM_Floor","occlusionTexture":{"index":1,"texCoord":1}},{"name":"ordinary","occlusionTexture":{"index":0,"texCoord":1}}])",p));
+    check(a.images.size()==1&&a.textures.size()==3&&a.materials[0].lightmapTexture==2&&a.materials[1].lightmapTexture==2&&a.materials[2].lightmapTexture==-1,"shared lightmap slot and opt-in");
+    check(a.textures[2].sampler.clamp&&!a.textures[2].sampler.mipmaps&&!a.textures[2].sampler.nearest,"atlas sampler");
+    Material m;Instance i;i.mesh=1;i.indexCount=3;std::vector<reluva::gfx::TextureId> ids{10,11,12};
+    check(bindMaterial(a,0,ids,m)&&m.lightmap==12,"lightmap binding");
+    auto d=passes(m,i,0,{{.1f,.2f,.3f},1,10});
+    check(d.size()==3&&d[0].fogFar==0&&d[1].texture==12&&d[1].texGen==TexGen::kUv2&&d[1].state.src==Blend::kDstColor&&d[1].state.dst==Blend::kZero&&d[1].state.depthEqual&&!d[1].state.depthWrite&&d[2].fogOverlay&&d[2].fogFar==10,"lightmap and fog order");
+    check(passes(m,i,0).size()==2,"no fog pass when disabled");
+    check(!bindMaterial(a,0,std::span<const reluva::gfx::TextureId>(ids.data(),2),m),"missing lightmap upload");
+    check(bindMaterial(a,2,ids,m)&&m.lightmap==0&&passes(m,i,0).size()==1,"ordinary fallback");
+}
+void lightmapRejected(){
+    auto p=png();
+    for(auto material:{
+        R"({"name":"RG_LM_A"})",
+        R"({"name":"RG_LM_A","occlusionTexture":{"index":0}})",
+        R"({"name":"RG_LM_A","occlusionTexture":{"index":0,"texCoord":1,"strength":0.5}})",
+        R"({"name":"RG_LM_A","alphaMode":"BLEND","occlusionTexture":{"index":0,"texCoord":1}})",
+        R"({"name":"RG_LM_A","extensions":{"KHR_materials_unlit":{}},"occlusionTexture":{"index":0,"texCoord":1}})"
+    }){
+        auto b=glb(imageFields(p.size())+R"(,"textures":[{"source":0}],"materials":[)"+material+"]",p);
+        MaterialAssets a;std::string e;check(!importGlbMaterials(b,a,e)&&a.materials.empty()&&!e.empty(),"bad lightmap rejected");
+    }
+}
+std::vector<uint8_t> lightmapAsset(bool uv2,bool outside=false){
+    std::vector<uint8_t> bin;
+    for(float v:{0.f,0.f,0.f,1.f,0.f,0.f,0.f,1.f,0.f})word(bin,std::bit_cast<uint32_t>(v));
+    for(float v:{0.f,0.f,outside?1.5f:1.f,0.f,0.f,1.f})word(bin,std::bit_cast<uint32_t>(v));
+    auto p=png();bin.insert(bin.end(),p.begin(),p.end());
+    std::string fields=R"("buffers":[{"byteLength":)"+std::to_string(bin.size())+
+      R"(}],"bufferViews":[{"buffer":0,"byteLength":36},{"buffer":0,"byteOffset":36,"byteLength":24},{"buffer":0,"byteOffset":60,"byteLength":)"+std::to_string(p.size())+
+      R"(}],"accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3"},{"bufferView":1,"componentType":5126,"count":3,"type":"VEC2"}],"images":[{"bufferView":2,"mimeType":"image/png"}],"textures":[{"source":0}],"materials":[{"name":"RG_LM_Wall","occlusionTexture":{"index":0,"texCoord":1}}],"meshes":[{"primitives":[{"material":0,"attributes":{"POSITION":0)"+(uv2?std::string(R"(,"TEXCOORD_1":1)"):std::string())+R"(}}]}],"nodes":[{"mesh":0}])";
+    return glb(fields,bin);
+}
+void lightmapIntegration(){
+    StaticAsset a;std::string e;
+    if(!importStaticAsset(lightmapAsset(true),a,e))throw std::runtime_error(e);
+    check(a.scene.instances.size()==1&&a.scene.geometry.meshes[0].primitives[0].hasUv2&&a.surfaces.materials[0].lightmapTexture==1,"combined asset");
+    check(!importStaticAsset(lightmapAsset(false),a,e)&&a.scene.geometry.meshes.empty()&&!e.empty(),"missing UV2 rejected");
+    check(!importStaticAsset(lightmapAsset(true,true),a,e)&&a.scene.geometry.meshes.empty()&&!e.empty(),"atlas bounds rejected");
+}
 int main(int argc,char **argv){try{if(argc!=2)return 2;std::string_view t=argv[1];
-    if(t=="images")images();else if(t=="materials")materials();else if(t=="samplers")samplers();else if(t=="emission")emission();else if(t=="rejected")rejected();else return 2;
+    if(t=="images")images();else if(t=="materials")materials();else if(t=="samplers")samplers();else if(t=="emission")emission();else if(t=="rejected")rejected();else if(t=="lightmaps")lightmaps();else if(t=="lightmapRejected")lightmapRejected();else if(t=="lightmapIntegration")lightmapIntegration();else return 2;
     return 0;}catch(const std::exception&e){std::cerr<<e.what()<<'\n';return 1;}}
