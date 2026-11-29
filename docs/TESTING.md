@@ -55,3 +55,6 @@ M2.5 CI independently verified success (46228409225). Four new render_config tes
 
 ## M2.6.1
 M2.6 CI independently verified successful (46289241267), but browser blocked ZIP. Added mandatory Windows package security checks and audit reports. 67/68 existing tests unchanged. New package checks run only on full Windows Release non-PR builds. Defender availability on hosted runner unverified; no upload if unavailable or scan fails. No local Windows scan or actual malware analysis performed. CI pending.
+
+## M2.6.2
+M2.6.1 run 46290099979: shader job passed, all eight build jobs failed at CMake parse before compiling. Inline SDL release comment swallowed FetchContent_Declare closing parenthesis. Move comment to separate line and restore closing parenthesis. Security gates unchanged; corrected CI pending.

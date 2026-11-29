@@ -87,3 +87,7 @@
 - Hardened package workflow: immutable action/SDL refs, no persisted credentials, Windows metadata, reduced package, licenses, dependency report, checksum manifest and unsigned provenance metadata.
 - Require successful Defender update/custom scan before upload; fail closed if unavailable.
 - M2.6 CI passed; browser warning cause unresolved. M2.6.1 CI and hardware acceptance pending.
+
+## 0.1.0-dev — M2.6.2
+- Fix CMake syntax error introduced when pinning SDL: release comment consumed closing parenthesis.
+- No changes to package security checks or rendering. Corrected CI pending.
