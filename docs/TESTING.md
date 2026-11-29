@@ -103,3 +103,6 @@ CI 46322807196 all eleven jobs passed; Windows Release full 100/100 verified fro
 
 ## M4.1
 Three indoor_world tests: indexing, fallback, rejected. 102 headless/103 full expected, 820 planned CTest executions. Additional native world inspection assertion on existing Blender fixture. CI pending; no local compilation claimed. M4.2 room boundaries next.
+
+### M4.1.1
+Run 46325747044 failed before jobs started. Workflow insertion used a JavaScript replacement string containing dollar-apostrophe (regex end anchor followed by shell quote), which expanded to the original suffix and duplicated/truncated YAML. Reconstruct from accepted M3 workflow, use literal replacement callback and grep -Ex for whole-line check. Preserve both world assertions and all existing gates. Retry pending.

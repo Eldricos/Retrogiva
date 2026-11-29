@@ -149,3 +149,6 @@
 
 ## 0.1.0-dev — M4.1
 - Add indoor world indexing, explicit room membership and unassigned fallback, native world inspection and Blender fixture CI assertion. Three new tests; viewer rendering unchanged. CI pending.
+
+## 0.1.0-dev — M4.1.1
+- Repair corrupted CI workflow insertion; retain exact world report assertions and all prior jobs. No C++ changes.

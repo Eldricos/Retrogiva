@@ -79,56 +79,12 @@ jobs:
       - run: blender --background --factory-startup --python-exit-code 1 --python tests/blender_export_smoke.py -- generated/blender-smoke.glb
       - run: exporter-build/retrogiva-tool --validate-glb generated/blender-smoke.glb
       - name: Inspect exported indoor world
-        run: |
-          set -o pipefail
-          exporter-build/retrogiva-tool --inspect-world generated/blender-smoke.glb | tee generated/world-report.txt
-          grep -Fx 'WORLD PASS rooms=1 portals=0 unassignedObjects=0 unassignedRender=0' generated/world-report.txt
-          grep -E '^ROOM 1 id=room_a node=[0-9]+ objects=5 render=3
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: github.event_name != 'pull_request'
-        with:
-          name: retrogiva-blender-exporter
-          path: generated/retrogiva-exporter.zip
-          if-no-files-found: error
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: retrogiva-m3-scene
-          path: generated/blender-smoke.glb
-          if-no-files-found: error
-  package-security:
-    if: github.event_name != 'pull_request'
-    needs: [build, blender-exporter]
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          name: retrogiva-windows-candidate-UNVALIDATED
-          path: candidate
-      - name: Install ClamAV
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y clamav clamav-freshclam
-      - name: Verify and scan candidate
         shell: bash
         run: |
           set -euo pipefail
-          db="$(mktemp -d)"
-          trap 'rm -rf "$db"' EXIT
-          printf 'DatabaseDirectory %s\nDatabaseMirror database.clamav.net\n' "$db" > "$db/freshclam.conf"
-          freshclam --config-file="$db/freshclam.conf" --stdout
-          test -s "$db/daily.cvd" || test -s "$db/daily.cld"
-          test -s "$db/main.cvd" || test -s "$db/main.cld"
-          python3 scripts/scan-package.py candidate "$db"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: retrogiva-m3-windows-x64
-          path: candidate/
-          if-no-files-found: error
- generated/world-report.txt
+          exporter-build/retrogiva-tool --inspect-world generated/blender-smoke.glb | tee generated/world-report.txt
+          grep -Fx 'WORLD PASS rooms=1 portals=0 unassignedObjects=0 unassignedRender=0' generated/world-report.txt
+          grep -Ex 'ROOM 1 id=room_a node=[0-9]+ objects=5 render=3' generated/world-report.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: github.event_name != 'pull_request'
         with:
