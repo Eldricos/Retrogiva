@@ -49,3 +49,6 @@ M2.3 CI success independently verified (46226744929). Seven new material tests: 
 
 ## M2.5
 M2.4 CI independently verified success (46227768233). Five new atmosphere tests (fog, lights, flicker, steam, composition); updated material.layers expectation. 63 headless / 64 full tests. Fragment shader changed; matching CI shader artifact needed. CPU tests do not execute GPU. Manual checks: G off/linear/exponential, H animated local lighting, J steam, M material panels and fog across lightmap layers. No local compilation or physical verification; CI pending.
+
+## M2.6
+M2.5 CI independently verified success (46228409225). Four new render_config tests (presets, config, comparison, capture); 67 headless / 68 full. Windows full Release uploads retrogiva-m2-windows-x64 package after CTest. GPU test is opt-in, not CI. See HARDWARE_VALIDATION.md. Local compilation and hardware validation outstanding; M2.6 CI pending. Resolution changes require relaunch. PPM screenshots exclude HUD; no PNG encoder added.

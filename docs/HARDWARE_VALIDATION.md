@@ -1,0 +1,13 @@
+# Retrogiva M2 hardware validation
+Internal development package. GPL-3.0-or-later; corresponding source is in Eldricos/Retrogiva at the commit in COMMIT.txt. Windows x64, Vulkan-capable GPU and current drivers, Microsoft Visual C++ 2015–2022 x64 redistributable if needed. No Blender assets required. Extract the complete artifact and open PowerShell in its folder.
+
+1. Run `./retrogiva.exe --gpu-verify`. Report GPU line and all MODE/GPU_VERIFY lines. Three 64x64 PPM files are saved; existing gpu-mode-N.ppm files in this directory are overwritten. Exit 0 indicates exact RGB agreement; exit 1 indicates failure. Test uses asymmetric known RGBA input and all three framebuffer modes, gamma 1, no overlay.
+2. Run `./retrogiva.exe --demo-640`. Check room, rotating cube, HUD, camera WASD/mouse, Tab release/capture, T audio, R reset, Esc exit.
+3. P cycles frame colour; O texture colour; F five samplers. Check stable dither in screen pixels, filtering changes and clean HUD.
+4. G cycles fog; M material panels; H local lights and flicker; J steam; C culling. Check grille holes, glass, reflection, lightmap and fog, emissive scrolling, steam occlusion. Known steam limitation: opaque non-cutout geometry only.
+5. I toggles integer scaling; L smooth/sharp; V VSync; U fullscreen; resize window, check 4:3 aspect and exit fullscreen. Alt+Enter also supported.
+6. B cycles reference / late90s / sharp. All non-resolution settings change immediately; profile resolution applies at next launch. K saves pre-HUD PPM screenshot (capture-N.ppm). Report FPS and any glitches.
+7. Exit normally, launch with no arguments to verify saved settings and profile resolution. Also explicitly run --demo-800 for 800x600. Settings saved to retrogiva.ini in working directory; delete that file to reset.
+8. Report results and any errors. Capture images may be supplied for inspection. CI does not run a physical GPU test.
+
+No installer, no bundled Vulkan driver or MSVC runtime. Package is a development test build, not a production distribution.

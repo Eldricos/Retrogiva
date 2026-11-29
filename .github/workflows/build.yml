@@ -46,3 +46,21 @@ jobs:
           cmake -S . -B build "-DCMAKE_BUILD_TYPE=${{ matrix.config }}" "-DRETROGIVA_HEADLESS=OFF" "-DRETROGIVA_SHADER_HEADER:FILEPATH=${PWD}/generated/retrogiva_generated_shaders.h"
       - run: cmake --build build --config ${{ matrix.config }} --parallel 2
       - run: ctest --test-dir build -C ${{ matrix.config }} --output-on-failure
+      - name: Assemble Windows hardware validation package
+        if: runner.os == 'Windows' && matrix.config == 'Release' && matrix.headless == 'OFF'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force package | Out-Null
+          Copy-Item build/Release/retrogiva.exe package/
+          Copy-Item LICENSE package/
+          Copy-Item docs/HARDWARE_VALIDATION.md package/README.md
+          Copy-Item third_party package/third_party -Recurse
+          git rev-parse HEAD | Set-Content package/COMMIT.txt
+          & package/retrogiva.exe --version
+          if ($LASTEXITCODE -ne 0) { throw "Packaged executable failed" }
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Windows' && matrix.config == 'Release' && matrix.headless == 'OFF'
+        with:
+          name: retrogiva-m2-windows-x64
+          path: package/
+          if-no-files-found: error

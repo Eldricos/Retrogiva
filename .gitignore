@@ -6,3 +6,7 @@
 *.pdb
 /saves/
 /local-assets/
+
+retrogiva.ini
+capture-*.ppm
+gpu-mode-*.ppm

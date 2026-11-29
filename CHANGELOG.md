@@ -77,3 +77,8 @@
 - Added atmospheric settings, exponential fog, final layered-material fog overlay, ranked local vertex lights, deterministic flicker and analytical steam demo.
 - Five new tests (63 headless / 64 full); M2.4 CI verified, M2.5 CI pending.
 - Next M2.6 rendering profiles and hardware validation.
+
+## 0.1.0-dev — M2.6
+- Unified persistent rendering profiles, live preset switching (resolution on restart), PPM capture and opt-in GPU/CPU framebuffer comparison.
+- Windows CI hardware validation package and checklist; four new tests (67 headless / 68 full).
+- M2.5 CI verified; M2.6 CI and hardware acceptance pending before M3.

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "demo/scene.h"
 #include "graphics/retro.h"
+#include "graphics/render_config.h"
+#include <filesystem>
 #include "graphics/material.h"
 #include <cmath>
 #include "backends/platform/sdl3/sdl_system.h"
@@ -62,9 +64,13 @@ struct AudioGuard {System &sys;~AudioGuard(){sys.stopAudio();}};
 struct ComputeGuard {~ComputeGuard(){setComputeFactory({});}};
 }
 int run(int width,int height){
+    Config ini;auto err=ini.load("retrogiva.ini");if(err)std::cerr<<err.message<<'\n';
+    auto config=retro::readConfig(ini);
+    if(!width){width=config.width;height=config.height;}
+    else{config.width=width;config.height=height;}
     SdlSystem sys;
     if(auto e=sys.init()){std::cerr<<e.message<<'\n';return 1;}
-    sys.setWindowTitle("Retrogiva — M2.5 atmospheric demonstration");
+    sys.setWindowTitle("Retrogiva — M2.6 rendering validation");
     setComputeFactory(makeSdlCompute);ComputeGuard compute;
     Renderer3D *r=nullptr;
     if(auto e=sys.init3D(width,height,r)){std::cerr<<"GPU initialization failed: "<<e.message<<'\n';return 1;}
@@ -76,14 +82,16 @@ int run(int width,int height){
     auto audioError=audio::startMixerOutput(sys,mixer);
     if(audioError)std::cerr<<"Audio unavailable: "<<audioError.message<<'\n';
     auto beep=std::make_shared<audio::Sound>(tone());
-    int colorMode=0,frameMode=2;
-    int sampling=2;
-    DisplayOptions display;
+    int colorMode=int(config.texture),frameMode=int(config.frame);
+    int sampling=int(config.sampling);
+    DisplayOptions display=config.display;
+    sys.setDisplayOptions(display);
     auto applyDisplay=[&]{display.fullscreen=(SDL_GetWindowFlags(sys.window())&SDL_WINDOW_FULLSCREEN)!=0;sys.setDisplayOptions(display);};
     applyDisplay();
     r->setFrameColorMode(static_cast<FrameColorMode>(frameMode));
-    Camera cam;bool quit=false,cull=true,relative=true,showMaterials=true,localLights=true,steam=true;
-    int fogMode=1;
+    Camera cam;bool quit=false,cull=config.cull,relative=true,showMaterials=config.materials,localLights=config.lights,steam=config.steam;
+    int fogMode=config.fog;
+    bool capture=false;unsigned captures=0;
     bool w=false,a=false,s=false,d=false;
     sys.setRelativeMouse(true);
     Surface overlay;overlay.create(width,height,PixelFormat::kRGBA32);
@@ -107,6 +115,13 @@ int run(int width,int height){
                     case 'p':frameMode=(frameMode+1)%3;r->setFrameColorMode(static_cast<FrameColorMode>(frameMode));break;
                     case 'o':colorMode=(colorMode+1)%3;break;
                     case 'g':fogMode=(fogMode+1)%3;break;
+                    case 'b':{
+                        config=retro::preset(static_cast<retro::Profile>((int(config.profile)+1)%3));
+                        colorMode=int(config.texture);frameMode=int(config.frame);sampling=int(config.sampling);
+                        fogMode=config.fog;cull=config.cull;showMaterials=config.materials;localLights=config.lights;steam=config.steam;
+                        display=config.display;applyDisplay();r->setFrameColorMode(config.frame);
+                        std::cout<<"Profile "<<retro::name(config.profile)<<" (resolution on next launch)\n";break;}
+                    case 'k':capture=true;break;
                     case 'h':localLights=!localLights;break;
                     case 'j':steam=!steam;break;
                     case 'm':showMaterials=!showMaterials;break;
@@ -170,7 +185,7 @@ int run(int width,int height){
         for(const auto &draw:draws)if(!draw.state.depthWrite&&!draw.state.depthEqual)r->draw(draw);
         std::fill(overlay.pixels.begin(),overlay.pixels.end(),uint8_t(0));
         ++frames;if(now-report>=1000){fps=unsigned(frames*1000ull/(now-report));frames=0;report=now;}
-        font::drawText(overlay,8,8,"RETROGIVA M2.5 | "+std::to_string(width)+"x"+std::to_string(height)+" | "+std::to_string(fps)+" FPS",{255,255,255});
+        font::drawText(overlay,8,8,"RETROGIVA M2.6 | "+std::to_string(width)+"x"+std::to_string(height)+" | "+std::to_string(fps)+" FPS",{255,255,255});
         font::drawText(overlay,8,21,std::string(retro::name(static_cast<retro::Sampling>(sampling)))+" | FOG "+(fogMode==0?"OFF":fogMode==1?"LINEAR":"EXP")+" | CULL "+(cull?"ON":"OFF"),{255,220,160});
         font::drawText(overlay,8,34,std::string("O: TEXTURE COLOR ")+(colorMode==0?"RGBA8888":colorMode==1?"RGB565":"RGB565 DITHER"),{255,220,160});
         font::drawText(overlay,8,47,std::string("P: FRAME COLOR ")+(frameMode==0?"RGBA8888":frameMode==1?"RGB565":"RGB565 DITHER"),{255,220,160});
@@ -180,10 +195,24 @@ int run(int width,int height){
         font::drawText(overlay,8,99,std::string("H: LIGHTS ")+(localLights?"ON":"OFF")+" | J: STEAM "+(steam?"ON":"OFF"),{255,220,160});
         font::drawText(overlay,8,height-28,"WASD MOVE / MOUSE LOOK / F FILTER / G FOG / C CULL",{255,255,255});
         font::drawText(overlay,8,height-15,"R RESET / T TONE / TAB MOUSE / ESC EXIT",{255,255,255});
+        font::drawText(overlay,8,112,"B: PROFILE / K: CAPTURE | "+std::string(retro::name(config.profile)),{255,220,160});
+        if(capture)r->captureNextFrame();
         r->endFrame(&overlay);
+        if(capture){
+            capture=false;std::vector<uint8_t> pixels;
+            std::filesystem::path path;
+            do{path="capture-"+std::to_string(++captures)+".ppm";}while(std::filesystem::exists(path));
+            if(r->takeCapture(pixels)&&retro::writePpm(path,width,height,pixels))std::cout<<"Captured "<<path.string()<<'\n';
+            else std::cerr<<"Framebuffer capture failed\n";
+        }
         sys.delayMillis(1);
     }
     sys.setRelativeMouse(false);
+    config.frame=static_cast<FrameColorMode>(frameMode);config.texture=static_cast<FrameColorMode>(colorMode);
+    config.sampling=static_cast<retro::Sampling>(sampling);config.fog=fogMode;config.cull=cull;
+    config.materials=showMaterials;config.lights=localLights;config.steam=steam;
+    display.fullscreen=(SDL_GetWindowFlags(sys.window())&SDL_WINDOW_FULLSCREEN)!=0;config.display=display;
+    retro::writeConfig(ini,config);if(auto e=ini.save())std::cerr<<e.message<<'\n';
     std::cout<<"Retrogiva demo shutdown\n";return 0;
 }
 }

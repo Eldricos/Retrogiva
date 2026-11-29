@@ -10,7 +10,7 @@
 #endif
 
 #if RETROGIVA_HAS_SDL3
-namespace retrogiva::demo {int run(int width,int height); }
+namespace retrogiva::demo {int run(int width,int height); int verifyGpu(); }
 namespace {
 int runPlatform(bool smoke) {
     reluva::SdlSystem sys;
@@ -58,7 +58,9 @@ int main(int argc,char **argv){
         return 0;
     }
 #if RETROGIVA_HAS_SDL3
-    if(argc==1||(argc==2&&arg=="--demo"))return retrogiva::demo::run(640,480);
+    if(argc==1||(argc==2&&arg=="--demo"))return retrogiva::demo::run(0,0);
+    if(argc==2&&arg=="--demo-640")return retrogiva::demo::run(640,480);
+    if(argc==2&&arg=="--gpu-verify")return retrogiva::demo::verifyGpu();
     if(argc==2&&arg=="--demo-800")return retrogiva::demo::run(800,600);
     if(argc==2&&arg=="--platform-smoke")return runPlatform(true);
 #else
@@ -66,7 +68,7 @@ int main(int argc,char **argv){
 #endif
     std::cerr<<"Usage: retrogiva [--version|--backend";
 #if RETROGIVA_HAS_SDL3
-    std::cerr<<"|--demo|--demo-800|--platform-smoke";
+    std::cerr<<"|--demo|--demo-640|--demo-800|--gpu-verify|--platform-smoke";
 #endif
     std::cerr<<"]\n";return 2;
 }
