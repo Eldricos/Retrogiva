@@ -35,6 +35,14 @@ jobs:
         with:
           name: retrogiva-shaders
           path: generated
-      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=${{ matrix.config }} -DRETROGIVA_HEADLESS=${{ matrix.headless }} -DRETROGIVA_SHADER_HEADER=generated/retrogiva_generated_shaders.h
+      - name: Configure headless
+        if: matrix.headless == 'ON'
+        run: cmake -S . -B build "-DCMAKE_BUILD_TYPE=${{ matrix.config }}" "-DRETROGIVA_HEADLESS=ON"
+      - name: Configure full SDL3
+        if: matrix.headless == 'OFF'
+        shell: bash
+        run: |
+          test -f generated/retrogiva_generated_shaders.h
+          cmake -S . -B build "-DCMAKE_BUILD_TYPE=${{ matrix.config }}" "-DRETROGIVA_HEADLESS=OFF" "-DRETROGIVA_SHADER_HEADER:FILEPATH=${PWD}/generated/retrogiva_generated_shaders.h"
       - run: cmake --build build --config ${{ matrix.config }} --parallel 2
       - run: ctest --test-dir build -C ${{ matrix.config }} --output-on-failure

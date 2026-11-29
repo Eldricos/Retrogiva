@@ -56,3 +56,7 @@
 - Demo defaults to unquantized textures and dithered framebuffer; P frame mode, O texture mode.
 - Added CPU shader-formula regression; 48 headless / 49 full tests. M2.1 CI verified; M2.2 shader/build and hardware validation pending.
 - Next: M2.3 texture sampling and presentation after validation.
+
+## 0.1.0-dev — M2.2.1
+- Correct Windows CI shader header argument handling with quoted typed filepath and explicit bash shell.
+- Initial M2.2 CI: seven of nine jobs passed; both Windows full builds failed before compilation. Corrected CI pending.
