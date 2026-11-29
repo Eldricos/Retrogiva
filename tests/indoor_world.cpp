@@ -1,0 +1,52 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "world/indoor_world.h"
+#include <iostream>
+#include <limits>
+#include <stdexcept>
+using namespace retrogiva;
+using K=assets::ObjectKind;
+void check(bool b,const char *m){if(!b)throw std::runtime_error(m);}
+assets::StaticScene fixture(){
+    assets::StaticScene s;s.geometry.meshes.resize(1);s.nodes.resize(8);
+    auto tag=[&](size_t i,K kind,const char *id,int mesh,bool visible,const char *room="",int roomNode=-1){
+        auto &n=s.nodes[i];n.active=true;n.mesh=mesh;n.metadata.version=1;n.metadata.kind=kind;n.metadata.id=id;n.metadata.visible=visible;n.metadata.room=room;n.metadata.roomNode=roomNode;
+        if(mesh>=0){n.hasBounds=true;n.minimum={float(i),0,0};n.maximum={float(i)+1,2,3};}
+        s.objects.push_back(i);if(mesh>=0&&visible)s.renderInstances.push_back(i);
+    };
+    tag(0,K::room,"a",0,false);tag(1,K::room,"b",0,false);
+    tag(2,K::render,"wall",0,true,"a",0);
+    tag(3,K::door,"door",0,true,"b",1);
+    tag(4,K::player_spawn,"spawn",-1,false,"a",0);
+    tag(5,K::portal,"portal",0,false,"a",0);s.nodes[5].metadata.roomTo="b";s.nodes[5].metadata.roomToNode=1;
+    s.nodes[6].active=true;s.nodes[6].mesh=0;s.renderInstances.push_back(6);
+    s.nodes[7].metadata.version=1;s.nodes[7].metadata.kind=K::room;s.nodes[7].metadata.id="a"; // inactive
+    return s;
+}
+world::IndoorWorld load(const assets::StaticScene &s){world::IndoorWorld w;std::string e;if(!world::build(s,w,e))throw std::runtime_error(e);return w;}
+void indexing(){
+    auto s=fixture();std::swap(s.objects[0],s.objects[1]);auto w=load(s);
+    check(w.rooms.size()==2&&w.find("a")==1&&w.find("b")==2&&w.find("missing")==0&&!w.find(world::RoomId(0))&&!w.find(world::RoomId(3)),"room IDs");
+    check(w.find(world::RoomId(1))->node==0&&w.rooms[1].minimum[0]==1,"source bounds");
+    check(w.nodeRooms==std::vector<world::RoomId>{1,2,1,2,1,1,0,0},"node map");
+    check(w.rooms[0].objects==std::vector<size_t>{0,2,4,5}&&w.rooms[0].renderNodes==std::vector<size_t>{2},"room members");
+    check(w.rooms[1].renderNodes==std::vector<size_t>{3}&&w.portalNodes==std::vector<size_t>{5},"door and portal");
+}
+void fallback(){
+    auto s=fixture();auto w=load(s);check(w.unassignedRenderNodes==std::vector<size_t>{6},"untagged geometry retained");
+    s.nodes[2].metadata.room.clear();s.nodes[2].metadata.roomNode=-1;w=load(s);
+    check(w.unassignedObjects==std::vector<size_t>{2}&&w.unassignedRenderNodes==std::vector<size_t>{2,6},"explicit unassigned");
+    assets::StaticScene empty;empty.geometry.meshes.resize(1);empty.nodes.resize(1);empty.nodes[0].active=true;empty.nodes[0].mesh=0;empty.renderInstances={0};
+    w=load(empty);check(w.rooms.empty()&&w.unassignedRenderNodes==std::vector<size_t>{0},"roomless scene");
+}
+void rejected(){
+    auto reject=[](assets::StaticScene s){world::IndoorWorld w;w.rooms.resize(1);std::string e;check(!world::build(s,w,e)&&w.rooms.empty()&&!e.empty(),"reject");};
+    auto s=fixture();s.nodes[1].metadata.id="a";reject(s);
+    s=fixture();s.nodes[0].hasBounds=false;reject(s);
+    s=fixture();s.nodes[0].minimum[0]=std::numeric_limits<float>::infinity();reject(s);
+    s=fixture();s.nodes[2].metadata.roomNode=1;reject(s);
+    s=fixture();s.nodes[2].metadata.roomNode=3;reject(s);
+    s=fixture();s.objects.push_back(0);reject(s);
+    s=fixture();s.renderInstances.push_back(0);reject(s);
+    s=fixture();s.renderInstances.push_back(99);reject(s);
+}
+int main(int argc,char **argv){try{if(argc!=2)return 2;std::string_view t=argv[1];if(t=="indexing")indexing();else if(t=="fallback")fallback();else if(t=="rejected")rejected();else return 2;return 0;}catch(const std::exception &e){std::cerr<<e.what()<<'\n';return 1;}}

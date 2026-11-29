@@ -146,3 +146,6 @@
 
 ## M3 acceptance
 - Static Blender pipeline and imported environment viewer accepted after CI and owner Windows functional validation. M4 next; RGB lightmap fidelity and Blender GUI remain unverified.
+
+## 0.1.0-dev — M4.1
+- Add indoor world indexing, explicit room membership and unassigned fallback, native world inspection and Blender fixture CI assertion. Three new tests; viewer rendering unchanged. CI pending.

@@ -100,3 +100,6 @@ M3.7.1 run 46321433564 verified 11/11 jobs, Blender 5.0.1/Python 3.14.4/NumPy 2.
 
 ## M3 acceptance
 CI 46322807196 all eleven jobs passed; Windows Release full 100/100 verified from log. Blender exported 5 nodes, 3 meshes, native GLB PASS with 5 objects, 3 visible, 1 material, 2 images. ClamAV 18 files zero detections. Owner reported all viewer tests worked, native validator matched and nonexistent GLB rejected. FPS/device log not supplied. See M3_ACCEPTANCE.md.
+
+## M4.1
+Three indoor_world tests: indexing, fallback, rejected. 102 headless/103 full expected, 820 planned CTest executions. Additional native world inspection assertion on existing Blender fixture. CI pending; no local compilation claimed. M4.2 room boundaries next.
