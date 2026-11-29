@@ -19,3 +19,5 @@
 - 012: Legacy installable Blender add-on with versioned metadata editor, static export preflight and independent native validator. Distro Blender smoke CI first; Blender GUI and lightmap export acceptance deferred.
 
 - 013: M3.8 scene viewer uses visible instance list, shared GPU resources, per-instance mirrored cull, free-fly camera, imported sampler settings. Preserve demo and existing scan gate. Hardware acceptance required.
+
+- 014: Accept M3 static asset pipeline and viewer on owner-reported Windows functional tests, CI 46322807196. No FPS/device log, Blender GUI or RGB lightmap fidelity claim; carry remaining checks into M4. See M3_ACCEPTANCE.md.

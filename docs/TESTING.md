@@ -97,3 +97,6 @@ Run 46320799943: all eight engine builds, shaders and package security passed; B
 
 ## M3.8.1
 M3.7.1 run 46321433564 verified 11/11 jobs, Blender 5.0.1/Python 3.14.4/NumPy 2.3.5, GLB PASS meshes=2 nodes=3 objects=3 visible=1 materials=0 images=0. Add scene_viewer.sharing, rollback, camera tests (99 headless/100 full, 796 planned executions). Extended Blender smoke and native validator; Windows package now includes tool and waits for Blender job. CI pending. No local compile, GPU test or Blender GUI claim.
+
+## M3 acceptance
+CI 46322807196 all eleven jobs passed; Windows Release full 100/100 verified from log. Blender exported 5 nodes, 3 meshes, native GLB PASS with 5 objects, 3 visible, 1 material, 2 images. ClamAV 18 files zero detections. Owner reported all viewer tests worked, native validator matched and nonexistent GLB rejected. FPS/device log not supplied. See M3_ACCEPTANCE.md.

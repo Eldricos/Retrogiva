@@ -25,3 +25,5 @@ M2.6.5 owner confirmed all diagnostic tests including audio. Final presentation 
 
 ## M3.8 scene viewer acceptance (pending)
 Download scanned retrogiva-m3-windows-x64 and separate retrogiva-m3-scene GLB artifact from successful CI; do not use candidate-UNVALIDATED. Scene GLB and exporter ZIP are separate, not part of scanned Windows package. Run retrogiva-tool.exe --validate-glb blender-smoke.glb, then retrogiva.exe --scene blender-smoke.glb. Check visible floor texture, lightmap M on/off, mirrored door with C culling on, hidden room helper, spawn/reset R, free fly WASD/QE and mouse, G fog, P color precision, K capture, U fullscreen, Tab relative mouse, Esc exit. Record SCENE PASS console, visual observations and approximate FPS. Verify invalid file rejected. No collision expected. Test on trusted authored assets only.
+
+M3.8 functional acceptance recorded in M3_ACCEPTANCE.md; owner reported all viewer tests worked. FPS and device log not supplied.

@@ -143,3 +143,6 @@
 
 ## 0.1.0-dev — M3.8.1
 - Add imported scene GPU resource ownership, shared mesh/texture cache, mirrored material culling, free-fly SDL viewer and native validator in Windows package. Extend Blender fixture with textured lightmapped floor and mirrored door. Three mock-renderer tests. M3.7 CI passed; M3.8.1 pending.
+
+## M3 acceptance
+- Static Blender pipeline and imported environment viewer accepted after CI and owner Windows functional validation. M4 next; RGB lightmap fidelity and Blender GUI remain unverified.
