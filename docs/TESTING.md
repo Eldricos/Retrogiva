@@ -85,3 +85,6 @@ M3.3 CI run 46314333584 independently verified all ten jobs passed; 17 files sca
 
 ## M3.5
 M3.4 CI run 46315514560 independently verified all ten jobs passed; 17 files scanned, zero detections. Four tests: static_glb.secondaryUv, glb_materials.lightmaps, lightmapRejected, lightmapIntegration. Cover normalized and float UV2, missing/invalid accessor, shared lightmap slot, binding, fog draw order, invalid material/atlas and combined asset import. 91 headless/92 full tests, 732 planned executions. CI pending, no local compilation or real Blender/GPU test claimed.
+
+## M3.6
+M3.5 CI run 46317100086 independently verified all ten jobs passed; 17 files scanned zero detections. Five object_metadata tests (kinds, invalid, references, rejected, selection). Synthetic extras and GLB fixtures; no real Blender export or gameplay test. 96 headless/97 full tests, 772 planned executions. CI pending; no local compilation claimed.

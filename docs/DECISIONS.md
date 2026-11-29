@@ -13,3 +13,5 @@
 - 009: Select cgltf v1.15 MIT, pinned and vendored, for SDL-independent glTF parsing. Retain existing image and graphics subsystems. First batch metadata-only, no untrusted asset support claim.
 
 - 010: Opt-in RGB baked lightmap convention RG_LM_ material prefix plus core occlusionTexture on TEXCOORD_1, strength 1; use independent clamp/bilinear/no-mip texture slot, share source image. Provisional until Blender exporter integration. Ordinary glTF AO is not a lightmap.
+
+- 011: Versioned flat rg_ node extras schema, explicit stable IDs and active-scene typed references; renderInstances separate from all mesh instances. No gameplay interpretation yet.

@@ -130,3 +130,7 @@
 ## 0.1.0-dev — M3.5
 - Import and validate TEXCOORD_1, explicit RGB baked lightmap associations, shared atlas sampler variants and combined asset validation.
 - Four new tests, 91 headless/92 full. M3.4 CI passed; M3.5 CI pending. No GPU rendering or Blender exporter changes.
+
+## 0.1.0-dev — M3.6
+- Add versioned Blender object metadata, twelve classifications, active-scene typed references, helper visibility and separate render instance list.
+- Five new regression tests, 96 headless/97 full. M3.5 CI passed; M3.6 CI pending.

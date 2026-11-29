@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 #include "graphics/gfx3d.h"
 #include "graphics/material.h"
@@ -34,8 +35,19 @@ struct StaticGeometry { std::vector<StaticMesh> meshes; };
 // Embedded GLB, mesh-local coordinates. Failure clears output.
 // No external IO, scene traversal, texture decoding or GPU calls.
 bool importStaticGlb(std::span<const uint8_t> bytes,StaticGeometry &out,std::string &error);
+enum class ObjectKind { render,room,portal,collision,player_spawn,enemy_spawn,door,keycard_reader,trigger,pickup,navigation,audio_emitter };
+struct ObjectMetadata {
+    int version=0; // 0 = untagged
+    ObjectKind kind=ObjectKind::render;
+    std::string id,room,roomTo,target,resource,key;
+    int roomNode=-1,roomToNode=-1,targetNode=-1;
+    bool visible=true;
+};
+// Parse a node extras JSON value; unrelated custom properties are ignored.
+bool parseObjectMetadata(std::string_view json,ObjectMetadata &out,std::string &error);
 struct SceneNode {
     std::string name;
+    ObjectMetadata metadata;
     int parent=-1,mesh=-1;
     std::vector<size_t> children;
     reluva::gfx::Mat4 local{},world{},normalMatrix{};
@@ -50,10 +62,12 @@ struct StaticScene {
     std::string name;
     int sceneIndex=-1;
     std::vector<SceneNode> nodes;
-    std::vector<size_t> roots,instances;
+    std::vector<size_t> roots,instances,objects,renderInstances;
     bool hasBounds=false;
     reluva::gfx::Vec3 minimum{},maximum{};
 };
+// Resolve typed references within active scene; also builds renderInstances.
+bool resolveObjectMetadata(StaticScene &scene,std::string &error);
 // -1 selects declared default, first scene, or implicit parentless roots.
 // Mesh geometry stays shared and local; bounds are conservative world AABBs.
 bool importStaticScene(std::span<const uint8_t> bytes,StaticScene &out,std::string &error,int sceneIndex=-1);

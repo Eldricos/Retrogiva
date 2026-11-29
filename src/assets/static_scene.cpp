@@ -46,6 +46,9 @@ bool importStaticScene(std::span<const uint8_t> bytes,StaticScene &out,std::stri
     for(size_t k=0;k<d->nodes_count;++k){
         const auto &src=d->nodes[k];auto &n=result.nodes[k];
         n.name=src.name?src.name:"";
+        if(src.extras.data&&!parseObjectMetadata(src.extras.data,n.metadata,error)){
+            error="Node "+std::to_string(k)+": "+error;return false;
+        }
         if(src.has_mesh_gpu_instancing)return fail("GPU instancing extension unsupported");
         if(src.parent)n.parent=int(src.parent-d->nodes);else roots.push_back(k);
         if(src.mesh)n.mesh=int(src.mesh-d->meshes);
@@ -115,6 +118,7 @@ bool importStaticScene(std::span<const uint8_t> bytes,StaticScene &out,std::stri
         }
         pending.insert(pending.end(),n.children.rbegin(),n.children.rend());
     }
+    if(!resolveObjectMetadata(result,error))return false;
     out=std::move(result);return true;
 }
 }
