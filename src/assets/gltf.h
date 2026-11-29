@@ -6,6 +6,8 @@
 #include <string>
 #include <vector>
 #include "graphics/gfx3d.h"
+#include "graphics/material.h"
+#include "image/image.h"
 
 namespace retrogiva::assets {
 enum class GltfFormat { unknown, json, binary };
@@ -54,4 +56,32 @@ struct StaticScene {
 // -1 selects declared default, first scene, or implicit parentless roots.
 // Mesh geometry stays shared and local; bounds are conservative world AABBs.
 bool importStaticScene(std::span<const uint8_t> bytes,StaticScene &out,std::string &error,int sceneIndex=-1);
+
+struct ImportedTexture {
+    int image=-1; // index in MaterialAssets::images
+    reluva::gfx::TextureParams sampler;
+};
+struct ImportedMaterial {
+    material::Material value; // texture IDs remain zero until binding
+    int baseTexture=-1,emissiveTexture=-1;
+    bool gltfUnlit=false;
+};
+struct MaterialAssets {
+    std::vector<reluva::image::Image> images;
+    std::vector<ImportedTexture> textures;
+    std::vector<ImportedMaterial> materials;
+    ImportedMaterial fallback;
+    std::vector<std::string> warnings;
+};
+// Embedded core PNG/JPEG images only. Does not upload GPU resources.
+// Failure clears output. Texture slots retain source indices.
+bool importGlbMaterials(std::span<const uint8_t> bytes,MaterialAssets &out,std::string &error);
+// Bind source texture slots to uploaded renderer IDs; -1 selects fallback.
+bool bindMaterial(const MaterialAssets &assets,int index,std::span<const reluva::gfx::TextureId> ids,
+                  material::Material &out);
+struct StaticAsset {
+    StaticScene scene;
+    MaterialAssets surfaces;
+};
+bool importStaticAsset(std::span<const uint8_t> bytes,StaticAsset &out,std::string &error,int sceneIndex=-1);
 }

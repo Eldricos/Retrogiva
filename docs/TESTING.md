@@ -79,3 +79,6 @@ M3.1 run 46309832260 independently verified all ten jobs passed, 17 files scanne
 
 ## M3.3
 M3.2 run 46311837259 independently verified all 10 jobs passed, 17 files scanned zero detections. Four static_glb tests: hierarchy (nested TRS, bounds, normal transform), selection (default/explicit/implicit and shared mesh), mirrored (matrix, cull, unchanged indices), badScene (cycle, multiple parents, duplicate root, singular/projective transform, invalid quaternion/index). 82 headless/83 full tests, 660 planned executions. CI pending, no local compilation or actual Blender/GPU import claimed.
+
+## M3.4
+M3.3 CI run 46314333584 independently verified all ten jobs passed; 17 files scanned zero detections. Five glb_materials topics: images (synthetic PNG and original generated 2x1 JPEG, shared image), materials (base factors, alpha, unlit, binding/fallback), samplers, emission and rejected. Existing material tests retained. 87 headless/88 full tests, 700 planned executions. CI pending; no local compilation or GPU import claimed.

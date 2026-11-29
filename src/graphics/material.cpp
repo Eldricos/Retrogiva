@@ -21,7 +21,7 @@ void additive(DrawCall &d){
 bool transparent(SurfaceMode mode){return mode==SurfaceMode::translucent||mode==SurfaceMode::additive;}
 bool valid(const Material &m){
     if(m.name.empty()||!finite(m.tint)||!finite(m.ambient)||!finite(m.directed)||!finite(m.direction)||
-       !finite(m.uvScale)||!finite(m.uvOffset)||!finite(m.uvScroll)||
+       !finite(m.emissionTint)||!std::all_of(m.emissionTint.begin(),m.emissionTint.end(),unit)||!finite(m.uvScale)||!finite(m.uvOffset)||!finite(m.uvScroll)||
        !std::isfinite(m.uvRotation)||!std::isfinite(m.uvSpin)||!unit(m.cutoff)||!unit(m.reflection)||!unit(m.emission)||
        !std::all_of(m.tint.begin(),m.tint.end(),unit)||m.uvScale[0]==0||m.uvScale[1]==0)return false;
     if(m.animatedEmission&&!atmosphere::valid(m.flicker))return false;
@@ -38,7 +38,8 @@ std::vector<DrawCall> passes(const Material &m,const Instance &i,float t,const F
     if(!valid(m)||!i.mesh||!i.indexCount||i.indexCount%3||!std::isfinite(t)||!finite(i.model)||!finite(i.center))return {};
     DrawCall base;base.mesh=i.mesh;base.firstIndex=i.firstIndex;base.indexCount=i.indexCount;base.model=i.model;
     base.texture=m.base;base.color=m.tint;base.time=t;base.state.cull=m.doubleSided?Cull::kNone:Cull::kBack;
-    if(m.lighting==Lighting::vertexColor)base.rgbSource=ColorSource::kVertex;
+    if(m.vertexAlpha&&m.surface!=SurfaceMode::opaque)base.alphaSource=ColorSource::kVertex;
+    if(m.lighting==Lighting::vertexColor||(m.lighting==Lighting::unlit&&m.unlitVertexColor))base.rgbSource=ColorSource::kVertex;
     else if(m.lighting==Lighting::directional){
         base.rgbSource=ColorSource::kLighting;base.ambientLight=m.ambient;base.directedLight=m.directed;
         float len=std::hypot(m.direction[0],m.direction[1],m.direction[2]);
@@ -82,7 +83,7 @@ std::vector<DrawCall> passes(const Material &m,const Instance &i,float t,const F
         out.push_back(d);
     }
     if(m.emissive&&m.emission>0){
-        auto d=secondary(m.emissive);d.color[3]=m.emission*(m.animatedEmission?atmosphere::intensity(m.flicker,t):1.f);additive(d);uv(d,m,t);
+        auto d=secondary(m.emissive);for(int k=0;k<3;++k)d.color[k]=m.emissionTint[k];d.color[3]=m.emission*(m.animatedEmission?atmosphere::intensity(m.flicker,t):1.f);additive(d);uv(d,m,t);
         out.push_back(d);
     }
     if(layered&&fogEnabled){

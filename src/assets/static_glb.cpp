@@ -61,7 +61,11 @@ bool importStaticGlb(std::span<const uint8_t> bytes,StaticGeometry &out,std::str
     std::unique_ptr<cgltf_data,decltype(&cgltf_free)> d(raw,cgltf_free);
     if(!d->asset.version||std::strcmp(d->asset.version,"2.0")||
        (d->asset.min_version&&std::strcmp(d->asset.min_version,"2.0")))return fail("Unsupported asset version");
-    if(d->extensions_required_count)return fail("Required glTF extensions unsupported");
+    for(size_t i=0;i<d->extensions_required_count;++i){
+        const char *ext=d->extensions_required[i];
+        if(!ext||(std::strcmp(ext,"KHR_materials_unlit")&&std::strcmp(ext,"KHR_materials_emissive_strength")))
+            return fail("Required glTF extensions unsupported");
+    }
     if(d->skins_count)return fail("Skinned geometry unsupported");
     if(d->buffers_count!=1||d->buffers[0].uri||!d->bin||d->buffers[0].size>d->bin_size||
        d->bin_size-d->buffers[0].size>3)return fail("Expected one embedded GLB buffer");

@@ -17,6 +17,8 @@ struct Material {
     Vec3 ambient{0.35f,0.35f,0.35f},directed{0.65f,0.65f,0.65f},direction{0,1,0};
     float cutoff=0.5f,reflection=0.25f,emission=1;
     bool doubleSided=false;
+    bool vertexAlpha=false,unlitVertexColor=false;
+    Vec3 emissionTint{1,1,1};
     std::vector<atmosphere::Light> lights;
     bool animatedEmission=false;
     atmosphere::Flicker flicker;

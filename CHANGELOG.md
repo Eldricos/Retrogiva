@@ -122,3 +122,7 @@
 ## 0.1.0-dev — M3.3
 - Add static scene hierarchy, scene selection, shared mesh instances, world transforms, normal matrices, mirrored cull guidance and conservative bounds.
 - Validate hierarchy and transforms iteratively; four regression tests, 82/83 tests. M3.2 CI passed; M3.3 CI pending. No runtime rendering yet.
+
+## 0.1.0-dev — M3.4
+- Import embedded PNG/JPEG, shared image slots, retro material factors, alpha modes, unlit, emission and approximate samplers; bind uploaded texture IDs separately.
+- Add combined static asset loader, vertex alpha and emissive tint, five tests (87/88). M3.3 CI passed; M3.4 CI pending. No runtime GPU upload yet.
