@@ -72,3 +72,8 @@
 - Added unlit/vertex/directional lighting, cutout/alpha/additive, opaque lightmap/reflection/emission layers and UV animation.
 - Demo uses material queue and optional material panels; seven new tests (58 headless / 59 full).
 - M2.3 CI verified; M2.4 CI and physical validation pending. Next: M2.5 atmospheric rendering and lightmap fog composition.
+
+## 0.1.0-dev — M2.5
+- Added atmospheric settings, exponential fog, final layered-material fog overlay, ranked local vertex lights, deterministic flicker and analytical steam demo.
+- Five new tests (63 headless / 64 full); M2.4 CI verified, M2.5 CI pending.
+- Next M2.6 rendering profiles and hardware validation.

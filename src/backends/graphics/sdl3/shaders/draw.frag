@@ -31,6 +31,7 @@ layout(set = 3, binding = 0) uniform Fragment {
     vec4 lightPos[16]; // xyz, w: radius
     vec4 lightColor[16];
     vec4 linearFogColor; // rgb: what the linear fog mixes towards (DrawCall::fogColor)
+    vec4 atmosphere; // x density, y near distance, z fog overlay
 };
 
 vec3 dynamicLight() {
@@ -152,6 +153,13 @@ void main() {
         float f = clamp((1.0 - exp(-d * inFogW)) / (1.0 - exp(-d * 52428.8)), 0.0, 1.0);
         c.rgb = mix(c.rgb, fog.rgb, f);
     }
-    c.rgb = mix(c.rgb, linearFogColor.rgb, inLinearFog);
+    float amount = inLinearFog;
+    if (atmosphere.x > 0.0)
+        amount = clamp(1.0 - exp(-atmosphere.x * max(0.0, distance(inWorld, lightCount.yzw) - atmosphere.y)), 0.0, 1.0);
+    if (atmosphere.z > 0.5) {
+        outColor = blendOut(vec4(linearFogColor.rgb, amount));
+        return;
+    }
+    c.rgb = mix(c.rgb, linearFogColor.rgb, amount);
     outColor = blendOut(c);
 }

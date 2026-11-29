@@ -24,7 +24,9 @@ bool valid(const Material &m){
        !finite(m.uvScale)||!finite(m.uvOffset)||!finite(m.uvScroll)||
        !std::isfinite(m.uvRotation)||!std::isfinite(m.uvSpin)||!unit(m.cutoff)||!unit(m.reflection)||!unit(m.emission)||
        !std::all_of(m.tint.begin(),m.tint.end(),unit)||m.uvScale[0]==0||m.uvScale[1]==0)return false;
-    switch(m.lighting){case Lighting::unlit:case Lighting::vertexColor:break;case Lighting::directional:
+    if(m.animatedEmission&&!atmosphere::valid(m.flicker))return false;
+    if(!std::all_of(m.lights.begin(),m.lights.end(),[](const auto& l){return atmosphere::valid(l);}))return false;
+    switch(m.lighting){case Lighting::unlit:case Lighting::vertexColor:case Lighting::local:break;case Lighting::directional:
         if(m.direction[0]==0&&m.direction[1]==0&&m.direction[2]==0)return false;break;default:return false;}
     switch(m.surface){case SurfaceMode::opaque:case SurfaceMode::cutout:case SurfaceMode::translucent:case SurfaceMode::additive:break;default:return false;}
     // Secondary passes require an opaque, depth-writing base. Cutouts need
@@ -43,10 +45,17 @@ std::vector<DrawCall> passes(const Material &m,const Instance &i,float t,const F
         if(!std::isfinite(len)||len<=0)return {};
         for(int k=0;k<3;++k)base.lightDirection[k]=m.direction[k]/len;
     }
-    if(finite(fog.color)&&std::isfinite(fog.nearDistance)&&std::isfinite(fog.farDistance)&&
-       fog.nearDistance>=0&&fog.farDistance>fog.nearDistance){
-        base.fogColor=fog.color;base.fogNear=fog.nearDistance;base.fogFar=fog.farDistance;
+    if(m.lighting==Lighting::local){
+        base.rgbSource=ColorSource::kLighting;base.ambientLight=m.ambient;base.surfaceLighting=true;
+        auto lights=atmosphere::selectLights(m.lights,i.center);
+        base.vertexLightCount=int(lights.size());
+        std::copy(lights.begin(),lights.end(),base.vertexLights.begin());
     }
+    const bool fogEnabled=atmosphere::enabled(fog);
+    auto applyFog=[&](DrawCall &d){
+        if(fogEnabled){d.fogColor=fog.color;d.fogNear=fog.nearDistance;d.fogFar=fog.farDistance;d.fogDensity=fog.density;}
+    };
+    applyFog(base);
     uv(base,m,t);
     if(!finite(base.postRow0)||!finite(base.postRow1))return {};
     switch(m.surface){
@@ -55,10 +64,9 @@ std::vector<DrawCall> passes(const Material &m,const Instance &i,float t,const F
         case SurfaceMode::additive:additive(base);break;
         default:break;
     }
-    // Multipass lightmap multiplies the already drawn base; a separate
-    // fog pass is needed for correct fogged lightmaps. Until M2.5, disable
-    // fog on lightmapped materials instead of multiplying fog by the map.
-    if(m.lightmap)base.fogFar=0;
+    // Fog layered opaque materials only once, after all colour layers.
+    const bool layered=m.lightmap||m.environment||m.emissive;
+    if(layered){base.fogFar=0;base.fogDensity=0;}
     std::vector<DrawCall> out{base};
     auto secondary=[&](TextureId tex){
         DrawCall d;d.mesh=i.mesh;d.firstIndex=i.firstIndex;d.indexCount=i.indexCount;d.model=i.model;
@@ -71,11 +79,16 @@ std::vector<DrawCall> passes(const Material &m,const Instance &i,float t,const F
     }
     if(m.environment&&m.reflection>0){
         auto d=secondary(m.environment);d.texGen=TexGen::kEnvironment;d.color[3]=m.reflection;additive(d);
-        d.fogNear=base.fogNear;d.fogFar=base.fogFar;out.push_back(d);
+        out.push_back(d);
     }
     if(m.emissive&&m.emission>0){
-        auto d=secondary(m.emissive);d.color[3]=m.emission;additive(d);uv(d,m,t);
-        d.fogNear=base.fogNear;d.fogFar=base.fogFar;out.push_back(d);
+        auto d=secondary(m.emissive);d.color[3]=m.emission*(m.animatedEmission?atmosphere::intensity(m.flicker,t):1.f);additive(d);uv(d,m,t);
+        out.push_back(d);
+    }
+    if(layered&&fogEnabled){
+        auto d=secondary(0);applyFog(d);d.fogOverlay=true;
+        d.state.src=Blend::kSrcAlpha;d.state.dst=Blend::kOneMinusSrcAlpha;
+        out.push_back(d);
     }
     return out;
 }

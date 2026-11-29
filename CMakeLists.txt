@@ -15,7 +15,7 @@ target_include_directories(retrogiva_core PUBLIC ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(retrogiva_core PUBLIC Threads::Threads)
 target_include_directories(retrogiva_core SYSTEM PRIVATE ${PROJECT_SOURCE_DIR}/third_party/stb)
 add_library(retrogiva_graphics STATIC
-  src/graphics/gfx3d.cpp src/graphics/retro.cpp src/graphics/material.cpp src/graphics/gpu_compute.cpp src/graphics/draw.cpp
+  src/graphics/gfx3d.cpp src/graphics/retro.cpp src/graphics/material.cpp src/graphics/atmosphere.cpp src/graphics/gpu_compute.cpp src/graphics/draw.cpp
   src/graphics/cursor.cpp src/graphics/font.cpp src/graphics/palette.cpp
   src/graphics/truetype.cpp src/graphics/truetype_hinting.cpp)
 target_link_libraries(retrogiva_graphics PUBLIC retrogiva_core)
@@ -103,6 +103,11 @@ else()
 endif()
 include(CTest)
 if(BUILD_TESTING)
+  add_executable(retrogiva_atmosphere_tests tests/atmosphere.cpp)
+  target_link_libraries(retrogiva_atmosphere_tests PRIVATE retrogiva_graphics)
+  foreach(topic fog lights flicker steam composition)
+    add_test(NAME atmosphere.${topic} COMMAND retrogiva_atmosphere_tests ${topic})
+  endforeach()
   add_executable(retrogiva_material_tests tests/material.cpp)
   target_link_libraries(retrogiva_material_tests PRIVATE retrogiva_graphics)
   foreach(topic validation library blending lighting layers animation ordering)

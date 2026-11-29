@@ -270,6 +270,8 @@ struct DrawCall {
     Vec3 fogColor{};
     float fogNear = 0;
     float fogFar = 0;
+    float fogDensity = 0; // exponential distance fog, after near distance
+    bool fogOverlay = false; // fog colour with computed fog amount as alpha
     // Instead of the directed light, these lights: each vertex gets
     // min(1, ambientLight + vertexLightScale x the sum over them of colour
     // x (1 - distance / radius) x (max(0, (cos + 1)^2 - 1.5) + 6 x

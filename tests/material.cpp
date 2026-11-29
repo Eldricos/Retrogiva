@@ -34,7 +34,7 @@ void lighting(){
 void layers(){
     auto m=fixture();m.lightmap=11;m.environment=12;m.emissive=13;
     auto p=passes(m,instance(),0,{{.1f,.2f,.3f},1,10});
-    check(p.size()==4&&p[0].fogFar==0,"layer count and fog limitation");
+    check(p.size()==5&&p[0].fogFar==0&&p[4].fogOverlay&&p[4].fogFar==10,"layer count and final fog");
     check(p[1].texture==11&&p[1].texGen==TexGen::kUv2&&p[1].state.src==Blend::kDstColor,"lightmap");
     check(p[2].texGen==TexGen::kEnvironment&&p[2].color[3]==m.reflection&&p[3].texture==13,"reflection emission");
     for(size_t k=1;k<p.size();++k)check(p[k].state.depthEqual&&!p[k].state.depthWrite,"secondary depth");

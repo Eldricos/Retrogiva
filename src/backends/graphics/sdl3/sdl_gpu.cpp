@@ -63,6 +63,7 @@ struct FragmentUniforms {
     float lightPos[gfx::kMaxDynamicLights][4]; // xyz, radius
     float lightColor[gfx::kMaxDynamicLights][4];
     float linearFogColor[4];
+    float atmosphere[4]; // density, near distance, overlay flag, unused
 };
 
 SDL_GPUBlendFactor blendFactor(gfx::Blend b) {
@@ -1081,6 +1082,10 @@ void SdlGpuRenderer::draw(const gfx::DrawCall &call) {
     std::copy(call.tableFogColor.begin(), call.tableFogColor.end(), fu.fog);
     fu.fog[3] = call.vertexFog ? -1.0f : call.tableFog;
     std::copy(call.fogColor.begin(), call.fogColor.end(), fu.linearFogColor);
+    fu.atmosphere[0] = call.fogDensity;
+    fu.atmosphere[1] = call.fogNear;
+    fu.atmosphere[2] = call.fogOverlay ? 1.0f : 0.0f;
+    std::copy(_eye.begin(), _eye.end(), fu.lightCount + 1);
     if (call.texture == _frameTexture) {
         fu.params[1] = 2; // final frame processing
         fu.params[2] = 1.0f / _gamma;

@@ -46,3 +46,6 @@ M2.2.1 CI success independently verified (46226315453). New retro.sampling, retr
 
 ## M2.4
 M2.3 CI success independently verified (46226744929). Seven new material tests: validation, library, blending, lighting, layers, animation, ordering. 58 headless / 59 full tests. CPU tests verify draw commands, not raster output. Demo M toggles material fixtures; inspect transparent and cutout surfaces, scrolling emissive panel, reflection and lightmap. Actual hardware and local compilation not performed. M2.4 CI pending. Lightmap fog deliberately disabled until M2.5; secondary layers only opaque, transparent ordering per instance center.
+
+## M2.5
+M2.4 CI independently verified success (46227768233). Five new atmosphere tests (fog, lights, flicker, steam, composition); updated material.layers expectation. 63 headless / 64 full tests. Fragment shader changed; matching CI shader artifact needed. CPU tests do not execute GPU. Manual checks: G off/linear/exponential, H animated local lighting, J steam, M material panels and fog across lightmap layers. No local compilation or physical verification; CI pending.

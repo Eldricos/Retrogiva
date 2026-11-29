@@ -64,7 +64,7 @@ struct ComputeGuard {~ComputeGuard(){setComputeFactory({});}};
 int run(int width,int height){
     SdlSystem sys;
     if(auto e=sys.init()){std::cerr<<e.message<<'\n';return 1;}
-    sys.setWindowTitle("Retrogiva — M2.4 material demonstration");
+    sys.setWindowTitle("Retrogiva — M2.5 atmospheric demonstration");
     setComputeFactory(makeSdlCompute);ComputeGuard compute;
     Renderer3D *r=nullptr;
     if(auto e=sys.init3D(width,height,r)){std::cerr<<"GPU initialization failed: "<<e.message<<'\n';return 1;}
@@ -82,7 +82,8 @@ int run(int width,int height){
     auto applyDisplay=[&]{display.fullscreen=(SDL_GetWindowFlags(sys.window())&SDL_WINDOW_FULLSCREEN)!=0;sys.setDisplayOptions(display);};
     applyDisplay();
     r->setFrameColorMode(static_cast<FrameColorMode>(frameMode));
-    Camera cam;bool quit=false,fog=true,cull=true,relative=true,showMaterials=true;
+    Camera cam;bool quit=false,cull=true,relative=true,showMaterials=true,localLights=true,steam=true;
+    int fogMode=1;
     bool w=false,a=false,s=false,d=false;
     sys.setRelativeMouse(true);
     Surface overlay;overlay.create(width,height,PixelFormat::kRGBA32);
@@ -105,7 +106,9 @@ int run(int width,int height){
                     case 'u':display.fullscreen=(SDL_GetWindowFlags(sys.window())&SDL_WINDOW_FULLSCREEN)==0;sys.setDisplayOptions(display);break;
                     case 'p':frameMode=(frameMode+1)%3;r->setFrameColorMode(static_cast<FrameColorMode>(frameMode));break;
                     case 'o':colorMode=(colorMode+1)%3;break;
-                    case 'g':fog=!fog;break;
+                    case 'g':fogMode=(fogMode+1)%3;break;
+                    case 'h':localLights=!localLights;break;
+                    case 'j':steam=!steam;break;
                     case 'm':showMaterials=!showMaterials;break;
                     case 'c':cull=!cull;break;
                     case 'r':cam=Camera{};break;
@@ -120,13 +123,16 @@ int run(int width,int height){
         r->beginFrame(cam.viewProjection(float(width)/height),cam.eye,{24,29,35});
         const float seconds=float(now-start)/1000;
         material::Fog sceneFog;
-        if(fog)sceneFog={{0.10f,0.12f,0.15f},4,18};
+        if(fogMode==1)sceneFog={{0.10f,0.12f,0.15f},2,12};
+        if(fogMode==2)sceneFog={{0.10f,0.12f,0.15f},1,0,.19f};
         material::Queue queue;
         material::Material wall;wall.name="steel";wall.base=res.steel[colorMode][sampling];wall.doubleSided=!cull;
         material::Instance room;room.mesh=res.room;room.indexCount=36;
         queue.add(wall,room,seconds,sceneFog);
         material::Material brass=wall;brass.name="brass";brass.base=res.brass[colorMode][sampling];
         if(showMaterials){brass.environment=res.reflection;brass.reflection=.22f;}
+        if(localLights){brass.lighting=material::Lighting::local;brass.ambient={.24f,.22f,.18f};
+            brass.lights={{{-2.5f,2.8f,-1},{1,.65f,.25f},6,atmosphere::intensity({.55f,1,4,23},seconds)},{{3,2,2},{.25f,.65f,1},6,.8f}};}
         material::Instance cube;cube.mesh=res.cube;cube.indexCount=36;cube.model=cubeModel(seconds);cube.center={0,1.4f,0};
         queue.add(brass,cube,seconds,sceneFog);
         if(showMaterials){
@@ -139,22 +145,39 @@ int run(int width,int height){
             panel(grille,-2.5f,1.4f,-2);
             material::Material glass;glass.name="glass";glass.lighting=material::Lighting::unlit;glass.surface=material::SurfaceMode::translucent;glass.tint={.25f,.65f,.8f,.35f};
             panel(glass,2.5f,1.4f,-2);
-            material::Material lamp;lamp.name="emissive panel";lamp.base=res.steel[colorMode][sampling];lamp.emissive=res.emission;lamp.uvScroll={.1f,0};
+            material::Material lamp;lamp.name="emissive panel";lamp.base=res.steel[colorMode][sampling];lamp.emissive=res.emission;lamp.uvScroll={.1f,0};lamp.animatedEmission=localLights;lamp.flicker={.4f,1,5,19};
             panel(lamp,-2.5f,2.8f,-2);
             material::Material mapped; mapped.name="lightmapped panel";mapped.base=res.brass[colorMode][sampling];mapped.lightmap=res.lightmap;
             panel(mapped,2.5f,2.8f,-2);
         }
         Vec3 forward{std::sin(cam.yaw)*std::cos(cam.pitch),std::sin(cam.pitch),-std::cos(cam.yaw)*std::cos(cam.pitch)};
-        for(const auto &draw:queue.ordered(cam.eye,forward))r->draw(draw);
+        // Steam is composited over visible opaque geometry only, then glass.
+        // Reuse the opaque queue's first passes (depth-equal) to evaluate
+        // sphere intersection along each view ray. No extra geometry depth.
+        auto draws=queue.ordered(cam.eye,forward);
+        if(steam){
+            atmosphere::Steam puff{{-1.5f,1.2f+0.4f*std::sin(seconds),-1.5f},1.35f,.35f,{.55f,.6f,.65f}};
+            r->setVolumeLights({atmosphere::volume(puff)});
+        }else r->setVolumeLights({});
+        for(const auto &draw:draws)if(draw.state.depthWrite||draw.state.depthEqual)r->draw(draw);
+        if(steam){
+            for(const auto &base:draws)if(base.state.depthWrite&&base.state.alphaTest==AlphaTest::kNone){
+                DrawCall d;d.mesh=base.mesh;d.firstIndex=base.firstIndex;d.indexCount=base.indexCount;d.model=base.model;
+                d.state.cull=base.state.cull;d.state.depthEqual=true;d.state.depthWrite=false;
+                d.state.src=Blend::kOne;d.state.dst=Blend::kOneMinusSrcAlpha;d.volumeLights=true;r->draw(d);
+            }
+        }
+        for(const auto &draw:draws)if(!draw.state.depthWrite&&!draw.state.depthEqual)r->draw(draw);
         std::fill(overlay.pixels.begin(),overlay.pixels.end(),uint8_t(0));
         ++frames;if(now-report>=1000){fps=unsigned(frames*1000ull/(now-report));frames=0;report=now;}
-        font::drawText(overlay,8,8,"RETROGIVA M2.4 | "+std::to_string(width)+"x"+std::to_string(height)+" | "+std::to_string(fps)+" FPS",{255,255,255});
-        font::drawText(overlay,8,21,std::string(retro::name(static_cast<retro::Sampling>(sampling)))+" | FOG "+(fog?"ON":"OFF")+" | CULL "+(cull?"ON":"OFF"),{255,220,160});
+        font::drawText(overlay,8,8,"RETROGIVA M2.5 | "+std::to_string(width)+"x"+std::to_string(height)+" | "+std::to_string(fps)+" FPS",{255,255,255});
+        font::drawText(overlay,8,21,std::string(retro::name(static_cast<retro::Sampling>(sampling)))+" | FOG "+(fogMode==0?"OFF":fogMode==1?"LINEAR":"EXP")+" | CULL "+(cull?"ON":"OFF"),{255,220,160});
         font::drawText(overlay,8,34,std::string("O: TEXTURE COLOR ")+(colorMode==0?"RGBA8888":colorMode==1?"RGB565":"RGB565 DITHER"),{255,220,160});
         font::drawText(overlay,8,47,std::string("P: FRAME COLOR ")+(frameMode==0?"RGBA8888":frameMode==1?"RGB565":"RGB565 DITHER"),{255,220,160});
         font::drawText(overlay,8,60,std::string("I: ")+(display.integerScaling?"INTEGER":"FIT")+" | L: "+(display.smooth?"SMOOTH":"PIXEL")+" | V: VSYNC "+(display.vsync?"ON":"OFF"),{255,220,160});
         font::drawText(overlay,8,73,"U: FULLSCREEN / I: SCALE / L: PRESENT / V: VSYNC",{255,220,160});
         font::drawText(overlay,8,86,std::string("M: MATERIAL PANELS ")+(showMaterials?"ON":"OFF"),{255,220,160});
+        font::drawText(overlay,8,99,std::string("H: LIGHTS ")+(localLights?"ON":"OFF")+" | J: STEAM "+(steam?"ON":"OFF"),{255,220,160});
         font::drawText(overlay,8,height-28,"WASD MOVE / MOUSE LOOK / F FILTER / G FOG / C CULL",{255,255,255});
         font::drawText(overlay,8,height-15,"R RESET / T TONE / TAB MOUSE / ESC EXIT",{255,255,255});
         r->endFrame(&overlay);
