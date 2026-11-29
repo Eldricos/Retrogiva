@@ -140,3 +140,6 @@
 
 ## 0.1.0-dev — M3.7.1
 - Fix missing NumPy dependency in Ubuntu Blender export CI; verify import inside Blender. Retain full export and native validation gates.
+
+## 0.1.0-dev — M3.8.1
+- Add imported scene GPU resource ownership, shared mesh/texture cache, mirrored material culling, free-fly SDL viewer and native validator in Windows package. Extend Blender fixture with textured lightmapped floor and mirrored door. Three mock-renderer tests. M3.7 CI passed; M3.8.1 pending.

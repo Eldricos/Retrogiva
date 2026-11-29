@@ -22,10 +22,61 @@ try:
     door["rg_id"] = "door_a"
     door["rg_room"] = "room_a"
     door["rg_key"] = "red"
-    bpy.ops.object.empty_add(location=(0,0,1))
+    # Textured visible surface with independently authored second UV layer.
+    bpy.ops.mesh.primitive_plane_add(size=6, location=(0,0,-1))
+    floor = bpy.context.object
+    floor.name = "LightmappedFloor"
+    assert "FINISHED" in bpy.ops.retrogiva.tag(kind="render")
+    floor["rg_room"] = "room_a"
+    uv0 = floor.data.uv_layers[0]
+    uv0.name = "Diffuse"
+    uv1 = floor.data.uv_layers.new(name="Lightmap")
+    for i, loop in enumerate(uv0.data):
+        uv1.data[i].uv = (loop.uv[0]*0.5+0.25, loop.uv[1]*0.5+0.25)
+    mat = bpy.data.materials.new("RG_LM_Floor")
+    mat.use_nodes = True
+    floor.data.materials.append(mat)
+    nodes, links = mat.node_tree.nodes, mat.node_tree.links
+    bsdf = next(n for n in nodes if n.type == "BSDF_PRINCIPLED")
+    bsdf.inputs["Metallic"].default_value = 0
+    image = bpy.data.images.new("Diffuse", width=4, height=4, alpha=False)
+    image.pixels[:] = [v for i in range(16) for v in ((0.8,0.5,0.2,1.0) if (i//4+i%4)%2 else (0.3,0.2,0.1,1.0))]
+    image.pack()
+    tex = nodes.new("ShaderNodeTexImage")
+    tex.image = image
+    uv = nodes.new("ShaderNodeUVMap")
+    uv.uv_map = "Diffuse"
+    links.new(uv.outputs["UV"], tex.inputs["Vector"])
+    links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+    light = bpy.data.images.new("BakedLight", width=4, height=4, alpha=False)
+    light.colorspace_settings.name = "Non-Color"
+    light.pixels[:] = [v for i in range(16) for v in ((0.85,0.85,0.85,1.0) if i%4<2 else (0.25,0.25,0.25,1.0))]
+    light.pack()
+    lm = nodes.new("ShaderNodeTexImage")
+    lm.image = light
+    uv = nodes.new("ShaderNodeUVMap")
+    uv.uv_map = "Lightmap"
+    links.new(uv.outputs["UV"], lm.inputs["Vector"])
+    group = bpy.data.node_groups.new("glTF Material Output", "ShaderNodeTree")
+    group.interface.new_socket(name="Occlusion", in_out="INPUT", socket_type="NodeSocketFloat")
+    gn = nodes.new("ShaderNodeGroup")
+    gn.node_tree = group
+    links.new(lm.outputs["Color"], gn.inputs["Occlusion"])
+    # Duplicate door as a mirrored shared mesh instance.
+    mirror = door.copy()
+    mirror.data = door.data
+    bpy.context.collection.objects.link(mirror)
+    mirror.name = "MirroredDoor"
+    mirror["rg_id"] = "door_b"
+    mirror.location.x = -2
+    mirror.scale.x = -1
+    bpy.ops.object.empty_add(location=(0,-5,2))
     spawn = bpy.context.object
     assert "FINISHED" in bpy.ops.retrogiva.tag(kind="player_spawn")
     spawn["rg_room"] = "room_a"
+    # Blender local -Z mapped by export; look toward origin with Z-up.
+    from mathutils import Vector
+    spawn.rotation_euler = (Vector((0,0,0))-spawn.location).to_track_quat("-Z", "Y").to_euler()
     assert "FINISHED" in bpy.ops.retrogiva.validate()
     dest = Path(sys.argv[sys.argv.index("--")+1]).resolve()
     assert "FINISHED" in bpy.ops.retrogiva.export_glb(filepath=str(dest))

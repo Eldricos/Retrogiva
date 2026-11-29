@@ -94,3 +94,6 @@ M3.6 run 46320087773 independently verified all ten jobs passed, 17 files scanne
 
 ### M3.7.1 CI dependency correction
 Run 46320799943: all eight engine builds, shaders and package security passed; Blender job passed Python tests, ZIP generation, native validator build and scene preflight, but distro Blender 5.0.1 glTF export failed importing numpy. Install distro python3-numpy alongside Blender; explicitly verify import from Blender's own interpreter before smoke. No engine changes or test bypass; retry pending.
+
+## M3.8.1
+M3.7.1 run 46321433564 verified 11/11 jobs, Blender 5.0.1/Python 3.14.4/NumPy 2.3.5, GLB PASS meshes=2 nodes=3 objects=3 visible=1 materials=0 images=0. Add scene_viewer.sharing, rollback, camera tests (99 headless/100 full, 796 planned executions). Extended Blender smoke and native validator; Windows package now includes tool and waits for Blender job. CI pending. No local compile, GPU test or Blender GUI claim.

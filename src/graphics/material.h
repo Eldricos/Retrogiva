@@ -31,6 +31,7 @@ struct Instance {
     uint32_t firstIndex=0,indexCount=0;
     Mat4 model=identity();
     Vec3 center{}; // world-space sorting center
+    bool mirrored=false;
 };
 bool valid(const Material &m);
 bool transparent(SurfaceMode mode);

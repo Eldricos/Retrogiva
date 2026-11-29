@@ -84,9 +84,14 @@ jobs:
           name: retrogiva-blender-exporter
           path: generated/retrogiva-exporter.zip
           if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: retrogiva-m3-scene
+          path: generated/blender-smoke.glb
+          if-no-files-found: error
   package-security:
     if: github.event_name != 'pull_request'
-    needs: build
+    needs: [build, blender-exporter]
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -114,6 +119,6 @@ jobs:
           python3 scripts/scan-package.py candidate "$db"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: retrogiva-m2-windows-x64
+          name: retrogiva-m3-windows-x64
           path: candidate/
           if-no-files-found: error

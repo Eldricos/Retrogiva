@@ -37,7 +37,7 @@ bool valid(const Material &m){
 std::vector<DrawCall> passes(const Material &m,const Instance &i,float t,const Fog &fog){
     if(!valid(m)||!i.mesh||!i.indexCount||i.indexCount%3||!std::isfinite(t)||!finite(i.model)||!finite(i.center))return {};
     DrawCall base;base.mesh=i.mesh;base.firstIndex=i.firstIndex;base.indexCount=i.indexCount;base.model=i.model;
-    base.texture=m.base;base.color=m.tint;base.time=t;base.state.cull=m.doubleSided?Cull::kNone:Cull::kBack;
+    base.texture=m.base;base.color=m.tint;base.time=t;base.state.cull=m.doubleSided?Cull::kNone:i.mirrored?Cull::kFront:Cull::kBack;
     if(m.vertexAlpha&&m.surface!=SurfaceMode::opaque)base.alphaSource=ColorSource::kVertex;
     if(m.lighting==Lighting::vertexColor||(m.lighting==Lighting::unlit&&m.unlitVertexColor))base.rgbSource=ColorSource::kVertex;
     else if(m.lighting==Lighting::directional){

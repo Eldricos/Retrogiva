@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "viewer/scene_viewer.h"
+#include "backends/platform/sdl3/sdl_system.h"
+#include "graphics/render_config.h"
+#include "graphics/font.h"
+#include <algorithm>
+#include <iostream>
+namespace retrogiva::viewer {
+int run(const std::filesystem::path &path){
+    assets::StaticAsset a;std::string error;
+    if(!load(path,a,error)){std::cerr<<error<<'\n';return 1;}
+    for(const auto &w:a.surfaces.warnings)std::cout<<"WARNING "<<w<<'\n';
+    reluva::Config ini;ini.load("retrogiva.ini");auto config=retro::readConfig(ini);
+    reluva::SdlSystem sys;
+    if(auto e=sys.init()){std::cerr<<e.message<<'\n';return 1;}
+    sys.setWindowTitle("Retrogiva - imported scene");
+    Renderer3D *r=nullptr;
+    if(auto e=sys.init3D(config.width,config.height,r)){std::cerr<<e.message<<'\n';return 1;}
+    if(!r)return 1;
+    Resources res(*r);
+    if(!res.upload(a,error)){std::cerr<<error<<'\n';return 1;}
+    std::cout<<"SCENE PASS GPU="<<r->deviceName()<<" meshes="<<res.meshCount()<<" textures="<<res.textureCount()<<" primitives="<<res.instances()<<" objects="<<a.scene.objects.size()<<'\n';
+    auto cam=cameraFor(a.scene);auto display=config.display;sys.setDisplayOptions(display);
+    r->setFrameColorMode(config.frame);int color=int(config.frame);
+    bool quit=false,relative=true,w=false,s=false,l=false,d=false,up=false,down=false;
+    bool lightmaps=true,cull=true,fog=false,capture=false;unsigned captures=0,frames=0,fps=0;
+    sys.setRelativeMouse(true);
+    reluva::Surface overlay;overlay.create(config.width,config.height,reluva::PixelFormat::kRGBA32);
+    auto start=sys.getMillis(),last=start,report=start;
+    while(!quit&&!sys.quitRequested()){
+        reluva::Event e;
+        while(sys.pollEvent(e)){
+            if(e.type==reluva::EventType::kQuit||e.type==reluva::EventType::kReturnToLauncher)quit=true;
+            if(e.type==reluva::EventType::kFocusLost)w=s=l=d=up=down=false;
+            if(e.type==reluva::EventType::kMouseMove&&relative)cam.turn(e.moveX*.0025f,-e.moveY*.0025f);
+            if(e.type==reluva::EventType::kKeyDown||e.type==reluva::EventType::kKeyUp){
+                bool pressed=e.type==reluva::EventType::kKeyDown;
+                switch(e.key){case 'w':w=pressed;break;case 's':s=pressed;break;case 'a':l=pressed;break;case 'd':d=pressed;break;case 'e':up=pressed;break;case 'q':down=pressed;break;default:break;}
+                if(pressed&&!e.repeat)switch(e.key){
+                    case reluva::key::kEscape:quit=true;break;
+                    case reluva::key::kTab:relative=!relative;sys.setRelativeMouse(relative);break;
+                    case 'r':cam.reset();break;
+                    case 'm':lightmaps=!lightmaps;break;
+                    case 'c':cull=!cull;break;
+                    case 'g':fog=!fog;break;
+                    case 'p':color=(color+1)%3;r->setFrameColorMode(static_cast<FrameColorMode>(color));break;
+                    case 'k':capture=true;break;
+                    case 'u':display.fullscreen=(SDL_GetWindowFlags(sys.window())&SDL_WINDOW_FULLSCREEN)==0;sys.setDisplayOptions(display);break;
+                    default:break;
+                }
+            }
+        }
+        if(quit||sys.quitRequested())break;
+        auto now=sys.getMillis();cam.move(float(w)-float(s),float(d)-float(l),float(up)-float(down),float(now-last)/1000);last=now;
+        material::Fog f;if(fog)f={{.10f,.12f,.15f},2,20};
+        auto draws=res.draws(cam.eye,cam.forward(),float(now-start)/1000,f,lightmaps,cull);
+        r->beginFrame(cam.viewProjection(float(config.width)/config.height),cam.eye,{24,29,35});
+        for(const auto &draw:draws)r->draw(draw);
+        ++frames;if(now-report>=1000){fps=unsigned(frames*1000ull/(now-report));frames=0;report=now;}
+        std::fill(overlay.pixels.begin(),overlay.pixels.end(),uint8_t(0));
+        reluva::font::drawText(overlay,8,8,"RETROGIVA M3.8 | "+std::to_string(fps)+" FPS | DRAWS "+std::to_string(draws.size()),{255,255,255});
+        reluva::font::drawText(overlay,8,21,std::string("M LIGHTMAPS ")+(lightmaps?"ON":"OFF")+" | G FOG "+(fog?"ON":"OFF")+" | C CULL "+(cull?"ON":"OFF"),{255,220,160});
+        reluva::font::drawText(overlay,8,config.height-28,"WASD FLY / Q E DOWN UP / MOUSE LOOK / R RESET",{255,255,255});
+        reluva::font::drawText(overlay,8,config.height-15,"P COLOR / K CAPTURE / U FULLSCREEN / TAB / ESC",{255,255,255});
+        if(capture)r->captureNextFrame();
+        r->endFrame(&overlay);
+        if(capture){
+            capture=false;std::vector<uint8_t> pixels;std::filesystem::path p;
+            do{p="scene-capture-"+std::to_string(++captures)+".ppm";}while(std::filesystem::exists(p));
+            if(r->takeCapture(pixels)&&retro::writePpm(p,config.width,config.height,pixels))std::cout<<"Captured "<<p.string()<<'\n';else std::cerr<<"Capture failed\n";
+        }
+        if(display.vsync)sys.delayMillis(1);
+    }
+    sys.setRelativeMouse(false);return 0;
+}
+}

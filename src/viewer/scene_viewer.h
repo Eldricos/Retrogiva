@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+#include "assets/gltf.h"
+#include <filesystem>
+namespace retrogiva::viewer {
+using namespace reluva::gfx;
+bool load(const std::filesystem::path &path,assets::StaticAsset &asset,std::string &error);
+struct Camera {
+    Vec3 eye{},home{};
+    float yaw=0,pitch=0,homeYaw=0,homePitch=0,speed=3,farPlane=100;
+    Vec3 forward() const;
+    void reset();
+    void turn(float x,float y);
+    void move(float f,float s,float vertical,float seconds);
+    Mat4 viewProjection(float aspect) const;
+};
+Camera cameraFor(const assets::StaticScene &scene);
+// Owns GPU handles; renderer must outlive this object.
+class Resources {
+public:
+    explicit Resources(Renderer3D &renderer):r_(renderer){}
+    ~Resources(){clear();}
+    Resources(const Resources&)=delete;
+    Resources& operator=(const Resources&)=delete;
+    bool upload(const assets::StaticAsset &asset,std::string &error);
+    void clear();
+    std::vector<DrawCall> draws(const Vec3 &eye,const Vec3 &forward,float seconds,const material::Fog &fog,bool lightmaps=true,bool cull=true) const;
+    size_t instances()const{return items_.size();}
+    size_t meshCount()const{return ownedMeshes_.size();}
+    size_t textureCount()const{return ownedTextures_.size();}
+private:
+    struct Item {material::Material material;material::Instance instance;};
+    Renderer3D &r_;
+    std::vector<MeshId> ownedMeshes_;
+    std::vector<TextureId> ownedTextures_;
+    std::vector<Item> items_;
+};
+int run(const std::filesystem::path &path);
+}

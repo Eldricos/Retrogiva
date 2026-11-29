@@ -17,3 +17,5 @@
 - 011: Versioned flat rg_ node extras schema, explicit stable IDs and active-scene typed references; renderInstances separate from all mesh instances. No gameplay interpretation yet.
 
 - 012: Legacy installable Blender add-on with versioned metadata editor, static export preflight and independent native validator. Distro Blender smoke CI first; Blender GUI and lightmap export acceptance deferred.
+
+- 013: M3.8 scene viewer uses visible instance list, shared GPU resources, per-instance mirrored cull, free-fly camera, imported sampler settings. Preserve demo and existing scan gate. Hardware acceptance required.
