@@ -7,3 +7,5 @@
 - 005: 3Dfx-inspired late-1990s rendering, room-based indoor world, simple original-game components.
 - 006: Pin Reluva3D 7b7266417432e418343005bd74ed7fd8b97f45d0; incremental extraction, retain notices and initially preserve imported include paths and namespace.
 - 007: Assistant-side tests and CI first; owner tests at milestones. Standalone dependency-free bootstrap before SDL integration. Physics and glTF library selections deferred.
+
+- 008: Close M2 on tested Windows RTX 2080/Vulkan configuration; SDL VSync state changes confirmed, uncapped physical presentation remains a non-blocking limitation. Preserve security gate. See M2_ACCEPTANCE.md. Begin M3 next.

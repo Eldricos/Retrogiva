@@ -67,3 +67,6 @@ M2.6.3 run 46299284597 passed all 10 jobs; ClamAV 1.5.4 definitions 28196 scanne
 
 ## M2.6.7
 M2.6.5 CI run 46302218674 independently confirmed all ten jobs passed, 15 files scanned with zero ClamAV detections. Owner confirmed X diagnostics, audio, texture colour, filters and culling; final acceptance all passed except VSync inconclusive (<=143 FPS either state). Check SDL VSync request/query, log requested/confirmed state, check presentation return, remove explicit delay when confirmed off, log 3-second timing windows. No new CTest cases (69/70 unchanged); CI and physical VSync retest pending. SDL confirmation is not measured display scanout.
+
+## M2 acceptance
+Run 46306104485 independently verified all ten jobs passed and package scan zero detections. Owner confirms VSync interval changes and explicit delay removal; FPS remains ~144, so physical uncapped presentation not proven. All other owner acceptance checks passed. See M2_ACCEPTANCE.md. No further M2 manual testing required for progression to M3.
