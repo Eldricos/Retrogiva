@@ -6,10 +6,12 @@ jobs:
   shaders:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - run: sudo apt-get update && sudo apt-get install -y glslang-tools spirv-tools spirv-cross
       - run: python3 src/backends/graphics/sdl3/shaders/generate.py --source src/backends/graphics/sdl3/shaders --output generated/retrogiva_generated_shaders.h
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: retrogiva-shaders
           path: generated/retrogiva_generated_shaders.h
@@ -24,13 +26,15 @@ jobs:
         headless: ['ON', 'OFF']
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - name: Install SDL Linux build dependencies
         if: runner.os == 'Linux' && matrix.headless == 'OFF'
         run: |
           sudo apt-get update
           sudo apt-get install -y libasound2-dev libpulse-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxss-dev libxtst-dev libxkbcommon-dev libwayland-dev wayland-protocols libegl1-mesa-dev libgl1-mesa-dev libgles2-mesa-dev libdrm-dev libgbm-dev libudev-dev libdecor-0-dev libdbus-1-dev libibus-1.0-dev libusb-1.0-0-dev libpipewire-0.3-dev libfribidi-dev libthai-dev
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         if: matrix.headless == 'OFF'
         with:
           name: retrogiva-shaders
@@ -46,20 +50,12 @@ jobs:
           cmake -S . -B build "-DCMAKE_BUILD_TYPE=${{ matrix.config }}" "-DRETROGIVA_HEADLESS=OFF" "-DRETROGIVA_SHADER_HEADER:FILEPATH=${PWD}/generated/retrogiva_generated_shaders.h"
       - run: cmake --build build --config ${{ matrix.config }} --parallel 2
       - run: ctest --test-dir build -C ${{ matrix.config }} --output-on-failure
-      - name: Assemble Windows hardware validation package
-        if: runner.os == 'Windows' && matrix.config == 'Release' && matrix.headless == 'OFF'
+      - name: Audit and scan Windows hardware validation package
+        if: runner.os == 'Windows' && matrix.config == 'Release' && matrix.headless == 'OFF' && github.event_name != 'pull_request'
         shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force package | Out-Null
-          Copy-Item build/Release/retrogiva.exe package/
-          Copy-Item LICENSE package/
-          Copy-Item docs/HARDWARE_VALIDATION.md package/README.md
-          Copy-Item third_party package/third_party -Recurse
-          git rev-parse HEAD | Set-Content package/COMMIT.txt
-          & package/retrogiva.exe --version
-          if ($LASTEXITCODE -ne 0) { throw "Packaged executable failed" }
-      - uses: actions/upload-artifact@v4
-        if: runner.os == 'Windows' && matrix.config == 'Release' && matrix.headless == 'OFF'
+        run: ./scripts/package-windows.ps1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: runner.os == 'Windows' && matrix.config == 'Release' && matrix.headless == 'OFF' && github.event_name != 'pull_request'
         with:
           name: retrogiva-m2-windows-x64
           path: package/

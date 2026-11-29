@@ -11,3 +11,6 @@ Internal development package. GPL-3.0-or-later; corresponding source is in Eldri
 8. Report results and any errors. Capture images may be supplied for inspection. CI does not run a physical GPU test.
 
 No installer, no bundled Vulkan driver or MSVC runtime. Package is a development test build, not a production distribution.
+
+## Package integrity
+If the browser or antivirus blocks the package, stop and report the exact warning. Do not bypass protection. Check GitHub artifact ZIP SHA256 and extracted SHA256SUMS.txt, review DEFENDER-SCAN.txt, DEPENDENCIES.txt and BUILD-PROVENANCE.json. Executable remains unsigned. Scan evidence is not a guarantee of safety. See PACKAGE_SECURITY.md.

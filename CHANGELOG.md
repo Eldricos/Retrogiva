@@ -82,3 +82,8 @@
 - Unified persistent rendering profiles, live preset switching (resolution on restart), PPM capture and opt-in GPU/CPU framebuffer comparison.
 - Windows CI hardware validation package and checklist; four new tests (67 headless / 68 full).
 - M2.5 CI verified; M2.6 CI and hardware acceptance pending before M3.
+
+## 0.1.0-dev — M2.6.1
+- Hardened package workflow: immutable action/SDL refs, no persisted credentials, Windows metadata, reduced package, licenses, dependency report, checksum manifest and unsigned provenance metadata.
+- Require successful Defender update/custom scan before upload; fail closed if unavailable.
+- M2.6 CI passed; browser warning cause unresolved. M2.6.1 CI and hardware acceptance pending.

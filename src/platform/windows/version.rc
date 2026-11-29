@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include <windows.h>
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION 0,1,0,0
+ PRODUCTVERSION 0,1,0,0
+ FILEFLAGSMASK VS_FFI_FILEFLAGSMASK
+ FILEFLAGS VS_FF_PRERELEASE
+ FILEOS VOS_NT_WINDOWS32
+ FILETYPE VFT_APP
+ FILESUBTYPE 0
+BEGIN
+ BLOCK "StringFileInfo"
+ BEGIN
+  BLOCK "040904B0"
+  BEGIN
+   VALUE "CompanyName", "Retrogiva contributors"
+   VALUE "FileDescription", "Retrogiva retro 3D engine development build"
+   VALUE "FileVersion", "0.1.0-dev"
+   VALUE "InternalName", "retrogiva"
+   VALUE "OriginalFilename", "retrogiva.exe"
+   VALUE "ProductName", "Retrogiva"
+   VALUE "ProductVersion", "0.1.0-dev"
+   VALUE "LegalCopyright", "Retrogiva and Reluva contributors; GPL-3.0-or-later"
+  END
+ END
+ BLOCK "VarFileInfo"
+ BEGIN
+  VALUE "Translation", 0x0409, 1200
+ END
+END

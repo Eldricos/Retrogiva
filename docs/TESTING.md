@@ -52,3 +52,6 @@ M2.4 CI independently verified success (46227768233). Five new atmosphere tests 
 
 ## M2.6
 M2.5 CI independently verified success (46228409225). Four new render_config tests (presets, config, comparison, capture); 67 headless / 68 full. Windows full Release uploads retrogiva-m2-windows-x64 package after CTest. GPU test is opt-in, not CI. See HARDWARE_VALIDATION.md. Local compilation and hardware validation outstanding; M2.6 CI pending. Resolution changes require relaunch. PPM screenshots exclude HUD; no PNG encoder added.
+
+## M2.6.1
+M2.6 CI independently verified successful (46289241267), but browser blocked ZIP. Added mandatory Windows package security checks and audit reports. 67/68 existing tests unchanged. New package checks run only on full Windows Release non-PR builds. Defender availability on hosted runner unverified; no upload if unavailable or scan fails. No local Windows scan or actual malware analysis performed. CI pending.
