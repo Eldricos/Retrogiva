@@ -110,3 +110,7 @@
 ## 0.1.0-dev — M2 acceptance
 - M2.6.7 CI and owner VSync interval verification passed; M2 accepted on tested Windows hardware. Effective ~144 FPS limit remains even with SDL VSync disabled; physical uncapped presentation unverified.
 - Document hardware acceptance and remaining limitations; M3 next. Documentation-only change.
+
+## 0.1.0-dev — M3.1
+- Vendor cgltf v1.15 and license, add SDL-independent asset probe and four synthetic tests for JSON/GLB, malformed input and no external IO.
+- No runtime scene import yet; 73 headless/74 full tests, CI pending. Package license collection extended.

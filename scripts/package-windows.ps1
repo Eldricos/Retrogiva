@@ -10,7 +10,7 @@ $dest = (Resolve-Path $Output).Path
 Copy-Item $exe "$dest/retrogiva.exe"
 Copy-Item LICENSE "$dest/LICENSE"
 Copy-Item docs/HARDWARE_VALIDATION.md "$dest/README.md"
-foreach ($dep in @("stb","minimp3","dr_flac")) {
+foreach ($dep in @("stb","minimp3","dr_flac","cgltf")) {
     New-Item -ItemType Directory -Force "$dest/licenses/$dep" | Out-Null
     Copy-Item "third_party/$dep/LICENSE" "$dest/licenses/$dep/LICENSE"
     Copy-Item "third_party/$dep/README.md" "$dest/licenses/$dep/README.md"

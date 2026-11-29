@@ -70,3 +70,6 @@ M2.6.5 CI run 46302218674 independently confirmed all ten jobs passed, 15 files 
 
 ## M2 acceptance
 Run 46306104485 independently verified all ten jobs passed and package scan zero detections. Owner confirms VSync interval changes and explicit delay removal; FPS remains ~144, so physical uncapped presentation not proven. All other owner acceptance checks passed. See M2_ACCEPTANCE.md. No further M2 manual testing required for progression to M3.
+
+## M3.1
+Four gltf tests: json, binary, malformed, external. Synthetic metadata fixtures only, no actual Blender mesh or GPU import. 73 headless/74 full tests (588 planned executions). Parser vendored unchanged; CI pending, no local compilation claimed. No manual hardware test required.

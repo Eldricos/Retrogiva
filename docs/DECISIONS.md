@@ -9,3 +9,5 @@
 - 007: Assistant-side tests and CI first; owner tests at milestones. Standalone dependency-free bootstrap before SDL integration. Physics and glTF library selections deferred.
 
 - 008: Close M2 on tested Windows RTX 2080/Vulkan configuration; SDL VSync state changes confirmed, uncapped physical presentation remains a non-blocking limitation. Preserve security gate. See M2_ACCEPTANCE.md. Begin M3 next.
+
+- 009: Select cgltf v1.15 MIT, pinned and vendored, for SDL-independent glTF parsing. Retain existing image and graphics subsystems. First batch metadata-only, no untrusted asset support claim.
