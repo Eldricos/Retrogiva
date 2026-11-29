@@ -118,3 +118,7 @@
 ## 0.1.0-dev — M3.2
 - Convert embedded static GLB triangle primitives to native vertices and indices, preserve source material slots and compute bounds.
 - Bounded little-endian accessor reads, normalized UV/color, optional defaults, index and size checks. Five new tests; 78/79 tests. M3.1 CI passed; M3.2 CI pending.
+
+## 0.1.0-dev — M3.3
+- Add static scene hierarchy, scene selection, shared mesh instances, world transforms, normal matrices, mirrored cull guidance and conservative bounds.
+- Validate hierarchy and transforms iteratively; four regression tests, 82/83 tests. M3.2 CI passed; M3.3 CI pending. No runtime rendering yet.

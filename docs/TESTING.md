@@ -76,3 +76,6 @@ Four gltf tests: json, binary, malformed, external. Synthetic metadata fixtures 
 
 ## M3.2
 M3.1 run 46309832260 independently verified all ten jobs passed, 17 files scanned, zero detections. Five static_glb tests (indexed, sequential, defaults, bounds, unsupported) generate embedded GLB with interleaved attributes and 8/16/32-bit indices, multiple primitives, reject invalid ranges, nonfinite data and unsupported features. 78 headless/79 full tests, 628 planned executions. CI pending; no local compilation or physical test claimed.
+
+## M3.3
+M3.2 run 46311837259 independently verified all 10 jobs passed, 17 files scanned zero detections. Four static_glb tests: hierarchy (nested TRS, bounds, normal transform), selection (default/explicit/implicit and shared mesh), mirrored (matrix, cull, unchanged indices), badScene (cycle, multiple parents, duplicate root, singular/projective transform, invalid quaternion/index). 82 headless/83 full tests, 660 planned executions. CI pending, no local compilation or actual Blender/GPU import claimed.

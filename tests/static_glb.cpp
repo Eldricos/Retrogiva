@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "assets/gltf.h"
 #include <bit>
+#include <cmath>
 #include <iostream>
 #include <stdexcept>
 #include <string_view>
@@ -65,6 +66,51 @@ void unsupported(){
     f=fixture();replace(f.json,"\"byteLength\":102","\"uri\":\"external.bin\",\"byteLength\":102");reject(f);
     f=fixture();replace(f.json,"\"count\":3,\"type\":\"SCALAR\"","\"count\":2,\"type\":\"SCALAR\"");reject(f);
 }
+Fixture sceneFixture(std::string_view fields){
+    auto f=fixture();f.json.insert(1,std::string(fields)+",");return f;
+}
+StaticScene sceneLoad(const Fixture &f,int selection=-1){
+    StaticScene s;std::string e;if(!importStaticScene(glb(f.json,f.bin),s,e,selection))throw std::runtime_error(e);return s;
+}
+void near(float a,float b,const char *m){check(std::abs(a-b)<0.0001f,m);}
+void hierarchy(){
+    auto s=sceneLoad(sceneFixture(R"("scene":0,"scenes":[{"name":"Room","nodes":[0]}],"nodes":[{"name":"Parent","translation":[10,0,0],"rotation":[0,0,0.70710678,0.70710678],"children":[1]},{"name":"Child","mesh":0,"translation":[2,0,0],"scale":[2,3,4]}])"));
+    check(s.name=="Room"&&s.sceneIndex==0&&s.roots==std::vector<size_t>{0}&&s.instances==std::vector<size_t>{1},"scene selection");
+    auto &n=s.nodes[1];check(n.parent==0&&n.mesh==0&&n.active&&n.hasBounds&&!n.mirrored,"node data");
+    near(n.world[12],10,"world x");near(n.world[13],2,"world y");
+    near(n.minimum[0],1,"bound min x");near(n.maximum[0],10,"bound max x");
+    near(n.minimum[1],0,"bound min y");near(n.maximum[1],6,"bound max y");near(n.minimum[2],-8,"bound z");
+    near(n.normalMatrix[1],.5f,"normal x");near(n.normalMatrix[4],-1.f/3,"normal y");near(n.normalMatrix[10],.25f,"normal z");
+}
+void selection(){
+    auto f=sceneFixture(R"("scene":1,"scenes":[{"nodes":[0]},{"nodes":[1]}],"nodes":[{"mesh":0},{"mesh":0,"translation":[5,0,0]},{"mesh":0}])");
+    auto s=sceneLoad(f);check(s.sceneIndex==1&&s.instances==std::vector<size_t>{1}&&!s.nodes[2].active,"default selection");
+    s=sceneLoad(f,0);check(s.instances==std::vector<size_t>{0},"explicit scene");
+    s=sceneLoad(sceneFixture(R"("nodes":[{"mesh":0},{"mesh":0}])"));
+    check(s.sceneIndex==-1&&s.instances.size()==2&&s.geometry.meshes.size()==1,"implicit shared instances");
+    s=sceneLoad(sceneFixture(R"("scenes":[{"nodes":[0]}],"nodes":[{"mesh":0}])"));check(s.sceneIndex==0,"first scene fallback");
+}
+void mirrored(){
+    auto s=sceneLoad(sceneFixture(R"("nodes":[{"mesh":0,"matrix":[-2,0,0,0,0,3,0,0,0,0,4,0,5,6,7,1]}])"));
+    auto &n=s.nodes[0];check(n.mirrored&&n.culling()==reluva::gfx::Cull::kFront&&n.culling(true)==reluva::gfx::Cull::kNone,"mirrored cull");
+    near(n.minimum[0],1,"mirror min");near(n.maximum[0],7,"mirror max");near(n.normalMatrix[0],-.5f,"mirror normal");
+    check(s.geometry.meshes[0].primitives[0].indices==std::vector<uint32_t>{2,0,1},"shared winding unchanged");
+}
+void badScene(){
+    for(auto fields:{
+        R"("nodes":[{"children":[1]},{"children":[0]}])",
+        R"("nodes":[{"children":[1]},{},{"children":[1]}])",
+        R"("nodes":[{"mesh":0,"scale":[0,1,1]}])",
+        R"("nodes":[{"mesh":0,"rotation":[0,0,0,0]}])",
+        R"("nodes":[{"mesh":0,"matrix":[1,0,0,0,0,1,0,0,0,0,1,1,0,0,0,1]}])",
+        R"("nodes":[{"mesh":0}],"scenes":[{"nodes":[0,0]}])"
+    }){
+        auto f=sceneFixture(fields);StaticScene s;s.nodes.resize(1);std::string e;
+        check(!importStaticScene(glb(f.json,f.bin),s,e)&&s.nodes.empty()&&!e.empty(),"bad scene rejected");
+    }
+    auto f=sceneFixture(R"("nodes":[{"mesh":0}])");StaticScene s;std::string e;
+    check(!importStaticScene(glb(f.json,f.bin),s,e,0),"invalid selection");
+}
 int main(int argc,char**argv){try{if(argc!=2)return 2;std::string_view t=argv[1];
-    if(t=="indexed")indexed();else if(t=="sequential")sequential();else if(t=="defaults")defaults();else if(t=="bounds")bounds();else if(t=="unsupported")unsupported();else return 2;
+    if(t=="indexed")indexed();else if(t=="sequential")sequential();else if(t=="defaults")defaults();else if(t=="bounds")bounds();else if(t=="unsupported")unsupported();else if(t=="hierarchy")hierarchy();else if(t=="selection")selection();else if(t=="mirrored")mirrored();else if(t=="badScene")badScene();else return 2;
     return 0;}catch(const std::exception&e){std::cerr<<e.what()<<'\n';return 1;}}

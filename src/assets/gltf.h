@@ -31,4 +31,27 @@ struct StaticGeometry { std::vector<StaticMesh> meshes; };
 // Embedded GLB, mesh-local coordinates. Failure clears output.
 // No external IO, scene traversal, texture decoding or GPU calls.
 bool importStaticGlb(std::span<const uint8_t> bytes,StaticGeometry &out,std::string &error);
+struct SceneNode {
+    std::string name;
+    int parent=-1,mesh=-1;
+    std::vector<size_t> children;
+    reluva::gfx::Mat4 local{},world{},normalMatrix{};
+    bool mirrored=false,active=false,hasBounds=false;
+    reluva::gfx::Vec3 minimum{},maximum{};
+    reluva::gfx::Cull culling(bool doubleSided=false) const {
+        return doubleSided?reluva::gfx::Cull::kNone:mirrored?reluva::gfx::Cull::kFront:reluva::gfx::Cull::kBack;
+    }
+};
+struct StaticScene {
+    StaticGeometry geometry;
+    std::string name;
+    int sceneIndex=-1;
+    std::vector<SceneNode> nodes;
+    std::vector<size_t> roots,instances;
+    bool hasBounds=false;
+    reluva::gfx::Vec3 minimum{},maximum{};
+};
+// -1 selects declared default, first scene, or implicit parentless roots.
+// Mesh geometry stays shared and local; bounds are conservative world AABBs.
+bool importStaticScene(std::span<const uint8_t> bytes,StaticScene &out,std::string &error,int sceneIndex=-1);
 }
