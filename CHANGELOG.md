@@ -96,3 +96,8 @@
 - Record Defender unavailability and require independent Linux ClamAV scan before final Windows package publication. Active Defender failures still block.
 - Verify candidate inventory, checksums and provenance before/after scan, record scanner version and regenerate manifest. Unvalidated staging artifact expires in one day.
 - M2.6.2 builds/tests passed; security gate blocked. M2.6.3 CI pending.
+
+## 0.1.0-dev — M2.6.5
+- M2.6.3 security CI passed, browser accepted package, owner GPU comparison passed all modes; interactive diagnostics need refinement.
+- Add one-second tone, callback frame/nonzero/peak reporting, SDL audio error checks and device log; isolated gradient/checker/receding floor/backface scene on X.
+- Add two CPU regressions, 69/70 tests. Security gate unchanged. CI and hardware retest pending.

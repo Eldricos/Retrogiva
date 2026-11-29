@@ -713,7 +713,8 @@ void SDLCALL SdlSystem::audioThunk(void *userdata, SDL_AudioStream *stream, int 
         return;
     self->_audioBuffer.resize(static_cast<size_t>(frames) * size_t(self->_audioChannels));
     self->_audioCallback(self->_audioBuffer.data(), frames);
-    SDL_PutAudioStreamData(stream, self->_audioBuffer.data(), frames * frameBytes);
+    if (!SDL_PutAudioStreamData(stream, self->_audioBuffer.data(), frames * frameBytes))
+        SDL_Log("Audio stream submission failed: %s", SDL_GetError());
 }
 
 Error SdlSystem::startAudio(AudioCallback callback) {
@@ -739,7 +740,15 @@ Error SdlSystem::startAudioChannels(int channels, AudioCallback callback) {
         _audioCallback = nullptr;
         return Error::fail(std::string("Cannot open audio: ") + SDL_GetError());
     }
-    SDL_ResumeAudioStreamDevice(_audioStream);
+    if (!SDL_ResumeAudioStreamDevice(_audioStream)) {
+        auto message = std::string("Cannot resume audio: ") + SDL_GetError();
+        stopAudio();
+        return Error::fail(message);
+    }
+    const auto device = SDL_GetAudioStreamDevice(_audioStream);
+    const char *name = SDL_GetAudioDeviceName(device);
+    const char *driver = SDL_GetCurrentAudioDriver();
+    SDL_Log("Audio output: %s, device: %s, input: %d Hz / %d channels", driver ? driver : "unknown", name ? name : "unknown", kAudioRate, channels);
     return Error::success();
 }
 

@@ -54,3 +54,6 @@ Unchanged GPL-3.0-or-later files: src/audio/{mixer,stream,wav,mp3,compressed,dec
 
 ## M1.5 import
 15 unchanged upstream files: src/common/net.cpp; src/backends/platform/sdl3/{sdl_system,sdl_controller}.{h,cpp}; src/backends/networking/sockets/socket_net.{h,cpp}; src/backends/graphics/sdl3/{sdl_gpu,sdl_compute}.{h,cpp}; src/backends/graphics/sdl3/shaders/{build.sh,compiled.h,draw.frag,draw.vert}. Preserve GPL notices and shader generation inputs. SDL fetched at release-3.4.14 (same as pinned Reluva3D); optional system SDL >=3.4.14. SDL license retained in downloaded dependency; distribution notices to be assembled for packages. GPU uses SPIR-V/Vulkan or MSL/Metal, not D3D12. Socket backend linked only in full build; common net loopback available headlessly. New main initializes SDL, displays a flat 640x480 surface, starts silent mixer output, registers compute factory, and shuts down in correct order. No 3D demo yet. No networking initiated by runtime. Headless remains default for offline builds; full build explicit.
+
+## M2.6.5 inherited backend modification
+src/backends/platform/sdl3/sdl_system.cpp: check SDL_ResumeAudioStreamDevice and SDL_PutAudioStreamData return values, log device and driver; preserve upstream notices. No change to upstream repository. Audio callback telemetry lives in Retrogiva demo.

@@ -48,6 +48,26 @@ std::vector<uint8_t> texture(bool brass){
         p[i+2]=uint8_t(std::clamp(base+noise+(brass?-45:8),0,255));p[i+3]=255;
     }return p;
 }
+Mesh diagnosticMesh(){
+    Mesh m;
+    quad(m,{-2.3f,.8f,0},{-.25f,.8f,0},{-.25f,2.5f,0},{-2.3f,2.5f,0},{0,0,1},1,255);
+    quad(m,{.25f,.8f,0},{2.3f,.8f,0},{2.3f,2.5f,0},{.25f,2.5f,0},{0,0,1},1,255);
+    quad(m,{-2.3f,.1f,3},{2.3f,.1f,3},{2.3f,.1f,-5},{-2.3f,.1f,-5},{0,1,0},12,255);
+    quad(m,{.65f,2.65f,-1},{-.65f,2.65f,-1},{-.65f,3.25f,-1},{.65f,3.25f,-1},{0,0,-1},1,255);
+    return m;
+}
+std::vector<uint8_t> diagnosticTexture(bool checker){
+    std::vector<uint8_t> p(256*256*4);
+    for(int y=0;y<256;++y)for(int x=0;x<256;++x){
+        auto i=size_t(y*256+x)*4;
+        int value=((x/2+y/2)%2)?255:0;
+        p[i]=uint8_t(checker?value:x);
+        p[i+1]=uint8_t(checker?value:y);
+        p[i+2]=uint8_t(checker?value:((x+y)/2));
+        p[i+3]=255;
+    }
+    return p;
+}
 void Camera::turn(float dx,float dy){
     yaw=std::remainder(yaw+dx,6.28318530718f);
     pitch=std::clamp(pitch+dy,-1.45f,1.45f);
@@ -68,10 +88,10 @@ Mat4 cubeModel(float seconds){
     m[0]=c;m[2]=-s;m[8]=s;m[10]=c;m[13]=1.4f;return m;
 }
 reluva::audio::Sound tone(){
-    reluva::audio::Sound s;s.rate=22050;s.channels=1;s.format=1;s.samples.resize(4410);
+    reluva::audio::Sound s;s.rate=22050;s.channels=1;s.format=1;s.samples.resize(22050);
     for(size_t i=0;i<s.samples.size();++i){
-        float t=float(i)/s.rate;float env=std::min(1.f,t/0.01f)*std::max(0.f,1-t/0.2f);
-        s.samples[i]=int16_t(5000*env*std::sin(6.28318530718f*440*t));
+        float t=float(i)/s.rate;float env=std::min({1.f,t/0.02f,std::max(0.f,(1.f-t)/0.05f)});
+        s.samples[i]=int16_t(9000*env*std::sin(6.28318530718f*440*t));
     }return s;
 }
 }

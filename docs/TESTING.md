@@ -61,3 +61,6 @@ M2.6.1 run 46290099979: shader job passed, all eight build jobs failed at CMake 
 
 ## M2.6.3
 M2.6.2 run 46290353104 independently verified: all eight builds and tests passed; package failed on unavailable Defender. Linux ClamAV final gate added; Windows candidate is unvalidated and expires in one day. 67/68 tests unchanged. CI scanner installation and database updates unverified; no actual malware scan yet.
+
+## M2.6.5
+M2.6.3 run 46299284597 passed all 10 jobs; ClamAV 1.5.4 definitions 28196 scanned 15 files, zero detections; browser accepted final artifact. Owner GPU verify exact on RTX 2080 Vulkan all three modes; interactive ~143 FPS, T inaudible and O/F/C inconclusive. New demo.diagnostics and demo.toneMixer tests, 69 headless/70 full. SDL resume and submission errors now checked, callback PCM telemetry and isolated X fixtures added. Physical audio cause not established. CI pending.

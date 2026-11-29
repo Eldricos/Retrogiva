@@ -11,6 +11,7 @@
 #include "graphics/font.h"
 #include "audio/mixer.h"
 #include <algorithm>
+#include <atomic>
 #include <iostream>
 #include <string>
 namespace retrogiva::demo {
@@ -19,8 +20,10 @@ using namespace reluva::gfx;
 namespace {
 struct Resources {
     Renderer3D &r;MeshId room=0,cube=0;TextureId steel[3][retro::samplingCount]{},brass[3][retro::samplingCount]{};
-    TextureId grille=0,lightmap=0,reflection=0,emission=0; MeshId panel=0;
-    ~Resources(){if(room)r.destroyMesh(room);if(cube)r.destroyMesh(cube);if(panel)r.destroyMesh(panel);
+    TextureId grille=0,lightmap=0,reflection=0,emission=0; MeshId panel=0, diagnostic=0;
+    TextureId ramp[3][retro::samplingCount]{},checker[retro::samplingCount]{};
+    ~Resources(){if(room)r.destroyMesh(room);if(cube)r.destroyMesh(cube);if(panel)r.destroyMesh(panel);if(diagnostic)r.destroyMesh(diagnostic);
+        for(auto &row:ramp)for(auto t:row)if(t)r.destroyTexture(t);for(auto t:checker)if(t)r.destroyTexture(t);
         for(auto t:{grille,lightmap,reflection,emission})if(t)r.destroyTexture(t);
         for(auto &row:steel)for(auto t:row)if(t)r.destroyTexture(t);for(auto &row:brass)for(auto t:row)if(t)r.destroyTexture(t);}
     Error init(){
@@ -34,6 +37,18 @@ struct Resources {
             for(int i=0;i<retro::samplingCount;++i){auto p=retro::sampler(static_cast<retro::Sampling>(i));
                 if(auto e=r.createTexture(64,64,x.data(),p,steel[mode][i]))return e;
                 if(auto e=r.createTexture(64,64,y.data(),p,brass[mode][i]))return e;}
+        }
+        auto diagnosticData=diagnosticMesh();
+        if(auto e=r.createMesh(diagnosticData.vertices,diagnosticData.indices,diagnostic))return e;
+        auto checks=diagnosticTexture(true);
+        for(int i=0;i<retro::samplingCount;++i){
+            auto p=retro::sampler(static_cast<retro::Sampling>(i));
+            if(auto e=r.createTexture(256,256,checks.data(),p,checker[i]))return e;
+            for(int mode=0;mode<3;++mode){
+                auto pixels=diagnosticTexture(false);
+                if(!retro::quantize(pixels,256,256,static_cast<retro::ColorMode>(mode)))return Error::fail("Invalid diagnostic texture");
+                if(auto e=r.createTexture(256,256,pixels.data(),p,ramp[mode][i]))return e;
+            }
         }
         auto panelMesh=demo::cube();
         // Reuse front face only, with a separate UV2 set for the lightmap.
@@ -78,10 +93,26 @@ int run(int width,int height){
     std::cout<<"GPU: "<<r->deviceName()<<" | "<<width<<"x"<<height<<"\n";
     Resources res{*r};
     if(auto e=res.init()){std::cerr<<"Resource upload failed: "<<e.message<<'\n';return 1;}
-    audio::Mixer mixer(sys.audioRate());AudioGuard audioGuard{sys};
-    auto audioError=audio::startMixerOutput(sys,mixer);
+    audio::Mixer mixer(sys.audioRate());
+    std::atomic<uint64_t> audioFrames{0},audibleFrames{0};
+    std::atomic<int> audioPeak{0};
+    AudioGuard audioGuard{sys};
+    auto audioError=sys.startAudio([&](int16_t *out,int frames){
+        mixer.mix(out,frames);
+        uint64_t audible=0;int peak=0;
+        for(int i=0;i<frames;++i){
+            int p=std::max(std::abs(int(out[i*2])),std::abs(int(out[i*2+1])));
+            peak=std::max(peak,p);if(p)++audible;
+        }
+        audioFrames.fetch_add(uint64_t(frames),std::memory_order_relaxed);
+        audibleFrames.fetch_add(audible,std::memory_order_relaxed);
+        if(peak){int old=audioPeak.load(std::memory_order_relaxed);
+            while(old<peak&&!audioPeak.compare_exchange_weak(old,peak,std::memory_order_relaxed)){}}
+    });
     if(audioError)std::cerr<<"Audio unavailable: "<<audioError.message<<'\n';
+    else std::cout<<"Audio initialized: "<<sys.audioRate()<<" Hz stereo mixer\n";
     auto beep=std::make_shared<audio::Sound>(tone());
+    audio::SoundHandle toneHandle=0;uint64_t toneStart=0,toneFrames=0,toneAudible=0;bool tonePending=false,diagnostics=false;
     int colorMode=int(config.texture),frameMode=int(config.frame);
     int sampling=int(config.sampling);
     DisplayOptions display=config.display;
@@ -127,7 +158,14 @@ int run(int width,int height){
                     case 'm':showMaterials=!showMaterials;break;
                     case 'c':cull=!cull;break;
                     case 'r':cam=Camera{};break;
-                    case 't':if(!audioError)mixer.play(beep,audio::SoundType::kEffects);break;
+                    case 'x':diagnostics=!diagnostics;cam=Camera{};std::cout<<"Diagnostic scene "<<(diagnostics?"ON":"OFF")<<'\n';break;
+                    case 't':
+                        if(audioError){std::cerr<<"TONE unavailable: "<<audioError.message<<'\n';break;}
+                        if(toneHandle)mixer.stop(toneHandle);
+                        toneFrames=audioFrames.load();toneAudible=audibleFrames.load();audioPeak.store(0);
+                        toneHandle=mixer.play(beep,audio::SoundType::kEffects);
+                        toneStart=sys.getMillis();tonePending=toneHandle!=0;
+                        std::cout<<"TONE requested handle="<<toneHandle<<'\n';break;
                     case key::kTab:relative=!relative;sys.setRelativeMouse(relative);break;
                     default:break;
                 }
@@ -135,6 +173,12 @@ int run(int width,int height){
         }
         if(quit||sys.quitRequested())break;
         const auto now=sys.getMillis();cam.move(float(w)-float(s),float(d)-float(a),float(now-last)/1000);last=now;
+        if(tonePending&&now-toneStart>=1500){
+            tonePending=false;
+            std::cout<<"TONE result callbackFrames="<<audioFrames.load()-toneFrames
+                     <<" nonzeroFrames="<<audibleFrames.load()-toneAudible
+                     <<" peak="<<audioPeak.load()<<" playing="<<mixer.isPlaying(toneHandle)<<'\n';
+        }
         r->beginFrame(cam.viewProjection(float(width)/height),cam.eye,{24,29,35});
         const float seconds=float(now-start)/1000;
         material::Fog sceneFog;
@@ -169,6 +213,16 @@ int run(int width,int height){
         // Steam is composited over visible opaque geometry only, then glass.
         // Reuse the opaque queue's first passes (depth-equal) to evaluate
         // sphere intersection along each view ray. No extra geometry depth.
+        if(diagnostics){
+            r->setVolumeLights({});
+            for(unsigned i=0;i<4;++i){
+                DrawCall draw;draw.mesh=res.diagnostic;draw.firstIndex=i*6;draw.indexCount=6;
+                draw.texture=i==0?res.ramp[colorMode][sampling]:i==3?0:res.checker[sampling];
+                draw.state.cull=cull?Cull::kBack:Cull::kNone;
+                if(i==3)draw.color={1,.3f,.1f,1};
+                r->draw(draw);
+            }
+        }else{
         auto draws=queue.ordered(cam.eye,forward);
         if(steam){
             atmosphere::Steam puff{{-1.5f,1.2f+0.4f*std::sin(seconds),-1.5f},1.35f,.35f,{.55f,.6f,.65f}};
@@ -183,9 +237,10 @@ int run(int width,int height){
             }
         }
         for(const auto &draw:draws)if(!draw.state.depthWrite&&!draw.state.depthEqual)r->draw(draw);
+        }
         std::fill(overlay.pixels.begin(),overlay.pixels.end(),uint8_t(0));
         ++frames;if(now-report>=1000){fps=unsigned(frames*1000ull/(now-report));frames=0;report=now;}
-        font::drawText(overlay,8,8,"RETROGIVA M2.6 | "+std::to_string(width)+"x"+std::to_string(height)+" | "+std::to_string(fps)+" FPS",{255,255,255});
+        font::drawText(overlay,8,8,"RETROGIVA M2.6.5 | "+std::to_string(width)+"x"+std::to_string(height)+" | "+std::to_string(fps)+" FPS",{255,255,255});
         font::drawText(overlay,8,21,std::string(retro::name(static_cast<retro::Sampling>(sampling)))+" | FOG "+(fogMode==0?"OFF":fogMode==1?"LINEAR":"EXP")+" | CULL "+(cull?"ON":"OFF"),{255,220,160});
         font::drawText(overlay,8,34,std::string("O: TEXTURE COLOR ")+(colorMode==0?"RGBA8888":colorMode==1?"RGB565":"RGB565 DITHER"),{255,220,160});
         font::drawText(overlay,8,47,std::string("P: FRAME COLOR ")+(frameMode==0?"RGBA8888":frameMode==1?"RGB565":"RGB565 DITHER"),{255,220,160});
@@ -196,6 +251,9 @@ int run(int width,int height){
         font::drawText(overlay,8,height-28,"WASD MOVE / MOUSE LOOK / F FILTER / G FOG / C CULL",{255,255,255});
         font::drawText(overlay,8,height-15,"R RESET / T TONE / TAB MOUSE / ESC EXIT",{255,255,255});
         font::drawText(overlay,8,112,"B: PROFILE / K: CAPTURE | "+std::string(retro::name(config.profile)),{255,220,160});
+        font::drawText(overlay,8,125,std::string("X: DIAGNOSTICS ")+(diagnostics?"ON":"OFF")+" | T: AUDIO "+(audioError?"ERROR":tonePending?"TESTING":"READY"),{255,220,160});
+        font::drawText(overlay,8,138,"AUDIO FRAMES "+std::to_string(audioFrames.load())+" | PEAK "+std::to_string(audioPeak.load()),{255,220,160});
+        if(diagnostics)font::drawText(overlay,8,height-42,"LEFT RAMP / RIGHT CHECKER / FLOOR MIPS / TOP BACKFACE",{255,255,255});
         if(capture)r->captureNextFrame();
         r->endFrame(&overlay);
         if(capture){
