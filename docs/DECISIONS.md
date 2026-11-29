@@ -15,3 +15,5 @@
 - 010: Opt-in RGB baked lightmap convention RG_LM_ material prefix plus core occlusionTexture on TEXCOORD_1, strength 1; use independent clamp/bilinear/no-mip texture slot, share source image. Provisional until Blender exporter integration. Ordinary glTF AO is not a lightmap.
 
 - 011: Versioned flat rg_ node extras schema, explicit stable IDs and active-scene typed references; renderInstances separate from all mesh instances. No gameplay interpretation yet.
+
+- 012: Legacy installable Blender add-on with versioned metadata editor, static export preflight and independent native validator. Distro Blender smoke CI first; Blender GUI and lightmap export acceptance deferred.

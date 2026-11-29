@@ -134,3 +134,6 @@
 ## 0.1.0-dev — M3.6
 - Add versioned Blender object metadata, twelve classifications, active-scene typed references, helper visibility and separate render instance list.
 - Five new regression tests, 96 headless/97 full. M3.5 CI passed; M3.6 CI pending.
+
+## 0.1.0-dev — M3.7
+- Retrogiva Exporter add-on, Python schema validation, source ZIP packaging, native retrogiva-tool GLB validator and headless Blender CI smoke. Existing CTest counts unchanged. M3.6 CI passed; M3.7 CI pending.

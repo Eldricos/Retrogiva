@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+import importlib.util
+import pathlib
+import tempfile
+import unittest
+import json
+import struct
+import subprocess
+import sys
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+spec = importlib.util.spec_from_file_location("schema", ROOT/"tools/blender/retrogiva_exporter/schema.py")
+schema = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(schema)
+
+def props(kind, ident, **kw):
+    return dict(rg_version=1, rg_kind=kind, rg_id=ident, **kw)
+
+class Tests(unittest.TestCase):
+    def test_ids(self):
+        self.assertEqual(schema.new_id("Room A", {"Room_A", "Room_A_2"}), "Room_A_3")
+        self.assertFalse(schema.identifier("bad id"))
+    def test_refs(self):
+        records = [("room",True,props("room","a")),("door",True,props("door","d",rg_room="a",rg_key="red")),
+                   ("reader",False,props("keycard_reader","r",rg_target="d",rg_key="red"))]
+        self.assertEqual(schema.validate(records), [])
+        records[-1][2]["rg_key"] = "blue"
+        self.assertTrue(schema.validate(records))
+    def test_types(self):
+        self.assertTrue(schema.validate([("bad",False,props("room","a"))]))
+        self.assertTrue(schema.validate([("bad",True,props("render","a",rg_visible=2))]))
+        self.assertTrue(schema.validate([("bad",True,dict(rg_version=True,rg_kind="render",rg_id="a"))]))
+    def test_lightmap(self):
+        doc = {"meshes":[{"primitives":[{"material":0,"attributes":{"POSITION":0}}]}],
+               "materials":[{"name":"RG_LM_Wall","occlusionTexture":{"index":0,"texCoord":1}}]}
+        self.assertTrue(schema.validate_document(doc))
+        doc["meshes"][0]["primitives"][0]["attributes"]["TEXCOORD_1"] = 1
+        self.assertEqual(schema.validate_document(doc), [])
+    def test_glb(self):
+        doc = {"asset":{"version":"2.0"}}
+        raw = json.dumps(doc).encode()
+        raw += b" " * (-len(raw)%4)
+        with tempfile.TemporaryDirectory() as tmp:
+            p = pathlib.Path(tmp)/"a.glb"
+            p.write_bytes(struct.pack("<4sIII4s",b"glTF",2,20+len(raw),len(raw),b"JSON")+raw)
+            self.assertEqual(schema.read_glb(p), doc)
+            p.write_bytes(b"bad")
+            with self.assertRaises(ValueError): schema.read_glb(p)
+if __name__ == "__main__": unittest.main()

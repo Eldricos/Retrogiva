@@ -61,6 +61,27 @@ jobs:
           retention-days: 1
           path: package/
           if-no-files-found: error
+  blender-exporter:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: python3 tests/exporter_schema.py
+      - run: python3 scripts/package-exporter.py
+      - run: sudo apt-get update && sudo apt-get install -y blender
+      - run: blender --version
+      - run: cmake -S . -B exporter-build -DRETROGIVA_HEADLESS=ON -DBUILD_TESTING=OFF -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build exporter-build --target retrogiva-tool --parallel 2
+      - run: blender --background --factory-startup --python-exit-code 1 --python tests/blender_export_smoke.py -- generated/blender-smoke.glb
+      - run: exporter-build/retrogiva-tool --validate-glb generated/blender-smoke.glb
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: github.event_name != 'pull_request'
+        with:
+          name: retrogiva-blender-exporter
+          path: generated/retrogiva-exporter.zip
+          if-no-files-found: error
   package-security:
     if: github.event_name != 'pull_request'
     needs: build

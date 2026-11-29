@@ -48,6 +48,8 @@ target_link_libraries(retrogiva_assets PUBLIC retrogiva_graphics retrogiva_image
 set_target_properties(retrogiva_assets PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON)
 add_library(retrogiva_demo STATIC src/demo/scene.cpp)
 target_link_libraries(retrogiva_demo PUBLIC retrogiva_graphics retrogiva_audio)
+add_executable(retrogiva-tool src/tools/validate_glb.cpp)
+target_link_libraries(retrogiva-tool PRIVATE retrogiva_assets)
 add_executable(retrogiva src/main.cpp)
 if(WIN32)
   enable_language(RC)

@@ -88,3 +88,6 @@ M3.4 CI run 46315514560 independently verified all ten jobs passed; 17 files sca
 
 ## M3.6
 M3.5 CI run 46317100086 independently verified all ten jobs passed; 17 files scanned zero detections. Five object_metadata tests (kinds, invalid, references, rejected, selection). Synthetic extras and GLB fixtures; no real Blender export or gameplay test. 96 headless/97 full tests, 772 planned executions. CI pending; no local compilation claimed.
+
+## M3.7
+M3.6 run 46320087773 independently verified all ten jobs passed, 17 files scanned zero detections. New separate blender-exporter job runs five Python unittest cases, builds ZIP, installs distro Blender, exports synthetic room/door/spawn and validates through native CLI. Existing 96/97 CTest cases unchanged (772 executions); additional job pending. No local tests or Blender GUI validation claimed. Add-on ZIP is separate, not scanned by Windows package gate.
