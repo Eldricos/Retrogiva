@@ -73,3 +73,6 @@ Run 46306104485 independently verified all ten jobs passed and package scan zero
 
 ## M3.1
 Four gltf tests: json, binary, malformed, external. Synthetic metadata fixtures only, no actual Blender mesh or GPU import. 73 headless/74 full tests (588 planned executions). Parser vendored unchanged; CI pending, no local compilation claimed. No manual hardware test required.
+
+## M3.2
+M3.1 run 46309832260 independently verified all ten jobs passed, 17 files scanned, zero detections. Five static_glb tests (indexed, sequential, defaults, bounds, unsupported) generate embedded GLB with interleaved attributes and 8/16/32-bit indices, multiple primitives, reject invalid ranges, nonfinite data and unsupported features. 78 headless/79 full tests, 628 planned executions. CI pending; no local compilation or physical test claimed.

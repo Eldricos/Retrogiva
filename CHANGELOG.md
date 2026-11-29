@@ -114,3 +114,7 @@
 ## 0.1.0-dev — M3.1
 - Vendor cgltf v1.15 and license, add SDL-independent asset probe and four synthetic tests for JSON/GLB, malformed input and no external IO.
 - No runtime scene import yet; 73 headless/74 full tests, CI pending. Package license collection extended.
+
+## 0.1.0-dev — M3.2
+- Convert embedded static GLB triangle primitives to native vertices and indices, preserve source material slots and compute bounds.
+- Bounded little-endian accessor reads, normalized UV/color, optional defaults, index and size checks. Five new tests; 78/79 tests. M3.1 CI passed; M3.2 CI pending.
