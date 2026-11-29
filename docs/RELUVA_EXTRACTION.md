@@ -57,3 +57,6 @@ Unchanged GPL-3.0-or-later files: src/audio/{mixer,stream,wav,mp3,compressed,dec
 
 ## M2.6.5 inherited backend modification
 src/backends/platform/sdl3/sdl_system.cpp: check SDL_ResumeAudioStreamDevice and SDL_PutAudioStreamData return values, log device and driver; preserve upstream notices. No change to upstream repository. Audio callback telemetry lives in Retrogiva demo.
+
+## M2.6.7 inherited backend changes
+src/backends/platform/sdl3/sdl_system.cpp: check VSync setter and getter, apply after fullscreen transition; src/backends/graphics/sdl3/sdl_gpu.cpp: check SDL_RenderPresent return. Upstream unchanged. Timing telemetry is demo-only.

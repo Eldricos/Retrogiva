@@ -161,7 +161,8 @@ Error SdlSystem::init() {
         _renderer = SDL_CreateRenderer(_window, nullptr);
     if (!_renderer)
         return Error::fail(std::string("SDL_CreateRenderer failed: ") + SDL_GetError());
-    SDL_SetRenderVSync(_renderer, 1);
+    if (!SDL_SetRenderVSync(_renderer, 1))
+        SDL_Log("Initial VSync request failed: %s", SDL_GetError());
 
     SDL_Log("Video driver: %s, renderer: %s%s%s%s%s", SDL_GetCurrentVideoDriver(), SDL_GetRendererName(_renderer),
             _gpu ? ", GPU driver: " : "", _gpu ? SDL_GetGPUDeviceDriver(_gpu) : "", _gpu ? ", device: " : "",
@@ -207,7 +208,8 @@ void SdlSystem::resetForLauncher() {
     // The display settings were the game's: the launcher has Reluva's own,
     // and its window back as it was.
     if (!(_display == DisplayOptions{}))
-        SDL_SetRenderVSync(_renderer, 1);
+        if (!SDL_SetRenderVSync(_renderer, 1))
+            SDL_Log("Reset VSync request failed: %s", SDL_GetError());
     _display = DisplayOptions{};
     if (_launcherW > 0) {
         SDL_SetWindowSize(_window, _launcherW, _launcherH);
@@ -280,13 +282,22 @@ void SdlSystem::applyPresentation(int width, int height) {
 
 void SdlSystem::setDisplayOptions(const DisplayOptions &options) {
     _display = options;
-    SDL_SetRenderVSync(_renderer, options.vsync ? 1 : 0);
+
     const bool fullscreen = (SDL_GetWindowFlags(_window) & SDL_WINDOW_FULLSCREEN) != 0;
     if (options.fullscreen != fullscreen) {
         SDL_SetWindowFullscreenMode(_window, nullptr);
         SDL_SetWindowFullscreen(_window, options.fullscreen);
         SDL_SyncWindow(_window);
     }
+    const int requested = options.vsync ? 1 : 0;
+    const bool accepted = SDL_SetRenderVSync(_renderer, requested);
+    if (!accepted)
+        SDL_Log("VSync request %d failed: %s", requested, SDL_GetError());
+    int confirmed = 0;
+    if (SDL_GetRenderVSync(_renderer, &confirmed))
+        SDL_Log("VSync requested=%d accepted=%d confirmed=%d", requested, int(accepted), confirmed);
+    else
+        SDL_Log("VSync query failed: %s", SDL_GetError());
     if (_renderer3d) {
         _renderer3d->setPresentationSmooth(options.smooth);
         applyPresentation(_renderer3d->width(), _renderer3d->height());

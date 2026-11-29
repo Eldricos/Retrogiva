@@ -1212,7 +1212,8 @@ void SdlGpuRenderer::endFrame(const Surface *overlay) {
     }
     if (_beforePresent)
         _beforePresent();
-    SDL_RenderPresent(_renderer);
+    if (!SDL_RenderPresent(_renderer))
+        SDL_Log("GPU presentation failed: %s", SDL_GetError());
 }
 
 } // namespace reluva

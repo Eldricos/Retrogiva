@@ -64,3 +64,6 @@ M2.6.2 run 46290353104 independently verified: all eight builds and tests passed
 
 ## M2.6.5
 M2.6.3 run 46299284597 passed all 10 jobs; ClamAV 1.5.4 definitions 28196 scanned 15 files, zero detections; browser accepted final artifact. Owner GPU verify exact on RTX 2080 Vulkan all three modes; interactive ~143 FPS, T inaudible and O/F/C inconclusive. New demo.diagnostics and demo.toneMixer tests, 69 headless/70 full. SDL resume and submission errors now checked, callback PCM telemetry and isolated X fixtures added. Physical audio cause not established. CI pending.
+
+## M2.6.7
+M2.6.5 CI run 46302218674 independently confirmed all ten jobs passed, 15 files scanned with zero ClamAV detections. Owner confirmed X diagnostics, audio, texture colour, filters and culling; final acceptance all passed except VSync inconclusive (<=143 FPS either state). Check SDL VSync request/query, log requested/confirmed state, check presentation return, remove explicit delay when confirmed off, log 3-second timing windows. No new CTest cases (69/70 unchanged); CI and physical VSync retest pending. SDL confirmation is not measured display scanout.

@@ -101,3 +101,8 @@
 - M2.6.3 security CI passed, browser accepted package, owner GPU comparison passed all modes; interactive diagnostics need refinement.
 - Add one-second tone, callback frame/nonzero/peak reporting, SDL audio error checks and device log; isolated gradient/checker/receding floor/backface scene on X.
 - Add two CPU regressions, 69/70 tests. Security gate unchanged. CI and hardware retest pending.
+
+## 0.1.0-dev — M2.6.7
+- M2.6.5 CI and owner diagnostics passed; presentation/configuration checklist passed except VSync inconclusive.
+- Report SDL VSync request success and actual configured interval, check GPU presentation errors, remove demo delay when confirmed disabled, add frame/endFrame timing logs.
+- Preserve saved requested VSync and startup fullscreen preference. Security gate and tests unchanged; final CI/hardware retest pending.

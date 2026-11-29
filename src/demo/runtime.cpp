@@ -12,6 +12,7 @@
 #include "audio/mixer.h"
 #include <algorithm>
 #include <atomic>
+#include <iomanip>
 #include <iostream>
 #include <string>
 namespace retrogiva::demo {
@@ -116,8 +117,13 @@ int run(int width,int height){
     int colorMode=int(config.texture),frameMode=int(config.frame);
     int sampling=int(config.sampling);
     DisplayOptions display=config.display;
-    sys.setDisplayOptions(display);
-    auto applyDisplay=[&]{display.fullscreen=(SDL_GetWindowFlags(sys.window())&SDL_WINDOW_FULLSCREEN)!=0;sys.setDisplayOptions(display);};
+    int confirmedVsync=0;
+    bool vsyncKnown=false;
+    auto refreshVsync=[&]{
+        vsyncKnown=SDL_GetRenderVSync(sys.renderer(),&confirmedVsync);
+        if(!vsyncKnown)std::cerr<<"VSYNC query failed: "<<SDL_GetError()<<'\n';
+    };
+    auto applyDisplay=[&]{sys.setDisplayOptions(display);refreshVsync();};
     applyDisplay();
     r->setFrameColorMode(static_cast<FrameColorMode>(frameMode));
     Camera cam;bool quit=false,cull=config.cull,relative=true,showMaterials=config.materials,localLights=config.lights,steam=config.steam;
@@ -127,6 +133,15 @@ int run(int width,int height){
     sys.setRelativeMouse(true);
     Surface overlay;overlay.create(width,height,PixelFormat::kRGBA32);
     const auto start=sys.getMillis();auto last=start,report=start;unsigned frames=0,fps=0;
+    uint64_t timingStart=SDL_GetTicksNS(),endFrameNs=0,timedFrames=0;
+    double averageFrameMs=0,averageEndMs=0;
+    auto resetTiming=[&]{timingStart=SDL_GetTicksNS();endFrameNs=0;timedFrames=0;frames=0;report=sys.getMillis();};
+    auto reportVsync=[&]{
+        refreshVsync();
+        std::cout<<"VSYNC requested="<<int(display.vsync)<<" confirmed="<<(vsyncKnown?std::to_string(confirmedVsync):"unknown")
+                 <<" explicitDelayMs="<<(vsyncKnown&&confirmedVsync==0?0:1)<<'\n';
+    };
+    reportVsync();
     while(!quit){
         Event e;
         while(sys.pollEvent(e)){
@@ -139,10 +154,10 @@ int run(int width,int height){
                 if(down&&!e.repeat)switch(e.key){
                     case key::kEscape:quit=true;break;
                     case 'f':sampling=(sampling+1)%retro::samplingCount;break;
-                    case 'i':display.integerScaling=!display.integerScaling;applyDisplay();break;
-                    case 'l':display.smooth=!display.smooth;applyDisplay();break;
-                    case 'v':display.vsync=!display.vsync;applyDisplay();break;
-                    case 'u':display.fullscreen=(SDL_GetWindowFlags(sys.window())&SDL_WINDOW_FULLSCREEN)==0;sys.setDisplayOptions(display);break;
+                    case 'i':display.integerScaling=!display.integerScaling;display.fullscreen=(SDL_GetWindowFlags(sys.window())&SDL_WINDOW_FULLSCREEN)!=0;applyDisplay();break;
+                    case 'l':display.smooth=!display.smooth;display.fullscreen=(SDL_GetWindowFlags(sys.window())&SDL_WINDOW_FULLSCREEN)!=0;applyDisplay();break;
+                    case 'v':display.vsync=!display.vsync;display.fullscreen=(SDL_GetWindowFlags(sys.window())&SDL_WINDOW_FULLSCREEN)!=0;applyDisplay();resetTiming();reportVsync();break;
+                    case 'u':display.fullscreen=(SDL_GetWindowFlags(sys.window())&SDL_WINDOW_FULLSCREEN)==0;applyDisplay();resetTiming();reportVsync();break;
                     case 'p':frameMode=(frameMode+1)%3;r->setFrameColorMode(static_cast<FrameColorMode>(frameMode));break;
                     case 'o':colorMode=(colorMode+1)%3;break;
                     case 'g':fogMode=(fogMode+1)%3;break;
@@ -150,7 +165,7 @@ int run(int width,int height){
                         config=retro::preset(static_cast<retro::Profile>((int(config.profile)+1)%3));
                         colorMode=int(config.texture);frameMode=int(config.frame);sampling=int(config.sampling);
                         fogMode=config.fog;cull=config.cull;showMaterials=config.materials;localLights=config.lights;steam=config.steam;
-                        display=config.display;applyDisplay();r->setFrameColorMode(config.frame);
+                        display=config.display;display.fullscreen=(SDL_GetWindowFlags(sys.window())&SDL_WINDOW_FULLSCREEN)!=0;applyDisplay();resetTiming();reportVsync();r->setFrameColorMode(config.frame);
                         std::cout<<"Profile "<<retro::name(config.profile)<<" (resolution on next launch)\n";break;}
                     case 'k':capture=true;break;
                     case 'h':localLights=!localLights;break;
@@ -240,11 +255,11 @@ int run(int width,int height){
         }
         std::fill(overlay.pixels.begin(),overlay.pixels.end(),uint8_t(0));
         ++frames;if(now-report>=1000){fps=unsigned(frames*1000ull/(now-report));frames=0;report=now;}
-        font::drawText(overlay,8,8,"RETROGIVA M2.6.5 | "+std::to_string(width)+"x"+std::to_string(height)+" | "+std::to_string(fps)+" FPS",{255,255,255});
+        font::drawText(overlay,8,8,"RETROGIVA M2.6.7 | "+std::to_string(width)+"x"+std::to_string(height)+" | "+std::to_string(fps)+" FPS",{255,255,255});
         font::drawText(overlay,8,21,std::string(retro::name(static_cast<retro::Sampling>(sampling)))+" | FOG "+(fogMode==0?"OFF":fogMode==1?"LINEAR":"EXP")+" | CULL "+(cull?"ON":"OFF"),{255,220,160});
         font::drawText(overlay,8,34,std::string("O: TEXTURE COLOR ")+(colorMode==0?"RGBA8888":colorMode==1?"RGB565":"RGB565 DITHER"),{255,220,160});
         font::drawText(overlay,8,47,std::string("P: FRAME COLOR ")+(frameMode==0?"RGBA8888":frameMode==1?"RGB565":"RGB565 DITHER"),{255,220,160});
-        font::drawText(overlay,8,60,std::string("I: ")+(display.integerScaling?"INTEGER":"FIT")+" | L: "+(display.smooth?"SMOOTH":"PIXEL")+" | V: VSYNC "+(display.vsync?"ON":"OFF"),{255,220,160});
+        font::drawText(overlay,8,60,std::string("I: ")+(display.integerScaling?"INTEGER":"FIT")+" | L: "+(display.smooth?"SMOOTH":"PIXEL")+" | V: REQ "+(display.vsync?"ON":"OFF")+" SDL "+(vsyncKnown?std::to_string(confirmedVsync):"?"),{255,220,160});
         font::drawText(overlay,8,73,"U: FULLSCREEN / I: SCALE / L: PRESENT / V: VSYNC",{255,220,160});
         font::drawText(overlay,8,86,std::string("M: MATERIAL PANELS ")+(showMaterials?"ON":"OFF"),{255,220,160});
         font::drawText(overlay,8,99,std::string("H: LIGHTS ")+(localLights?"ON":"OFF")+" | J: STEAM "+(steam?"ON":"OFF"),{255,220,160});
@@ -253,9 +268,13 @@ int run(int width,int height){
         font::drawText(overlay,8,112,"B: PROFILE / K: CAPTURE | "+std::string(retro::name(config.profile)),{255,220,160});
         font::drawText(overlay,8,125,std::string("X: DIAGNOSTICS ")+(diagnostics?"ON":"OFF")+" | T: AUDIO "+(audioError?"ERROR":tonePending?"TESTING":"READY"),{255,220,160});
         font::drawText(overlay,8,138,"AUDIO FRAMES "+std::to_string(audioFrames.load())+" | PEAK "+std::to_string(audioPeak.load()),{255,220,160});
+        font::drawText(overlay,8,151,"FRAME "+std::to_string(averageFrameMs).substr(0,5)+" MS | END "+std::to_string(averageEndMs).substr(0,5)+" MS",{255,220,160});
         if(diagnostics)font::drawText(overlay,8,height-42,"LEFT RAMP / RIGHT CHECKER / FLOOR MIPS / TOP BACKFACE",{255,255,255});
         if(capture)r->captureNextFrame();
+        const auto endStart=SDL_GetTicksNS();
         r->endFrame(&overlay);
+        endFrameNs+=SDL_GetTicksNS()-endStart;
+        ++timedFrames;
         if(capture){
             capture=false;std::vector<uint8_t> pixels;
             std::filesystem::path path;
@@ -263,7 +282,19 @@ int run(int width,int height){
             if(r->takeCapture(pixels)&&retro::writePpm(path,width,height,pixels))std::cout<<"Captured "<<path.string()<<'\n';
             else std::cerr<<"Framebuffer capture failed\n";
         }
-        sys.delayMillis(1);
+        // Do not impose a demo-side delay when SDL confirms VSync disabled.
+        if(!vsyncKnown||confirmedVsync!=0)sys.delayMillis(1);
+        const auto timingNow=SDL_GetTicksNS();
+        if(timingNow-timingStart>=3000000000ull&&timedFrames){
+            refreshVsync();
+            averageFrameMs=double(timingNow-timingStart)/double(timedFrames)/1000000.0;
+            averageEndMs=double(endFrameNs)/double(timedFrames)/1000000.0;
+            std::cout<<std::fixed<<std::setprecision(2)
+                     <<"PACING requested="<<int(display.vsync)<<" confirmed="<<(vsyncKnown?std::to_string(confirmedVsync):"unknown")
+                     <<" fps="<<1000.0/averageFrameMs<<" frameMs="<<averageFrameMs<<" endFrameMs="<<averageEndMs
+                     <<" frames="<<timedFrames<<'\n';
+            timingStart=timingNow;endFrameNs=0;timedFrames=0;
+        }
     }
     sys.setRelativeMouse(false);
     config.frame=static_cast<FrameColorMode>(frameMode);config.texture=static_cast<FrameColorMode>(colorMode);
