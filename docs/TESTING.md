@@ -91,3 +91,6 @@ M3.5 CI run 46317100086 independently verified all ten jobs passed; 17 files sca
 
 ## M3.7
 M3.6 run 46320087773 independently verified all ten jobs passed, 17 files scanned zero detections. New separate blender-exporter job runs five Python unittest cases, builds ZIP, installs distro Blender, exports synthetic room/door/spawn and validates through native CLI. Existing 96/97 CTest cases unchanged (772 executions); additional job pending. No local tests or Blender GUI validation claimed. Add-on ZIP is separate, not scanned by Windows package gate.
+
+### M3.7.1 CI dependency correction
+Run 46320799943: all eight engine builds, shaders and package security passed; Blender job passed Python tests, ZIP generation, native validator build and scene preflight, but distro Blender 5.0.1 glTF export failed importing numpy. Install distro python3-numpy alongside Blender; explicitly verify import from Blender's own interpreter before smoke. No engine changes or test bypass; retry pending.

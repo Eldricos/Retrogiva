@@ -137,3 +137,6 @@
 
 ## 0.1.0-dev — M3.7
 - Retrogiva Exporter add-on, Python schema validation, source ZIP packaging, native retrogiva-tool GLB validator and headless Blender CI smoke. Existing CTest counts unchanged. M3.6 CI passed; M3.7 CI pending.
+
+## 0.1.0-dev — M3.7.1
+- Fix missing NumPy dependency in Ubuntu Blender export CI; verify import inside Blender. Retain full export and native validation gates.
