@@ -1,7 +1,43 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "graphics/retro.h"
 #include <limits>
+#include <algorithm>
+#include <cstdint>
 namespace retrogiva::retro {
+reluva::gfx::TextureParams sampler(Sampling mode){
+    reluva::gfx::TextureParams p;
+    p.nearest=mode==Sampling::nearest||mode==Sampling::nearestMip;
+    p.mipmaps=mode==Sampling::bilinearMip||mode==Sampling::trilinear||mode==Sampling::nearestMip;
+    p.mipNearest=mode!=Sampling::trilinear;
+    return p;
+}
+std::string_view name(Sampling mode){
+    switch(mode){
+        case Sampling::nearest:return "NEAREST";
+        case Sampling::bilinear:return "BILINEAR";
+        case Sampling::bilinearMip:return "BILINEAR + MIP";
+        case Sampling::trilinear:return "TRILINEAR";
+        case Sampling::nearestMip:return "NEAREST + MIP";
+    }
+    return "UNKNOWN";
+}
+bool validTextureSize(int width,int height,TextureLimit limit){
+    if(width<=0||height<=0)return false;
+    if(limit==TextureLimit::unrestricted)return true;
+    int maxSize=limit==TextureLimit::retro256?256:limit==TextureLimit::retro128?128:64;
+    auto powerOfTwo=[](int v){return (v&(v-1))==0;};
+    return width<=maxSize&&height<=maxSize&&powerOfTwo(width)&&powerOfTwo(height);
+}
+PresentationRect presentationRect(Extent source,Extent output,bool integerScaling){
+    if(source.width<=0||source.height<=0||output.width<=0||output.height<=0)return {};
+    int w=output.width,h=output.height;
+    int scale=std::min(w/source.width,h/source.height);
+    if(integerScaling&&scale>=1){w=source.width*scale;h=source.height*scale;}
+    else if(int64_t(w)*source.height>int64_t(h)*source.width)
+        w=std::max(1,int(int64_t(h)*source.width/source.height));
+    else h=std::max(1,int(int64_t(w)*source.height/source.width));
+    return {(output.width-w)/2,(output.height-h)/2,w,h};
+}
 Settings settings(Profile profile){
     Settings s;
     s.sampler.mipmaps=true;

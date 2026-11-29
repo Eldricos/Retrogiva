@@ -4,6 +4,15 @@
 #include <string_view>
 namespace retrogiva::retro {
 using ColorMode = reluva::gfx::FrameColorMode;
+enum class Sampling { nearest, bilinear, bilinearMip, trilinear, nearestMip };
+constexpr int samplingCount=5;
+reluva::gfx::TextureParams sampler(Sampling mode);
+std::string_view name(Sampling mode);
+enum class TextureLimit { unrestricted, retro256, retro128, retro64 };
+bool validTextureSize(int width,int height,TextureLimit limit);
+struct Extent { int width,height; };
+struct PresentationRect { int x,y,width,height; };
+PresentationRect presentationRect(Extent source,Extent output,bool integerScaling);
 enum class Profile { reference, late90s, sharp };
 struct Settings {
     int width=640,height=480;

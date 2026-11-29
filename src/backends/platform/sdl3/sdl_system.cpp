@@ -187,6 +187,7 @@ Error SdlSystem::init3D(int width, int height, gfx::Renderer3D *&out) {
     if (Error err = r->init(width, height))
         return err;
     _renderer3d = std::move(r);
+    _renderer3d->setPresentationSmooth(_display.smooth);
     _renderer3d->setBeforePresent([this] { drawSoftwareCursor(); });
     applyPresentation(width, height);
     out = _renderer3d.get();
@@ -280,11 +281,20 @@ void SdlSystem::applyPresentation(int width, int height) {
 void SdlSystem::setDisplayOptions(const DisplayOptions &options) {
     _display = options;
     SDL_SetRenderVSync(_renderer, options.vsync ? 1 : 0);
-    if (options.fullscreen && !(SDL_GetWindowFlags(_window) & SDL_WINDOW_FULLSCREEN)) {
+    const bool fullscreen = (SDL_GetWindowFlags(_window) & SDL_WINDOW_FULLSCREEN) != 0;
+    if (options.fullscreen != fullscreen) {
         SDL_SetWindowFullscreenMode(_window, nullptr);
-        SDL_SetWindowFullscreen(_window, true);
+        SDL_SetWindowFullscreen(_window, options.fullscreen);
         SDL_SyncWindow(_window);
     }
+    if (_renderer3d) {
+        _renderer3d->setPresentationSmooth(options.smooth);
+        applyPresentation(_renderer3d->width(), _renderer3d->height());
+    } else if (_gameTexture) {
+        SDL_SetTextureScaleMode(_gameTexture, options.smooth ? SDL_SCALEMODE_LINEAR : SDL_SCALEMODE_PIXELART);
+        applyPresentation(_gameW, _gameH);
+    }
+    if (_relativeMouse) SDL_SetWindowRelativeMouseMode(_window, true);
 }
 
 void SdlSystem::setPalette(const Color *colors, int start, int count) {

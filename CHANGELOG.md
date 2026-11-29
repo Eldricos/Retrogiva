@@ -60,3 +60,9 @@
 ## 0.1.0-dev — M2.2.1
 - Correct Windows CI shader header argument handling with quoted typed filepath and explicit bash shell.
 - Initial M2.2 CI: seven of nine jobs passed; both Windows full builds failed before compilation. Corrected CI pending.
+
+## 0.1.0-dev — M2.3
+- Added five sampler modes, optional retro texture dimension validation and aspect/integer presentation reference.
+- Demo live sampling, integer scaling, scene presentation filter, VSync and fullscreen toggles; retain independent colour modes.
+- Added three tests (51 headless / 52 full). M2.2.1 CI verified successful; M2.3 CI and hardware validation pending.
+- Next: M2.4 retro material system.

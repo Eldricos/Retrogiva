@@ -515,6 +515,8 @@ public:
      * to 1 / gamma (1: as drawn), as the original's brightness setting.
      */
     virtual void setGamma(float gamma) = 0;
+    /** Filter the final scene during window scaling; HUD stays sharp. */
+    virtual void setPresentationSmooth(bool smooth) { (void)smooth; }
     /** Final-frame colour precision, after gamma and before overlay; false if unsupported. */
     virtual bool setFrameColorMode(FrameColorMode mode) { return mode == FrameColorMode::rgba8888; }
     /**

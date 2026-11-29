@@ -352,6 +352,7 @@ Error SdlGpuRenderer::init(int width, int height) {
     if (!_gammaView)
         return sdlError("Cannot show the 3D frame");
     SDL_SetTextureBlendMode(_gammaView, SDL_BLENDMODE_NONE);
+    setPresentationSmooth(false);
     _frameTexture = _nextId++;
     _textures[_frameTexture] = Texture{_color, 1}; // clamped, no mipmaps
 

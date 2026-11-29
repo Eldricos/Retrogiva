@@ -76,6 +76,11 @@ public:
     void setStencilReference(uint8_t ref) override;
     void setMirrored(bool mirrored) override { _mirrored = mirrored; }
     void setGamma(float gamma) override { _gamma = gamma > 0.05f ? gamma : 1.0f; }
+    void setPresentationSmooth(bool smooth) override {
+        auto mode=smooth?SDL_SCALEMODE_LINEAR:SDL_SCALEMODE_PIXELART;
+        if (_colorView) SDL_SetTextureScaleMode(_colorView,mode);
+        if (_gammaView) SDL_SetTextureScaleMode(_gammaView,mode);
+    }
     bool setFrameColorMode(gfx::FrameColorMode mode) override {
         if (mode != gfx::FrameColorMode::rgba8888 && mode != gfx::FrameColorMode::rgb565 &&
             mode != gfx::FrameColorMode::dither565) return false;
