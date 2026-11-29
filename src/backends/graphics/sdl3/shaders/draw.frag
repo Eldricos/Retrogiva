@@ -23,7 +23,7 @@ layout(set = 2, binding = 0) uniform sampler2D tex;
 layout(set = 3, binding = 0) uniform Fragment {
     vec4 params; // x: alpha test (0 none, 1 > 0, 2 < 0.5, 3 >= 0.5, 4 blend.z's), y: dynamic lights instead (1),
                  // times the texture (3), the brightness pass (2, z: 1 / gamma), or volume lights (4),
-                 // w: a fog volume pass (1)
+                 // w: a fog volume pass (1), or final pass colour mode (0/1/2)
     vec4 fog;    // rgb: table fog's colour, w: its value (0 none; DrawCall::tableFog; -1 vertex fog, inFogW)
     vec4 blend;  // x, y: blendOut's factors (y 0: none); z, w: alpha test 4's function (Compare) and
                  // reference (0-255)
@@ -111,8 +111,23 @@ void main() {
         return;
     }
     if (params.y > 1.5) {
-        // The brightness pass: the frame through the curve (params.z = 1 / gamma).
-        outColor = vec4(pow(texture(tex, inUv).rgb, vec3(params.z)), 1.0);
+        // Final frame: gamma first, then optional RGB565 in framebuffer pixels.
+        // Integer-level arithmetic matches graphics/retro.cpp at gamma 1.
+        // texelFetch avoids filtering the resolved scene during this 1:1 pass.
+        ivec2 pixel = ivec2(gl_FragCoord.xy);
+        vec3 rgb = pow(texelFetch(tex, pixel, 0).rgb, vec3(params.z));
+        int mode = int(params.w + 0.5);
+        if (mode != 0) {
+            const int bayer[16] = int[16](0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5);
+            ivec3 value = ivec3(floor(clamp(rgb, 0.0, 1.0) * 255.0 + 0.5));
+            ivec3 levels = ivec3(31,63,31);
+            int threshold = bayer[(pixel.y & 3) * 4 + (pixel.x & 3)];
+            ivec3 q = mode == 2 ? (value * levels * 32 + (31 - 2 * threshold) * 255) / (255 * 32)
+                               : (value * levels + 127) / 255;
+            ivec3 expanded = (q * 255 + levels / 2) / levels;
+            rgb = vec3(expanded) / 255.0;
+        }
+        outColor = vec4(rgb, 1.0);
         return;
     }
     if (params.y > 0.5) {

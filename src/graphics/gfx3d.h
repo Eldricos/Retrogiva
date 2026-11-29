@@ -356,6 +356,8 @@ struct TextureRegion {
  * A GPU renderer for 3D engines (this file's opening comment says how it's
  * used). Draws happen in order between beginFrame and endFrame.
  */
+enum class FrameColorMode : uint8_t { rgba8888 = 0, rgb565 = 1, dither565 = 2 };
+
 class Renderer3D {
 public:
     virtual ~Renderer3D() = default;
@@ -513,6 +515,8 @@ public:
      * to 1 / gamma (1: as drawn), as the original's brightness setting.
      */
     virtual void setGamma(float gamma) = 0;
+    /** Final-frame colour precision, after gamma and before overlay; false if unsupported. */
+    virtual bool setFrameColorMode(FrameColorMode mode) { return mode == FrameColorMode::rgba8888; }
     /**
      * Multisampling (anti-aliasing) for the frames that follow: up to
      * `samples` samples a pixel, the most of 4, 2 and 1 at or below it

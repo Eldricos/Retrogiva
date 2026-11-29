@@ -38,7 +38,7 @@ struct ComputeGuard {~ComputeGuard(){setComputeFactory({});}};
 int run(int width,int height){
     SdlSystem sys;
     if(auto e=sys.init()){std::cerr<<e.message<<'\n';return 1;}
-    sys.setWindowTitle("Retrogiva — M2.1 retro texture demonstration");
+    sys.setWindowTitle("Retrogiva — M2.2 retro framebuffer demonstration");
     setComputeFactory(makeSdlCompute);ComputeGuard compute;
     Renderer3D *r=nullptr;
     if(auto e=sys.init3D(width,height,r)){std::cerr<<"GPU initialization failed: "<<e.message<<'\n';return 1;}
@@ -50,7 +50,8 @@ int run(int width,int height){
     auto audioError=audio::startMixerOutput(sys,mixer);
     if(audioError)std::cerr<<"Audio unavailable: "<<audioError.message<<'\n';
     auto beep=std::make_shared<audio::Sound>(tone());
-    int colorMode=2;
+    int colorMode=0,frameMode=2;
+    r->setFrameColorMode(static_cast<FrameColorMode>(frameMode));
     Camera cam;bool quit=false,nearest=false,fog=true,cull=true,relative=true;
     bool w=false,a=false,s=false,d=false;
     sys.setRelativeMouse(true);
@@ -68,7 +69,8 @@ int run(int width,int height){
                 if(down&&!e.repeat)switch(e.key){
                     case key::kEscape:quit=true;break;
                     case 'f':nearest=!nearest;break;
-                    case 'p':colorMode=(colorMode+1)%3;break;
+                    case 'p':frameMode=(frameMode+1)%3;r->setFrameColorMode(static_cast<FrameColorMode>(frameMode));break;
+                    case 'o':colorMode=(colorMode+1)%3;break;
                     case 'g':fog=!fog;break;
                     case 'c':cull=!cull;break;
                     case 'r':cam=Camera{};break;
@@ -88,9 +90,10 @@ int run(int width,int height){
         call.mesh=res.cube;call.texture=res.brass[colorMode][nearest];call.model=cubeModel(float(now-start)/1000);r->draw(call);
         std::fill(overlay.pixels.begin(),overlay.pixels.end(),uint8_t(0));
         ++frames;if(now-report>=1000){fps=unsigned(frames*1000ull/(now-report));frames=0;report=now;}
-        font::drawText(overlay,8,8,"RETROGIVA M2.1 | "+std::to_string(width)+"x"+std::to_string(height)+" | "+std::to_string(fps)+" FPS",{255,255,255});
+        font::drawText(overlay,8,8,"RETROGIVA M2.2 | "+std::to_string(width)+"x"+std::to_string(height)+" | "+std::to_string(fps)+" FPS",{255,255,255});
         font::drawText(overlay,8,21,std::string(nearest?"NEAREST":"BILINEAR")+" | FOG "+(fog?"ON":"OFF")+" | CULL "+(cull?"ON":"OFF"),{255,220,160});
-        font::drawText(overlay,8,34,std::string("P: TEXTURE COLOR ")+(colorMode==0?"RGBA8888":colorMode==1?"RGB565":"RGB565 DITHER"),{255,220,160});
+        font::drawText(overlay,8,34,std::string("O: TEXTURE COLOR ")+(colorMode==0?"RGBA8888":colorMode==1?"RGB565":"RGB565 DITHER"),{255,220,160});
+        font::drawText(overlay,8,47,std::string("P: FRAME COLOR ")+(frameMode==0?"RGBA8888":frameMode==1?"RGB565":"RGB565 DITHER"),{255,220,160});
         font::drawText(overlay,8,height-28,"WASD MOVE / MOUSE LOOK / F FILTER / G FOG / C CULL",{255,255,255});
         font::drawText(overlay,8,height-15,"R RESET / T TONE / TAB MOUSE / ESC EXIT",{255,255,255});
         r->endFrame(&overlay);

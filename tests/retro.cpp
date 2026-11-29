@@ -27,6 +27,17 @@ void buffer(){
     check(quantize(a,4,4,ColorMode::dither565)&&a!=b,"dither applied");
     for(size_t i=3;i<a.size();i+=4)check(a[i]==b[i],"alpha preserved");
 }
+void framebuffer(){
+    static_assert(int(ColorMode::rgba8888)==0 && int(ColorMode::rgb565)==1 && int(ColorMode::dither565)==2);
+    // Integer formula used by the GPU final pass, independently exercised for
+    // every byte, channel precision and screen-space threshold.
+    constexpr int threshold[16]={0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5};
+    for(int y=0;y<4;++y)for(int x=0;x<4;++x)for(int v=0;v<256;++v){
+        auto p=pack565(uint8_t(v),uint8_t(v),uint8_t(v),x,y,true);
+        auto q=[&](int n){return (v*n*32+(31-2*threshold[y*4+x])*255)/8160;};
+        check(((p>>11)&31)==q(31)&&((p>>5)&63)==q(63)&&(p&31)==q(31),"shader reference");
+    }
+}
 void profiles(){
     auto a=settings(Profile::reference),b=settings(Profile::late90s),c=settings(Profile::sharp);
     check(a.width==800&&a.height==600&&a.color==ColorMode::rgba8888&&!a.sampler.mipNearest,"reference");
@@ -34,5 +45,5 @@ void profiles(){
     check(c.sampler.nearest&&c.color==ColorMode::rgb565,"sharp");
 }
 int main(int argc,char **argv){try{if(argc!=2)return 2;std::string_view t=argv[1];
-    if(t=="packing")packing();else if(t=="dither")dither();else if(t=="buffer")buffer();else if(t=="profiles")profiles();else return 2;
+    if(t=="packing")packing();else if(t=="dither")dither();else if(t=="buffer")buffer();else if(t=="profiles")profiles();else if(t=="framebuffer")framebuffer();else return 2;
     return 0;}catch(const std::exception &e){std::cerr<<e.what()<<'\n';return 1;}}

@@ -2,7 +2,7 @@
 // Copyright (C) 2026 The Reluva contributors
 
 #include "backends/graphics/sdl3/sdl_gpu.h"
-#include "backends/graphics/sdl3/shaders/compiled.h"
+#include "retrogiva_generated_shaders.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -1081,8 +1081,9 @@ void SdlGpuRenderer::draw(const gfx::DrawCall &call) {
     fu.fog[3] = call.vertexFog ? -1.0f : call.tableFog;
     std::copy(call.fogColor.begin(), call.fogColor.end(), fu.linearFogColor);
     if (call.texture == _frameTexture) {
-        fu.params[1] = 2; // the brightness pass
+        fu.params[1] = 2; // final frame processing
         fu.params[2] = 1.0f / _gamma;
+        fu.params[3] = float(_frameColorMode);
     }
     if (call.volumeLights) {
         fu.params[1] = 4;
@@ -1151,7 +1152,7 @@ void SdlGpuRenderer::endFrame(const Surface *overlay) {
         _pass = nullptr;
     }
     // Brightness: the frame drawn into the second one through its curve.
-    const bool brighten = _cmd && _gamma != 1;
+    bool brighten = _cmd && (_gamma != 1 || _frameColorMode != gfx::FrameColorMode::rgba8888);
     if (brighten) {
         SDL_GPUColorTargetInfo color{};
         color.texture = _gammaFrame;
@@ -1164,10 +1165,16 @@ void SdlGpuRenderer::endFrame(const Surface *overlay) {
         depth.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE;
         depth.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
         _pass = SDL_BeginGPURenderPass(_cmd, &color, 1, &depth);
+        if (!_pass) {
+            SDL_Log("Cannot begin final frame pass: %s", SDL_GetError());
+            brighten = false;
+        } else {
         _passSamples = SDL_GPU_SAMPLECOUNT_1;
         _boundPipeline = nullptr;
         _boundMesh = 0;
         _viewProj = gfx::identity();
+        setViewport(0, 0, _width, _height);
+        setDepthRange(1);
         gfx::DrawCall call;
         call.mesh = _screenQuad;
         call.indexCount = 6;
@@ -1177,6 +1184,7 @@ void SdlGpuRenderer::endFrame(const Surface *overlay) {
         draw(call);
         SDL_EndGPURenderPass(_pass);
         _pass = nullptr;
+        }
     }
     // Submitted before the renderer's own commands, which then sample it.
     if (_cmd && _captureWanted)

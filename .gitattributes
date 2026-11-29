@@ -1,0 +1,5 @@
+# Shader source hashes must agree across Windows and Linux checkouts.
+*.vert text eol=lf
+*.frag text eol=lf
+*.py text eol=lf
+*.sh text eol=lf

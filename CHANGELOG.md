@@ -49,3 +49,10 @@
 - Added RGB565 CPU reference and 4x4 ordered dither, texture colour comparisons, profile definitions and 800x600 mode.
 - Four new headless tests; 47 headless / 48 full. M1.6 CI verified; hardware validation still outstanding.
 - Next: M2.2 GPU framebuffer quantization and regenerated shaders, then material pipeline.
+
+## 0.1.0-dev — M2.2
+- Added framebuffer colour mode to renderer interface and SDL GPU final-frame pass with RGB565/ordered dithering after gamma and before HUD.
+- Added cross-platform build-time shader generation and CI shader artifact, SPIR-V validation, MSL translation and source hash verification.
+- Demo defaults to unquantized textures and dithered framebuffer; P frame mode, O texture mode.
+- Added CPU shader-formula regression; 48 headless / 49 full tests. M2.1 CI verified; M2.2 shader/build and hardware validation pending.
+- Next: M2.3 texture sampling and presentation after validation.

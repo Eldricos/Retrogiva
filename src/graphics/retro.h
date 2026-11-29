@@ -3,7 +3,7 @@
 #include "graphics/gfx3d.h"
 #include <string_view>
 namespace retrogiva::retro {
-enum class ColorMode { rgba8888, rgb565, dither565 };
+using ColorMode = reluva::gfx::FrameColorMode;
 enum class Profile { reference, late90s, sharp };
 struct Settings {
     int width=640,height=480;

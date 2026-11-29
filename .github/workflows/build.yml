@@ -3,7 +3,19 @@ on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
 jobs:
+  shaders:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y glslang-tools spirv-tools spirv-cross
+      - run: python3 src/backends/graphics/sdl3/shaders/generate.py --source src/backends/graphics/sdl3/shaders --output generated/retrogiva_generated_shaders.h
+      - uses: actions/upload-artifact@v4
+        with:
+          name: retrogiva-shaders
+          path: generated/retrogiva_generated_shaders.h
+          if-no-files-found: error
   build:
+    needs: shaders
     strategy:
       fail-fast: false
       matrix:
@@ -18,6 +30,11 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libasound2-dev libpulse-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxss-dev libxtst-dev libxkbcommon-dev libwayland-dev wayland-protocols libegl1-mesa-dev libgl1-mesa-dev libgles2-mesa-dev libdrm-dev libgbm-dev libudev-dev libdecor-0-dev libdbus-1-dev libibus-1.0-dev libusb-1.0-0-dev libpipewire-0.3-dev libfribidi-dev libthai-dev
-      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=${{ matrix.config }} -DRETROGIVA_HEADLESS=${{ matrix.headless }}
+      - uses: actions/download-artifact@v4
+        if: matrix.headless == 'OFF'
+        with:
+          name: retrogiva-shaders
+          path: generated
+      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=${{ matrix.config }} -DRETROGIVA_HEADLESS=${{ matrix.headless }} -DRETROGIVA_SHADER_HEADER=generated/retrogiva_generated_shaders.h
       - run: cmake --build build --config ${{ matrix.config }} --parallel 2
       - run: ctest --test-dir build -C ${{ matrix.config }} --output-on-failure

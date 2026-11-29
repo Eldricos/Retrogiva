@@ -76,6 +76,12 @@ public:
     void setStencilReference(uint8_t ref) override;
     void setMirrored(bool mirrored) override { _mirrored = mirrored; }
     void setGamma(float gamma) override { _gamma = gamma > 0.05f ? gamma : 1.0f; }
+    bool setFrameColorMode(gfx::FrameColorMode mode) override {
+        if (mode != gfx::FrameColorMode::rgba8888 && mode != gfx::FrameColorMode::rgb565 &&
+            mode != gfx::FrameColorMode::dither565) return false;
+        _frameColorMode = mode;
+        return true;
+    }
     int setMultisampling(int samples) override;
     void setView(const gfx::Mat4 &viewProj, const gfx::Vec3 &eye) override {
         _viewProj = viewProj;
@@ -183,6 +189,7 @@ private:
     SDL_GPUViewport _viewport{};
     float _maxDepth = 1;
     float _gamma = 1;
+    gfx::FrameColorMode _frameColorMode = gfx::FrameColorMode::rgba8888;
     SDL_GPUTexture *_gammaFrame = nullptr;
     SDL_Texture *_gammaView = nullptr;
     gfx::TextureId _frameTexture = 0;
