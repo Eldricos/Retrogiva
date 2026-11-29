@@ -66,3 +66,9 @@
 - Demo live sampling, integer scaling, scene presentation filter, VSync and fullscreen toggles; retain independent colour modes.
 - Added three tests (51 headless / 52 full). M2.2.1 CI verified successful; M2.3 CI and hardware validation pending.
 - Next: M2.4 retro material system.
+
+## 0.1.0-dev — M2.4
+- Added material definitions, validated named library, draw translation and stable opaque/transparent queue.
+- Added unlit/vertex/directional lighting, cutout/alpha/additive, opaque lightmap/reflection/emission layers and UV animation.
+- Demo uses material queue and optional material panels; seven new tests (58 headless / 59 full).
+- M2.3 CI verified; M2.4 CI and physical validation pending. Next: M2.5 atmospheric rendering and lightmap fog composition.
