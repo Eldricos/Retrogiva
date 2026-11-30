@@ -47,6 +47,8 @@ def verify(root):
         raise ValueError("Avatar provenance mismatch")
     if "blender-avatar.glb" not in actual or meta["blender_avatar_sha256"] != actual["blender-avatar.glb"]:
         raise ValueError("Blender avatar provenance mismatch")
+    if "interaction-diagnostic.glb" not in actual or meta["interaction_scene_sha256"] != actual["interaction-diagnostic.glb"]:
+        raise ValueError("Interaction scene provenance mismatch")
     if meta["commit"] != os.environ["GITHUB_SHA"] or meta["run_id"] != os.environ["GITHUB_RUN_ID"]:
         raise ValueError("Candidate is from a different build")
     if meta["defender_status"] not in ("clean", "unavailable"):
@@ -84,6 +86,7 @@ def main():
     meta["clamav_scanned_walk_scene_sha256"] = before["walk-diagnostic.glb"]
     meta["clamav_scanned_avatar_sha256"] = before["avatar.glb"]
     meta["clamav_scanned_blender_avatar_sha256"] = before["blender-avatar.glb"]
+    meta["clamav_scanned_interaction_scene_sha256"] = before["interaction-diagnostic.glb"]
     (root / "BUILD-PROVENANCE.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
     final = inventory(root)
     final.pop("SHA256SUMS.txt")

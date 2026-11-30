@@ -55,3 +55,6 @@ Use final scanned retrogiva-m6-windows-x64, run `./retrogiva-tool.exe --validate
 Follow bundled M6_ACCEPTANCE.md using only the successful final scanned retrogiva-m6-windows-x64 package. Prior owner results recorded; focused final regression includes both GPU verifiers, weighted rig, movement/camera, timing and legacy mode smoke. Do not bypass security warnings.
 
 M6 functional acceptance recorded in M6_ACCEPTANCE.md; all nine owner checks passed on M6.8 runtime revision 6662fb2. M6.9 packaging-only revision not independently verified. No repeat required unless regressions arise.
+
+## M7.3 interaction diagnostic
+Use final scanned retrogiva-m7-windows-x64 only. Run `./retrogiva-tool.exe --inspect-entities interaction-diagnostic.glb` (ENTITIES PASS count=5), then `./retrogiva.exe --gameplay interaction-diagnostic.glb blender-avatar.glb`. Approach door/reader/card/lift, turn toward/away, verify E prompt appears only in range with clear static collision line of sight. Screen wall tests occlusion from south; walk around wall to reach card. Press E once/hold (no repeat) and check INTERACT console, REQUEST feedback; press without target for MISS. B camera modes, R reset. No object motion or collection expected yet. Do not bypass security warnings.

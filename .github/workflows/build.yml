@@ -70,6 +70,11 @@ jobs:
         with:
           name: retrogiva-m6-blender-avatar
           path: generated
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: runner.os == 'Windows' && matrix.config == 'Release' && matrix.headless == 'OFF' && github.event_name != 'pull_request'
+        with:
+          name: retrogiva-m7-interaction-scene
+          path: generated
       - name: Prepare Windows candidate and check Defender if available
         if: runner.os == 'Windows' && matrix.config == 'Release' && matrix.headless == 'OFF' && github.event_name != 'pull_request'
         shell: pwsh
@@ -169,6 +174,20 @@ jobs:
             generated/blender-avatar.blend
             generated/blender-avatar-report.txt
           if-no-files-found: error
+      - name: Generate and validate M7 interaction scene
+        shell: bash
+        run: |
+          set -euo pipefail
+          blender --background --factory-startup --python-exit-code 1 --python tools/blender/generate_interaction_diagnostic.py -- generated/interaction-diagnostic.glb
+          exporter-build/retrogiva-tool --inspect-entities generated/interaction-diagnostic.glb | tee generated/interaction-report.txt
+          grep -Fx 'ENTITIES PASS count=5' generated/interaction-report.txt
+          exporter-build/retrogiva-tool --inspect-collision generated/interaction-diagnostic.glb
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: github.event_name != 'pull_request'
+        with:
+          name: retrogiva-m7-interaction-scene
+          path: generated/interaction-diagnostic.glb
+          if-no-files-found: error
       - name: Verify tessellated diagnostic surfaces
         run: |
           python3 -c 'import json,struct,pathlib; b=pathlib.Path("generated/steampunk-diagnostic.glb").read_bytes(); d=json.loads(b[20:20+struct.unpack_from("<I",b,12)[0]]); n=next(n for n in d["nodes"] if n.get("extras",{}).get("rg_id")=="engineering_floor"); assert sum(d["accessors"][p["attributes"]["POSITION"]]["count"] for p in d["meshes"][n["mesh"]]["primitives"])>100'
@@ -262,6 +281,6 @@ jobs:
           python3 scripts/scan-package.py candidate "$db"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: retrogiva-m6-windows-x64
+          name: retrogiva-m7-windows-x64
           path: candidate/
           if-no-files-found: error

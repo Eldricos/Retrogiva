@@ -25,6 +25,10 @@ Copy-Item "generated/blender-avatar.glb" "$dest/blender-avatar.glb"
 if ($LASTEXITCODE -ne 0) { throw "Packaged Blender avatar failed" }
 & "$dest/retrogiva-tool.exe" --validate-avatar "$dest/blender-avatar.glb"
 if ($LASTEXITCODE -ne 0) { throw "Packaged Blender animation playback failed" }
+Copy-Item "generated/interaction-diagnostic.glb" "$dest/interaction-diagnostic.glb"
+& "$dest/retrogiva-tool.exe" --inspect-entities "$dest/interaction-diagnostic.glb"
+if ($LASTEXITCODE -ne 0) { throw "Packaged interaction asset failed" }
+Copy-Item docs/ENTITIES.md "$dest/ENTITIES.md"
 Copy-Item docs/M6_ACCEPTANCE.md "$dest/M6_ACCEPTANCE.md"
 Copy-Item docs/ANIMATION.md "$dest/ANIMATION.md"
 Copy-Item LICENSE "$dest/LICENSE"
@@ -94,6 +98,7 @@ if (-not (Test-Path $binary) -or (Get-FileHash $binary -Algorithm SHA256).Hash.T
     walk_scene_sha256=(Get-FileHash "$dest/walk-diagnostic.glb" -Algorithm SHA256).Hash.ToLowerInvariant();
     avatar_sha256=(Get-FileHash "$dest/avatar.glb" -Algorithm SHA256).Hash.ToLowerInvariant();
     blender_avatar_sha256=(Get-FileHash "$dest/blender-avatar.glb" -Algorithm SHA256).Hash.ToLowerInvariant();
+    interaction_scene_sha256=(Get-FileHash "$dest/interaction-diagnostic.glb" -Algorithm SHA256).Hash.ToLowerInvariant();
     signature_status=$sig.Status.ToString();
     defender_status=$defender; defender_engine=$status.AMEngineVersion; defender_signatures=$status.AntivirusSignatureVersion;
     defender_scan_exit_code=$code; prepared_utc=(Get-Date).ToUniversalTime().ToString("o")
