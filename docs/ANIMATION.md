@@ -31,3 +31,6 @@ Original 13-joint explorer with shared weighted rings at knee, elbow, hip/torso 
 
 ## M6.9 — final acceptance
 Owner reports all M6.8 tests passed. Final acceptance checklist in M6_ACCEPTANCE.md, included in scanned package. M6 remains open pending final hardware regression evidence. No runtime changes in this milestone preparation.
+
+## Final disposition — 2026-11-30
+M6 accepted on owner-tested Windows/Vulkan RTX 2080 revision 6662fb2; all B1–B9 passed. Both GPU verifiers exact and weighted Blender rig validation passed. M6.9 preparation changed packaging/docs only; actual tested revision predates it. See M6_ACCEPTANCE.md for evidence and limitations. M7 next.

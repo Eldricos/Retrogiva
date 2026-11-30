@@ -53,3 +53,5 @@ Use final scanned retrogiva-m6-windows-x64, run `./retrogiva-tool.exe --validate
 
 ## M6.9 final hardware acceptance
 Follow bundled M6_ACCEPTANCE.md using only the successful final scanned retrogiva-m6-windows-x64 package. Prior owner results recorded; focused final regression includes both GPU verifiers, weighted rig, movement/camera, timing and legacy mode smoke. Do not bypass security warnings.
+
+M6 functional acceptance recorded in M6_ACCEPTANCE.md; all nine owner checks passed on M6.8 runtime revision 6662fb2. M6.9 packaging-only revision not independently verified. No repeat required unless regressions arise.
