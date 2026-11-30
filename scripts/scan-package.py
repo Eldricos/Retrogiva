@@ -41,6 +41,8 @@ def verify(root):
         raise ValueError("Tool provenance mismatch")
     if meta["scene_sha256"] != actual.get("steampunk-diagnostic.glb"):
         raise ValueError("Diagnostic scene provenance mismatch")
+    if "walk-diagnostic.glb" not in actual or meta["walk_scene_sha256"] != actual["walk-diagnostic.glb"]:
+        raise ValueError("Walk scene provenance mismatch")
     if meta["commit"] != os.environ["GITHUB_SHA"] or meta["run_id"] != os.environ["GITHUB_RUN_ID"]:
         raise ValueError("Candidate is from a different build")
     if meta["defender_status"] not in ("clean", "unavailable"):
@@ -75,6 +77,7 @@ def main():
     meta["clamav_scanned_executable_sha256"] = before["retrogiva.exe"]
     meta["clamav_scanned_tool_sha256"] = before["retrogiva-tool.exe"]
     meta["clamav_scanned_scene_sha256"] = before["steampunk-diagnostic.glb"]
+    meta["clamav_scanned_walk_scene_sha256"] = before["walk-diagnostic.glb"]
     (root / "BUILD-PROVENANCE.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
     final = inventory(root)
     final.pop("SHA256SUMS.txt")
