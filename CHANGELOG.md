@@ -179,3 +179,6 @@
 
 ## M4 acceptance
 - Record successful CI and Windows functional acceptance, corrected spawn and visible animated lights; 70% draw reduction at stationary horizontal spawn. Standalone GPU regression result not supplied; carry forward. M5 next.
+
+## 0.1.0-dev — M5.1
+- Add explicit static collision extraction, source/triangle bounds, mirrored transforms, native inspection, five C++ regression tests and Blender collision fixture. CI pending.

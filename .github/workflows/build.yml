@@ -122,6 +122,15 @@ jobs:
           exporter-build/retrogiva-tool --inspect-lights generated/lights-smoke.glb | tee generated/lights-report.txt
           grep -Fx 'LIGHTS PASS count=1' generated/lights-report.txt
           grep -Fx 'LIGHT id=lamp_a room=room_a radius=3 intensity=1 rgb=1,0.5,0.25' generated/lights-report.txt
+      - name: Verify explicit collision geometry
+        shell: bash
+        run: |
+          set -euo pipefail
+          exporter-build/retrogiva-tool --inspect-collision generated/collision-smoke.glb | tee generated/collision-report.txt
+          grep -Fx 'COLLISION PASS sources=2 triangles=4' generated/collision-report.txt
+          grep -Fx 'COLLIDER id=floor_collision room=room_a triangles=2' generated/collision-report.txt
+          grep -Fx 'COLLIDER id=floor_collision_b room=room_b triangles=2' generated/collision-report.txt
+          exporter-build/retrogiva-tool --inspect-collision generated/steampunk-diagnostic.glb | grep -Fx 'COLLISION PASS sources=0 triangles=0'
       - name: Inspect exported indoor world
         shell: bash
         run: |

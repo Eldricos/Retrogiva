@@ -118,5 +118,17 @@ try:
     lamp["rg_light_b"]=0.25
     lamp["rg_light_motion"]="pulse"
     assert "FINISHED" in bpy.ops.retrogiva.export_glb(filepath=str(dest.with_name("lights-smoke.glb")))
+    # Explicit collision floor in existing two-room fixture, invisible by default.
+    bpy.ops.mesh.primitive_plane_add(size=1,location=(0,0,-.8))
+    collider=bpy.context.object
+    assert "FINISHED" in bpy.ops.retrogiva.tag(kind="collision")
+    collider["rg_id"]="floor_collision"
+    collider["rg_room"]="room_a"
+    # Shared mirrored instance, distinct authored ID.
+    mirror=collider.copy();mirror.data=collider.data
+    bpy.context.collection.objects.link(mirror)
+    mirror.location.x=2;mirror.scale.x=-1
+    mirror["rg_id"]="floor_collision_b";mirror["rg_room"]="room_b"
+    assert "FINISHED" in bpy.ops.retrogiva.export_glb(filepath=str(dest.with_name("collision-smoke.glb")))
 finally:
     rg.unregister()

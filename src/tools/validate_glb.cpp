@@ -2,6 +2,7 @@
 #include "world/visibility.h"
 #include "world/scene_lights.h"
 #include "viewer/scene_viewer.h"
+#include "collision/collision_world.h"
 #include <iomanip>
 #include <filesystem>
 #include <fstream>
@@ -10,8 +11,8 @@
 #include <cmath>
 int main(int argc,char **argv){
     const std::string_view cmd=argc>1?argv[1]:"";
-    if(!((argc==3&&(cmd=="--validate-glb"||cmd=="--inspect-world"||cmd=="--inspect-lightmaps"||cmd=="--inspect-lights"||cmd=="--inspect-spawn"))||(argc==6&&cmd=="--locate-room")||(argc==4&&cmd=="--connected-rooms")||(argc==9&&cmd=="--visible-rooms"))){
-        std::cerr<<"Usage: retrogiva-tool [--validate-glb|--inspect-world|--inspect-lightmaps|--inspect-lights|--inspect-spawn] file.glb or --locate-room file.glb x y z or --connected-rooms file.glb room_id or --visible-rooms file.glb x y z dx dy dz\n";return 2;
+    if(!((argc==3&&(cmd=="--validate-glb"||cmd=="--inspect-world"||cmd=="--inspect-lightmaps"||cmd=="--inspect-lights"||cmd=="--inspect-spawn"||cmd=="--inspect-collision"))||(argc==6&&cmd=="--locate-room")||(argc==4&&cmd=="--connected-rooms")||(argc==9&&cmd=="--visible-rooms"))){
+        std::cerr<<"Usage: retrogiva-tool [--validate-glb|--inspect-world|--inspect-lightmaps|--inspect-lights|--inspect-spawn|--inspect-collision] file.glb or --locate-room file.glb x y z or --connected-rooms file.glb room_id or --visible-rooms file.glb x y z dx dy dz\n";return 2;
     }
     std::ifstream in(std::filesystem::path(argv[2]),std::ios::binary|std::ios::ate);
     if(!in){std::cerr<<"Cannot open asset\n";return 1;}
@@ -21,6 +22,14 @@ int main(int argc,char **argv){
     in.seekg(0);if(!in.read(reinterpret_cast<char*>(bytes.data()),static_cast<std::streamsize>(bytes.size()))){std::cerr<<"Read failed\n";return 1;}
     retrogiva::assets::StaticAsset asset;std::string error;
     if(!retrogiva::assets::importStaticAsset(bytes,asset,error)){std::cerr<<error<<'\n';return 1;}
+    if(cmd=="--inspect-collision"){
+        retrogiva::collision::CollisionWorld world;
+        if(!retrogiva::collision::build(asset.scene,world,error)){std::cerr<<error<<'\n';return 1;}
+        std::cout<<"COLLISION PASS sources="<<world.sources.size()<<" triangles="<<world.triangles.size()<<'\n';
+        for(const auto &s:world.sources)std::cout<<"COLLIDER id="<<s.id<<" room="<<(s.room.empty()?"global":s.room)
+            <<" triangles="<<s.triangleCount<<'\n';
+        return 0;
+    }
     if(cmd=="--inspect-spawn"){
         retrogiva::world::IndoorWorld world;
         if(!retrogiva::world::build(asset.scene,world,error)){std::cerr<<error<<'\n';return 1;}

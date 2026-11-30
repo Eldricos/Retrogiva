@@ -133,3 +133,6 @@ M4.7 CI 46344225335 all eleven jobs passed, 120/121 tests, seven Python tests, 9
 
 ## M4 acceptance
 CI 46348434491 all eleven jobs passed; 121/122 tests, seven Python tests, 19 scanned files zero detections. Owner confirms visible light animation and corrected horizontal timing: 220/530 nodes/draws unrestricted, 63/159 optimized; 143–144 FPS. See M4_ACCEPTANCE.md for sample means and evidence limitations. No separate GPU_VERIFY output received.
+
+## M5.1
+Add collision_world extraction/transforms/empty/invalid/budget tests, expected 126 headless/127 full (1012 executions), seven Python tests. Blender shared mirrored plane fixture expects 2 sources/4 triangles; M4 diagnostic remains empty. Existing package/security gates retained. No local build or Blender run; CI pending.
