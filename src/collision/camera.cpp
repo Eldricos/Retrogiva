@@ -22,9 +22,24 @@ bool resolveCamera(const Bvh& b,const Vec3& anchor,const Vec3& desired,double dt
     std::optional<SweepHit> hit;
     if(!sweep(b,sphere(anchor,cfg.radius),delta,hit))return false;
     CameraResult next;
+    next.radiusUsed=cfg.radius;
+    // The normal camera sphere may overlap a ceiling even though the
+    // character's eye is clear. Try a smaller sphere along the same boom,
+    // never push the eye up or sideways along a contact normal.
+    if(hit&&hit->initialOverlap){
+        const double smaller=std::min(cfg.radius,.10);
+        if(smaller<cfg.radius){
+            std::optional<SweepHit> retry;
+            if(!sweep(b,sphere(anchor,smaller),delta,retry))return false;
+            if(!retry||!retry->initialOverlap){
+                hit=retry;next.radiusUsed=smaller;next.reducedRadius=true;
+            }
+        }
+    }
     next.obstructed=bool(hit);
     next.anchorBlocked=hit&&hit->initialOverlap;
     const double limit=hit?std::max(0.,length*hit->fraction-cfg.clearance):length;
+    next.limit=limit;
     next.distance=state.initialized?std::min(limit,state.distance+cfg.recoverySpeed*dt):limit;
     next.position=anchor;
     if(length>0)for(int i=0;i<3;++i)

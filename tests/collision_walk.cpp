@@ -36,7 +36,7 @@ int main(){try{
     double previous=result.distance;
     for(int i=0;i<180;++i){
         frame({0,-1});
-        check(result.distance<=previous+3*characterTick+1e-6,"bounded recovery");
+        check(result.distance<=previous+CameraConfig{}.recoverySpeed*characterTick+1e-6,"bounded recovery");
         previous=result.distance;
     }
     check(result.distance>2.99&&!result.obstructed&&p.state().grounded,"full recovery");

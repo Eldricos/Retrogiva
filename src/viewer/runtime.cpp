@@ -85,7 +85,7 @@ int run(const std::filesystem::path &path,bool walkMode){
                     case reluva::key::kEscape:quit=true;break;
                     case reluva::key::kTab:relative=!relative;sys.setRelativeMouse(relative);break;
                     case 'r':cam.reset();currentRoom=world::noRoom;if(walkMode&&!resetPlayer())return 1;break;
-                    case 'b':if(walkMode){thirdPerson=!thirdPerson;boom={};}break;
+                    case 'b':if(walkMode){thirdPerson=!thirdPerson;boom={};std::cout<<"CAMERA MODE "<<(thirdPerson?"third":"first")<<'\n';}break;
                     case 'm':lightmaps=!lightmaps;break;
                     case 'v':optimize=!optimize;break;
                     case 'h':dynamicLights=!dynamicLights;break;
@@ -143,7 +143,7 @@ int run(const std::filesystem::path &path,bool walkMode){
             fps=unsigned(frames*1000ull/(now-report));frames=0;report=now;
             if(sampleCount){frameMs=frameSum/sampleCount;queueMs=queueSum/sampleCount;presentMs=presentSum/sampleCount;}
             frameSum=queueSum=presentSum=0;sampleCount=0;
-            if(reportTiming&&walkMode)std::cout<<"WALK feet="<<player.state().feet[0]<<","<<player.state().feet[1]<<","<<player.state().feet[2]<<" grounded="<<player.state().grounded<<" blocked="<<movement.blocked<<" stuck="<<movement.stuck<<" boom="<<cameraResult.distance<<" anchorBlocked="<<cameraResult.anchorBlocked<<'\n';
+            if(reportTiming&&walkMode)std::cout<<"WALK mode="<<(thirdPerson?"third":"first")<<" feet="<<player.state().feet[0]<<","<<player.state().feet[1]<<","<<player.state().feet[2]<<" grounded="<<player.state().grounded<<" blocked="<<movement.blocked<<" stuck="<<movement.stuck<<" boom="<<cameraResult.distance<<" anchorBlocked="<<cameraResult.anchorBlocked<<" obstructed="<<cameraResult.obstructed<<" limit="<<cameraResult.limit<<" radius="<<cameraResult.radiusUsed<<" reducedRadius="<<cameraResult.reducedRadius<<" pitch="<<cam.pitch<<'\n';
             if(reportTiming)std::cout<<std::fixed<<std::setprecision(3)<<"SCENE_TIMING fps="<<fps<<" frameMs="<<frameMs<<" queueMs="<<queueMs
                 <<" endFrameMs="<<presentMs<<" nodes="<<visibleNodes<<" draws="<<draws.size()<<" rooms="<<(vis.unrestricted?indoor.rooms.size():vis.rooms.size())
                 <<" vis="<<(optimize?"on":"off")<<" lights="<<(dynamicLights?"on":"off")<<" maps="<<(lightmaps?"on":"off")
@@ -152,7 +152,7 @@ int run(const std::filesystem::path &path,bool walkMode){
                 <<" resolution="<<config.width<<"x"<<config.height<<'\n';
         }
         std::fill(overlay.pixels.begin(),overlay.pixels.end(),uint8_t(0));
-        reluva::font::drawText(overlay,8,8,std::string(walkMode?"RETROGIVA M5.7 | ":"RETROGIVA M4.8.1 | ")+std::to_string(fps)+" FPS | DRAWS "+std::to_string(draws.size()),{255,255,255});
+        reluva::font::drawText(overlay,8,8,std::string(walkMode?"RETROGIVA M5.8.1 | ":"RETROGIVA M4.8.1 | ")+std::to_string(fps)+" FPS | DRAWS "+std::to_string(draws.size()),{255,255,255});
         reluva::font::drawText(overlay,8,21,std::string("M LIGHTMAPS ")+(lightmaps?"ON":"OFF")+" | G FOG "+(fog?"ON":"OFF")+" | C CULL "+(cull?"ON":"OFF"),{255,220,160});
         const auto *room=indoor.find(currentRoom);
         reluva::font::drawText(overlay,8,34,std::string("ROOM ")+(worldValid?(room?room->name:"OUTSIDE"):"INVALID WORLD") ,{255,220,160});
