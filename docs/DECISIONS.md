@@ -51,3 +51,5 @@
 - 028: Confirmed ground support suppresses gravity for that tick; post-movement probe clears support on ledges. Maintain skin clearance rather than relaxing the exported floor regression.
 
 - 029: Owner-approved temporary Linux-only CI due to private-repository Actions allowance. Preserve full Linux matrix, Blender/shaders, Windows package implementation and security gate; skip Windows execution and security job until Windows matrix restored. M5.4.1 provisionally Linux-validated, Windows deferred to milestone acceptance. No repository visibility change.
+
+- 030: Owner authorizes early public pre-alpha source due to exhausted private Actions allowance. Restore full CI and package security; no production release or visibility change performed through connector. Keep game content separate. Publication review is preliminary, not a complete secret/history audit.

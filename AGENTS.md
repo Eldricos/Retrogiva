@@ -1,6 +1,6 @@
 # Retrogiva development instructions
 
-- Work on develop (or a feature branch based on develop); keep main stable. Do not publish or change visibility without owner approval.
+- Work on develop (or a feature branch based on develop); keep main stable. Do not publish releases or change visibility without owner approval.
 - Read ROADMAP.md, docs/RELUVA_EXTRACTION.md, docs/DECISIONS.md and CHANGELOG.md before starting; preserve continuity.
 - C++20, CMake, Windows/MSVC first; also Linux GCC/Clang headless. SDL3 GPU and Blender/glTF planned.
 - Preserve GPL-3.0-or-later and all upstream notices; record source revision, paths, changes and third-party licenses. Never alter upstream Reluva3D.

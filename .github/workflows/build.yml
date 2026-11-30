@@ -21,9 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Temporary private-repository Actions budget mode.
-        # Restore windows-latest before M5 hardware/package acceptance.
-        os: [ubuntu-latest]
+        os: [windows-latest, ubuntu-latest]
         config: [Debug, Release]
         headless: ['ON', 'OFF']
     runs-on: ${{ matrix.os }}
@@ -172,9 +170,7 @@ jobs:
           path: generated/blender-smoke.glb
           if-no-files-found: error
   package-security:
-    # Windows candidate does not exist in Linux-only CI. Restore together
-    # with the Windows matrix; never publish an unscanned Windows candidate.
-    if: ${{ false }}
+    if: github.event_name != 'pull_request'
     needs: [build, blender-exporter]
     runs-on: ubuntu-latest
     timeout-minutes: 25

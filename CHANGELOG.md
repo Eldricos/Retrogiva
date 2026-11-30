@@ -197,3 +197,6 @@
 
 ## Temporary CI budget mode
 - Limit build matrix to Linux Debug/Release headless/full; retain Blender/shader validation and existing Windows package steps, temporarily skip dependent package-security job. Restore Windows and scan gate together before M5.8. No engine changes. CI pending.
+
+## Public pre-alpha preparation
+- Update README to current engine capabilities, restore full CI and mandatory Windows scan gate; no runtime changes. Public source authorized, formal release not implied. M5.4.1 Windows tests still pending.
