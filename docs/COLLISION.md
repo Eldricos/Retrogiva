@@ -36,3 +36,6 @@ Generate using `blender --background --factory-startup --python-exit-code 1 --py
 
 ## M5.8.1 — camera refinement
 Default boom extension increased from 3 to 12 m/s (3m recovery in at most .25s, excluding renewed obstructions). Retraction remains immediate. When the nominal .2m sphere initially overlaps, retry with .1m radius (never enlarge a smaller configured radius); accept only if retry starts without penetration. Same desired ray, no contact-normal sliding or vertical displacement independent of the boom. If retry also overlaps, collapse and report anchorBlocked as before. Reduced radius trades clearance for continuity; not a guarantee against near-plane clipping at all FOV/aspect ratios. Current-ray endpoint clearance only, no continuous lateral sweep. WALK logs mode, limit, effective radius, reducedRadius, obstructed, pitch. Add ceiling, oblique and corner orbit tests; hardware A9 retest required.
+
+## M5 closure
+Owner accepted M5.8.1 after reporting tests pass. Baseline third-person camera is sufficient for current scope, not final gameplay camera acceptance. Reassess with visible animated character during M6; see M5_ACCEPTANCE.md. No further runtime changes in this closure commit.
