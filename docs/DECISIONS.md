@@ -49,3 +49,5 @@
 - 027: Kinematic upright capsule with feet anchor, 120Hz fixed simulation, bounded sweep/slide and penetration recovery, feasible contact cone, ground face classification, no external physics dependency. World-space input; camera-relative input and stairs deferred.
 
 - 028: Confirmed ground support suppresses gravity for that tick; post-movement probe clears support on ledges. Maintain skin clearance rather than relaxing the exported floor regression.
+
+- 029: Owner-approved temporary Linux-only CI due to private-repository Actions allowance. Preserve full Linux matrix, Blender/shaders, Windows package implementation and security gate; skip Windows execution and security job until Windows matrix restored. M5.4.1 provisionally Linux-validated, Windows deferred to milestone acceptance. No repository visibility change.

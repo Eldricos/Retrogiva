@@ -194,3 +194,6 @@
 
 ## 0.1.0-dev — M5.4.1
 - Preserve grounded collision clearance by suppressing gravity while support is confirmed; resume falling after leaving support. Strengthen stationary regression; retain Blender assertion. Retry CI pending.
+
+## Temporary CI budget mode
+- Limit build matrix to Linux Debug/Release headless/full; retain Blender/shader validation and existing Windows package steps, temporarily skip dependent package-security job. Restore Windows and scan gate together before M5.8. No engine changes. CI pending.
