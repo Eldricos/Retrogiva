@@ -106,6 +106,120 @@ jobs:
           name: retrogiva-m4-scene
           path: generated/steampunk-diagnostic.glb
           if-no-files-found: error
+      - name: Generate and validate M5 walk course
+        shell: bash
+        run: |
+          set -euo pipefail
+          blender --background --factory-startup --python-exit-code 1 --python tools/blender/generate_walk_diagnostic.py -- generated/walk-diagnostic.glb
+          exporter-build/retrogiva-tool --validate-glb generated/walk-diagnostic.glb
+          exporter-build/retrogiva-tool --inspect-collision generated/walk-diagnostic.glb | tee generated/walk-collision.txt
+          grep -E '^COLLISION PASS sources=[1-9][0-9]* triangles=[1-9][0-9]*
+        run: |
+          python3 -c 'import json,struct,pathlib; b=pathlib.Path("generated/steampunk-diagnostic.glb").read_bytes(); d=json.loads(b[20:20+struct.unpack_from("<I",b,12)[0]]); n=next(n for n in d["nodes"] if n.get("extras",{}).get("rg_id")=="engineering_floor"); assert sum(d["accessors"][p["attributes"]["POSITION"]]["count"] for p in d["meshes"][n["mesh"]]["primitives"])>100'
+      - name: Verify exact RGB atlas through Blender and native importer
+        shell: bash
+        run: |
+          set -euo pipefail
+          exporter-build/retrogiva-tool --validate-glb generated/rgb-smoke.glb
+          exporter-build/retrogiva-tool --inspect-lightmaps generated/rgb-smoke.glb | grep -Fx 'LIGHTMAP material=gltf-0-RG_LM_Floor width=2 height=2 rgb=255,32,16;16,192,240;64,128,32;240,16,128'
+      - name: Verify authored environmental lights
+        shell: bash
+        run: |
+          set -euo pipefail
+          exporter-build/retrogiva-tool --inspect-lights generated/lights-smoke.glb | tee generated/lights-report.txt
+          grep -Fx 'LIGHTS PASS count=1' generated/lights-report.txt
+          grep -Fx 'LIGHT id=lamp_a room=room_a radius=3 intensity=1 rgb=1,0.5,0.25' generated/lights-report.txt
+      - name: Verify explicit collision geometry
+        shell: bash
+        run: |
+          set -euo pipefail
+          exporter-build/retrogiva-tool --inspect-collision generated/collision-smoke.glb | tee generated/collision-report.txt
+          grep -Fx 'COLLISION PASS sources=2 triangles=4' generated/collision-report.txt
+          grep -Fx 'COLLIDER id=floor_collision room=room_a triangles=2' generated/collision-report.txt
+          grep -Fx 'COLLIDER id=floor_collision_b room=room_b triangles=2' generated/collision-report.txt
+          exporter-build/retrogiva-tool --simulate-character generated/collision-smoke.glb 0 1 0 0 0 240 | tee generated/character-report.txt
+          grep -E '^CHARACTER PASS ticks=240 grounded=1 feet=0\.00000,-0\.79800,0\.00000 vertical=0\.00000$' generated/character-report.txt
+          exporter-build/retrogiva-tool --sweep-sphere generated/collision-smoke.glb 0 1 0 0.3 0 -3 0 | grep -E '^SWEEP HIT source=floor_collision triangle=[0-9]+ fraction=0\.50000 initial=0 '
+          exporter-build/retrogiva-tool --sweep-capsule generated/collision-smoke.glb 2 1 0 2 2 0 0.3 0 -3 0 | grep -E '^SWEEP HIT source=floor_collision_b triangle=[0-9]+ fraction=0\.50000 initial=0 '
+          exporter-build/retrogiva-tool --sweep-sphere generated/collision-smoke.glb 0 -0.7 0 0.3 0 1 0 | grep -E '^SWEEP HIT source=floor_collision triangle=[0-9]+ fraction=0\.00000 initial=1 '
+          exporter-build/retrogiva-tool --sweep-sphere generated/collision-smoke.glb 0 1 0 0.3 0 3 0 | grep -Fx 'SWEEP MISS'
+          exporter-build/retrogiva-tool --collision-ray generated/collision-smoke.glb 0 1 0 0 -1 0 3 | tee generated/collision-ray.txt
+          grep -E '^HIT source=floor_collision triangle=[0-9]+ distance=1\.80000 ' generated/collision-ray.txt
+          exporter-build/retrogiva-tool --collision-segment generated/collision-smoke.glb 2 1 0 2 -1 0 | grep -E '^HIT source=floor_collision_b triangle=[0-9]+ distance=1\.80000 '
+          exporter-build/retrogiva-tool --collision-ray generated/collision-smoke.glb 0 1 0 0 1 0 3 | grep -Fx MISS
+          exporter-build/retrogiva-tool --collision-box generated/collision-smoke.glb -0.6 -0.9 -0.6 0.6 -0.7 0.6 | grep -Fx 'BOX PASS candidates=2'
+          exporter-build/retrogiva-tool --inspect-collision generated/steampunk-diagnostic.glb | grep -Fx 'COLLISION PASS sources=0 triangles=0'
+      - name: Inspect exported indoor world
+        shell: bash
+        run: |
+          set -euo pipefail
+          exporter-build/retrogiva-tool --inspect-world generated/blender-smoke.glb | tee generated/world-report.txt
+          grep -Fx 'WORLD PASS rooms=1 portals=0 unassignedObjects=0 unassignedRender=0' generated/world-report.txt
+          grep -Ex 'ROOM 1 id=room_a node=[0-9]+ objects=5 render=3' generated/world-report.txt
+          exporter-build/retrogiva-tool --locate-room generated/blender-smoke.glb 0 0 0 | grep -Fx 'ROOM AT room_a'
+          exporter-build/retrogiva-tool --locate-room generated/blender-smoke.glb 10 10 10 | grep -Fx 'ROOM AT outside'
+          exporter-build/retrogiva-tool --inspect-world generated/portal-smoke.glb | tee generated/portal-report.txt
+          grep -Fx 'WORLD PASS rooms=2 portals=1 unassignedObjects=0 unassignedRender=0' generated/portal-report.txt
+          grep -Fx 'PORTAL 1 id=portal_ab from=room_a to=room_b vertices=4 open=1' generated/portal-report.txt
+          exporter-build/retrogiva-tool --connected-rooms generated/portal-smoke.glb room_b | grep -Fx 'CONNECTED room_a room_b'
+          exporter-build/retrogiva-tool --visible-rooms generated/portal-smoke.glb 0 0 0 1 0 0 | grep -Fx 'VISIBLE restricted room_a room_b'
+          exporter-build/retrogiva-tool --visible-rooms generated/portal-smoke.glb 0 0 0 -1 0 0 | grep -Fx 'VISIBLE restricted room_a'
+          exporter-build/retrogiva-tool --visible-rooms generated/portal-smoke.glb 10 10 10 1 0 0 | grep -Fx 'VISIBLE fallback room_a room_b'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: github.event_name != 'pull_request'
+        with:
+          name: retrogiva-blender-exporter
+          path: generated/retrogiva-exporter.zip
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: retrogiva-m3-scene
+          path: generated/blender-smoke.glb
+          if-no-files-found: error
+  package-security:
+    if: github.event_name != 'pull_request'
+    needs: [build, blender-exporter]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: retrogiva-windows-candidate-UNVALIDATED
+          path: candidate
+      - name: Install ClamAV
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clamav clamav-freshclam
+      - name: Verify and scan candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          db="$(mktemp -d)"
+          trap 'rm -rf "$db"' EXIT
+          printf 'DatabaseDirectory %s\nDatabaseMirror database.clamav.net\n' "$db" > "$db/freshclam.conf"
+          freshclam --config-file="$db/freshclam.conf" --stdout
+          test -s "$db/daily.cvd" || test -s "$db/daily.cld"
+          test -s "$db/main.cvd" || test -s "$db/main.cld"
+          python3 scripts/scan-package.py candidate "$db"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: retrogiva-m4-windows-x64
+          path: candidate/
+          if-no-files-found: error
+ generated/walk-collision.txt
+          exporter-build/retrogiva-tool --simulate-character generated/walk-diagnostic.glb 0 1 7 0 0 240 | grep -E '^CHARACTER PASS ticks=240 grounded=1 '
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: github.event_name != 'pull_request'
+        with:
+          name: retrogiva-m5-walk-scene
+          path: |
+            generated/walk-diagnostic.glb
+            generated/walk-diagnostic.blend
+            generated/walk-collision.txt
+          if-no-files-found: error
       - name: Verify tessellated diagnostic surfaces
         run: |
           python3 -c 'import json,struct,pathlib; b=pathlib.Path("generated/steampunk-diagnostic.glb").read_bytes(); d=json.loads(b[20:20+struct.unpack_from("<I",b,12)[0]]); n=next(n for n in d["nodes"] if n.get("extras",{}).get("rg_id")=="engineering_floor"); assert sum(d["accessors"][p["attributes"]["POSITION"]]["count"] for p in d["meshes"][n["mesh"]]["primitives"])>100'
