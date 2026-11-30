@@ -205,7 +205,9 @@ void main() {
     vec4 placed = mode2.x > 0.5 ? vec4(pos + eye.xyz, 1.0) : model * vec4(pos, 1.0);
     vec3 world = placed.xyz;
     vec3 point = placed.xyz / placed.w; // the place in the world, for lighting and shadows
-    vec3 normal = normalize(mat3(model) * baseNormal);
+    mat3 basis = mat3(model);
+    float normalDet = determinant(basis);
+    vec3 normal = normalize(abs(normalDet) > 1e-12 ? transpose(inverse(basis)) * baseNormal : basis * baseNormal);
 
     vec2 uv;
     int gen = int(mode.x + 0.5);

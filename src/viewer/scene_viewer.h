@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "world/visibility.h"
+#include "world/scene_lights.h"
 #include <filesystem>
 namespace retrogiva::viewer {
 using namespace reluva::gfx;
@@ -25,12 +26,13 @@ public:
     bool upload(const assets::StaticAsset &asset,std::string &error);
     void clear();
     std::vector<DrawCall> draws(const Vec3 &eye,const Vec3 &forward,float seconds,const material::Fog &fog,bool lightmaps=true,bool cull=true,
-        std::span<const uint8_t> visibleNodes={}) const;
+        std::span<const uint8_t> visibleNodes={},std::span<const world::SceneLight> lights={},
+        const world::IndoorWorld *indoor=nullptr,size_t *activeLights=nullptr) const;
     size_t instances()const{return items_.size();}
     size_t meshCount()const{return ownedMeshes_.size();}
     size_t textureCount()const{return ownedTextures_.size();}
 private:
-    struct Item {material::Material material;material::Instance instance;size_t node=0;};
+    struct Item {material::Material material;material::Instance instance;size_t node=0;Vec3 lo{},hi{};bool bounds=false;};
     Renderer3D &r_;
     std::vector<MeshId> ownedMeshes_;
     std::vector<TextureId> ownedTextures_;

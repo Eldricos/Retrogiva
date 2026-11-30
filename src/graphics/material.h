@@ -20,6 +20,7 @@ struct Material {
     bool vertexAlpha=false,unlitVertexColor=false;
     Vec3 emissionTint{1,1,1};
     std::vector<atmosphere::Light> lights;
+    bool additiveLocalLights=false;
     bool animatedEmission=false;
     atmosphere::Flicker flicker;
     std::array<float,2> uvScale{1,1},uvOffset{0,0},uvScroll{0,0};

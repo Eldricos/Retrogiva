@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 bl_info = {
     "name": "Retrogiva Exporter", "author": "Retrogiva contributors",
-    "version": (0, 2, 0), "blender": (4, 2, 0),
+    "version": (0, 3, 0), "blender": (4, 2, 0),
     "location": "View3D > Sidebar > Retrogiva",
     "description": "Author and export static Retrogiva GLB environments",
     "category": "Import-Export",
@@ -20,6 +20,8 @@ def records(context):
 def preflight(context):
     errors = schema.validate(records(context))
     for o in context.scene.objects:
+        if o.get("rg_kind")=="point_light" and o.type!="EMPTY":
+            errors.append(f"{o.name}: point light must be an Empty")
         if o.type == "ARMATURE" or (o.type == "MESH" and o.data.shape_keys):
             errors.append(f"{o.name}: static geometry only")
         if o.type == "MESH":
@@ -48,10 +50,14 @@ class RG_OT_tag(bpy.types.Operator):
         if self.kind in ("door", "keycard_reader"): allowed.add("rg_key")
         if self.kind in ("trigger", "keycard_reader"): allowed.add("rg_target")
         if self.kind in schema.RESOURCE: allowed.add("rg_resource")
-        for key in schema.FIELDS[3:]:
+        if self.kind == "point_light": allowed.update(schema.LIGHT_FIELDS)
+        for key in schema.FIELDS[3:]+schema.LIGHT_FIELDS:
             if key not in allowed and key in o: del o[key]
         o["rg_version"], o["rg_kind"], o["rg_id"] = 1, self.kind, ident
         o["rg_visible"] = int(self.kind in schema.VISIBLE)
+        if self.kind=="point_light":
+            for key,value in schema.LIGHT_DEFAULTS.items():
+                if key not in o: o[key]=value
         return {"FINISHED"}
     def invoke(self, context, event):
         current = context.object.get("rg_kind")
@@ -68,10 +74,22 @@ class RG_OT_property(bpy.types.Operator):
     def poll(cls, context):
         return context.object is not None
     def execute(self, context):
-        if self.field not in schema.FIELDS[2:]:
+        if self.field not in schema.FIELDS[2:]+schema.LIGHT_FIELDS:
             return {"CANCELLED"}
         o = context.object
-        if self.field == "rg_visible":
+        if self.field in schema.LIGHT_FIELDS:
+            try:
+                value=self.value if self.field=="rg_light_motion" else float(self.value)
+                props={k:o[k] for k in o.keys()}
+                props[self.field]=value
+                test={k:v for k,v in props.items() if k in schema.LIGHT_FIELDS}
+                test.update(rg_version=1,rg_id="light",rg_kind="point_light")
+                if o.get("rg_kind")!="point_light" or schema.validate([("light",False,test)]):
+                    raise ValueError("invalid light property")
+                o[self.field]=value
+            except (ValueError,TypeError) as exc:
+                self.report({"ERROR"},str(exc));return {"CANCELLED"}
+        elif self.field == "rg_visible":
             if self.value not in ("0", "1"):
                 self.report({"ERROR"}, "Visibility must be 0 or 1")
                 return {"CANCELLED"}
@@ -96,7 +114,7 @@ class RG_OT_clear(bpy.types.Operator):
     def poll(cls, context):
         return context.object is not None
     def execute(self, context):
-        for key in schema.FIELDS:
+        for key in schema.FIELDS+schema.LIGHT_FIELDS:
             if key in context.object: del context.object[key]
         return {"FINISHED"}
 
@@ -189,6 +207,7 @@ class RG_PT_panel(bpy.types.Panel):
                 if kind in ("door", "keycard_reader"): fields.append("rg_key")
                 if kind in ("keycard_reader", "trigger"): fields.append("rg_target")
                 if kind in schema.RESOURCE: fields.append("rg_resource")
+                if kind=="point_light": fields.extend(schema.LIGHT_FIELDS)
                 for field in fields:
                     op = layout.operator("retrogiva.property", text=f"{field[3:]}: {o.get(field, '(unset)')}")
                     op.field = field

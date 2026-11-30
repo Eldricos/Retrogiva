@@ -4,6 +4,7 @@
 #include <map>
 #include <set>
 #include <charconv>
+#include <cmath>
 namespace retrogiva::assets {
 namespace {
 // Small bounded reader for extras only, not a replacement for cgltf.
@@ -55,11 +56,11 @@ struct Json {
     bool done(){ws();return p==s.size();}
 };
 using K=ObjectKind;
-constexpr std::array<std::pair<std::string_view,K>,12> kinds{{
+constexpr std::array<std::pair<std::string_view,K>,13> kinds{{
     {"render",K::render},{"room",K::room},{"portal",K::portal},{"collision",K::collision},
     {"player_spawn",K::player_spawn},{"enemy_spawn",K::enemy_spawn},{"door",K::door},
     {"keycard_reader",K::keycard_reader},{"trigger",K::trigger},{"pickup",K::pickup},
-    {"navigation",K::navigation},{"audio_emitter",K::audio_emitter}}};
+    {"navigation",K::navigation},{"audio_emitter",K::audio_emitter},{"point_light",K::point_light}}};
 bool identifier(std::string_view s){
     if(s.empty()||s.size()>128)return false;
     for(unsigned char c:s)if(!((c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='_'||c=='-'||c=='.'))return false;
@@ -94,7 +95,7 @@ bool parseObjectMetadata(std::string_view json,ObjectMetadata &out,std::string &
     Json j{json};j.ws();
     if(!j.take('{')){if(!j.skip()||!j.done())return fail("Invalid extras JSON");return true;}
     ObjectMetadata m;std::set<std::string> seen;std::string kind;
-    bool visibleSet=false;
+    bool visibleSet=false,lightSet=false;
     if(!j.take('}')){
         do{
             std::string key;if(!j.string(key)||!j.take(':'))return fail("Invalid extras property");
@@ -106,6 +107,22 @@ bool parseObjectMetadata(std::string_view json,ObjectMetadata &out,std::string &
                 if(j.literal("true")||j.literal("1"))m.visible=true;
                 else if(j.literal("false")||j.literal("0"))m.visible=false;
                 else return fail("rg_visible must be boolean or 0/1");
+            }else if(key.starts_with("rg_light_")){
+                lightSet=true;auto &l=m.light;
+                if(key=="rg_light_motion"){
+                    std::string v;if(!j.string(v))return fail("Invalid light motion");
+                    if(v=="steady")l.motion=LightMotion::steady;else if(v=="flicker")l.motion=LightMotion::flicker;
+                    else if(v=="pulse")l.motion=LightMotion::pulse;else return fail("Unknown light motion");
+                }else{
+                    float *v=nullptr;
+                    if(key=="rg_light_r")v=&l.color[0];else if(key=="rg_light_g")v=&l.color[1];else if(key=="rg_light_b")v=&l.color[2];
+                    else if(key=="rg_light_radius")v=&l.radius;else if(key=="rg_light_intensity")v=&l.intensity;
+                    else if(key=="rg_light_low")v=&l.low;else if(key=="rg_light_hz")v=&l.frequency;
+                    else return fail("Unknown light property");
+                    j.ws();size_t begin=j.p;if(!j.number())return fail("Invalid light number");
+                    auto s=json.substr(begin,j.p-begin);auto [end,ec]=std::from_chars(s.data(),s.data()+s.size(),*v);
+                    if(ec!=std::errc{}||end!=s.data()+s.size()||!std::isfinite(*v))return fail("Invalid light number");
+                }
             }else{
                 std::string *slot=nullptr;
                 if(key=="rg_kind")slot=&kind;else if(key=="rg_id")slot=&m.id;else if(key=="rg_room")slot=&m.room;
@@ -123,6 +140,13 @@ bool parseObjectMetadata(std::string_view json,ObjectMetadata &out,std::string &
     bool found=false;for(auto [name,k]:kinds)if(name==kind){m.kind=k;found=true;break;}
     if(!found)return fail("Unknown object kind");
     if(!visibleSet)m.visible=defaultVisible(m.kind);
+    if(lightSet&&m.kind!=K::point_light)return fail("Light properties require point_light");
+    if(m.kind==K::point_light){
+        const auto &l=m.light;
+        if(m.visible||!atmosphere::valid({{},l.color,l.radius,l.intensity})||l.radius<.01f||l.radius>1000||
+           !std::isfinite(l.low)||l.low<0||l.low>1||!std::isfinite(l.frequency)||l.frequency<0||l.frequency>60)
+            return fail("Invalid point light parameters or visibility");
+    }
     if(m.kind==K::portal&&(m.room.empty()||m.roomTo.empty()||m.room==m.roomTo))return fail("Portal requires distinct rooms");
     if(m.kind!=K::portal&&!m.roomTo.empty())return fail("rg_room_to is portal-only");
     if(m.kind==K::keycard_reader&&(m.target.empty()||m.key.empty()))return fail("Reader requires target door and key");
@@ -142,6 +166,7 @@ bool resolveObjectMetadata(StaticScene &s,std::string &error){
         if(m.version){
             if(!ids.emplace(m.id,k).second)return fail(k,"Duplicate active object ID");
             if(meshRequired(m.kind)&&n.mesh<0)return fail(k,"Object kind requires mesh geometry");
+            if(m.kind==K::point_light&&n.mesh>=0)return fail(k,"Point light requires nonmesh helper");
             s.objects.push_back(k);
         }
         if(n.mesh>=0&&m.visible)s.renderInstances.push_back(k);

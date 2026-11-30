@@ -121,3 +121,6 @@ M4.3.1 CI 46336308696 verified all 11 jobs, 109/110 tests, Blender portal report
 
 ## M4.5
 M4.4 CI 46337816917 all 11 jobs successful. M4.5 two new C++ tests rgbAtlas/rgbRejected, 116 headless/117 full expected (932 executions), six Python tests. Actual Blender RGB fixture and native exact 2x2 RGB byte assertion. No local compilation or GPU visual validation; CI pending.
+
+## M4.6
+M4.5 CI 46338719793 all 11 jobs passed, 116/117 tests, exact 12 RGB bytes, six Python tests, 18 files scanned zero detections. Four new scene_lights tests metadata/animation/selection/composition; 120 headless/121 full (964 planned executions), seven Python tests. Blender explicit light fixture and native report. No local compile or GPU validation; CI pending.

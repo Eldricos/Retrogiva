@@ -31,7 +31,7 @@ bool valid(const Material &m){
     switch(m.surface){case SurfaceMode::opaque:case SurfaceMode::cutout:case SurfaceMode::translucent:case SurfaceMode::additive:break;default:return false;}
     // Secondary passes require an opaque, depth-writing base. Cutouts need
     // matching masks on every pass; translucent multipass is not supported.
-    if(m.surface!=SurfaceMode::opaque&&(m.lightmap||m.environment||m.emissive))return false;
+    if(m.surface!=SurfaceMode::opaque&&(m.lightmap||m.environment||m.emissive||m.additiveLocalLights))return false;
     return true;
 }
 std::vector<DrawCall> passes(const Material &m,const Instance &i,float t,const Fog &fog){
@@ -66,7 +66,8 @@ std::vector<DrawCall> passes(const Material &m,const Instance &i,float t,const F
         default:break;
     }
     // Fog layered opaque materials only once, after all colour layers.
-    const bool layered=m.lightmap||m.environment||m.emissive;
+    const bool localLayer=m.additiveLocalLights&&!m.lights.empty();
+    const bool layered=m.lightmap||m.environment||m.emissive||localLayer;
     if(layered){base.fogFar=0;base.fogDensity=0;}
     std::vector<DrawCall> out{base};
     auto secondary=[&](TextureId tex){
@@ -76,6 +77,14 @@ std::vector<DrawCall> passes(const Material &m,const Instance &i,float t,const F
     };
     if(m.lightmap){
         auto d=secondary(m.lightmap);d.texGen=TexGen::kUv2;d.state.src=Blend::kDstColor;d.state.dst=Blend::kZero;
+        out.push_back(d);
+    }
+    if(localLayer){
+        auto d=secondary(m.base);d.rgbSource=ColorSource::kLighting;d.surfaceLighting=true;
+        d.color=m.tint;d.color[3]=1;d.ambientLight={0,0,0};
+        auto lights=atmosphere::selectLights(m.lights,i.center);
+        d.vertexLightCount=int(lights.size());std::copy(lights.begin(),lights.end(),d.vertexLights.begin());
+        d.state.src=Blend::kOne;d.state.dst=Blend::kOne;uv(d,m,t);
         out.push_back(d);
     }
     if(m.environment&&m.reflection>0){

@@ -3,3 +3,6 @@ Legacy Blender add-on ZIP, targets Blender 4.2+ (actual versions subject to smok
 
 ## RGB lightmaps (0.2.0)
 For a material named RG_LM_..., create a second UV layer for a padded atlas and save baked lighting as 8-bit RGB/RGBA PNG (maximum 4096x4096). Add a string material custom property **rg_lightmap_png** with its path (// relative to blend file supported). The exporter embeds the exact PNG, shares identical file paths, and removes the local path from exported material metadata. UV2 uses the second exported UV layer. Do not include diffuse albedo in the bake. White neutral, black dark; leave at least two texels of island padding. Legacy Occlusion-node exports still load, but use the explicit PNG path for RGB. No automatic bake or UV packing. Native validator remains authoritative.
+
+## Environmental point lights (0.3.0)
+Add a Blender Empty and classify it as point_light. Set rg_room to a room ID or leave it unset for a global light. Edit RGB (0..1), radius (.01..1000 m), intensity (0..1), motion (steady/flicker/pulse), low multiplier (0..1), hz (0..60) in the sidebar. Position is the exported world translation. Use an Empty, not a Blender lamp; no watts conversion. Lights affect opaque lit geometry with a six-light per-object cap. H toggles lighting in the viewer.

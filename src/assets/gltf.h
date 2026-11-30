@@ -35,13 +35,20 @@ struct StaticGeometry { std::vector<StaticMesh> meshes; };
 // Embedded GLB, mesh-local coordinates. Failure clears output.
 // No external IO, scene traversal, texture decoding or GPU calls.
 bool importStaticGlb(std::span<const uint8_t> bytes,StaticGeometry &out,std::string &error);
-enum class ObjectKind { render,room,portal,collision,player_spawn,enemy_spawn,door,keycard_reader,trigger,pickup,navigation,audio_emitter };
+enum class ObjectKind { render,room,portal,collision,player_spawn,enemy_spawn,door,keycard_reader,trigger,pickup,navigation,audio_emitter,point_light };
+enum class LightMotion { steady,flicker,pulse };
+struct LightProperties {
+    reluva::gfx::Vec3 color{1,1,1};
+    float radius=4,intensity=1,low=.4f,frequency=2;
+    LightMotion motion=LightMotion::steady;
+};
 struct ObjectMetadata {
     int version=0; // 0 = untagged
     ObjectKind kind=ObjectKind::render;
     std::string id,room,roomTo,target,resource,key;
     int roomNode=-1,roomToNode=-1,targetNode=-1;
     bool visible=true;
+    LightProperties light;
 };
 // Parse a node extras JSON value; unrelated custom properties are ignored.
 bool parseObjectMetadata(std::string_view json,ObjectMetadata &out,std::string &error);

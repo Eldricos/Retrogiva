@@ -116,7 +116,7 @@ bool Resources::upload(const assets::StaticAsset &a,std::string &error){
                 if(e||!id)return fail(e?e.message:"Mesh upload returned zero");
                 ids[i]=id;
             }
-            Item item;item.node=k;item.material=p.material<0?defaultMaterial:materials[size_t(p.material)];
+            Item item;item.node=k;item.lo=n.minimum;item.hi=n.maximum;item.bounds=n.hasBounds;item.material=p.material<0?defaultMaterial:materials[size_t(p.material)];
             auto &inst=item.instance;inst.mesh=ids[i];inst.indexCount=uint32_t(p.indices.size());inst.model=n.world;inst.mirrored=n.mirrored;
             Vec3 center{};for(int j=0;j<3;++j)center[j]=p.minimum[j]*.5f+p.maximum[j]*.5f;
             inst.center=transformPoint(n.world,center);
@@ -126,11 +126,17 @@ bool Resources::upload(const assets::StaticAsset &a,std::string &error){
     if(items_.empty())return fail("Scene contains no visible mesh primitives");
     return true;
 }
-std::vector<DrawCall> Resources::draws(const Vec3 &eye,const Vec3 &forward,float seconds,const material::Fog &fog,bool lightmaps,bool cull,std::span<const uint8_t> visibleNodes)const{
-    material::Queue q;
+std::vector<DrawCall> Resources::draws(const Vec3 &eye,const Vec3 &forward,float seconds,const material::Fog &fog,bool lightmaps,bool cull,std::span<const uint8_t> visibleNodes,std::span<const world::SceneLight> lights,const world::IndoorWorld *indoor,size_t *activeLights)const{
+    material::Queue q;if(activeLights)*activeLights=0;
     for(const auto &i:items_){
         if(i.node<visibleNodes.size()&&!visibleNodes[i.node])continue;
         auto m=i.material;if(!lightmaps)m.lightmap=0;if(!cull)m.doubleSided=true;
+        if(!lights.empty()&&i.bounds&&m.lighting!=material::Lighting::unlit&&m.surface==material::SurfaceMode::opaque){
+            auto room=indoor&&i.node<indoor->nodeRooms.size()?indoor->nodeRooms[i.node]:world::noRoom;
+            m.lights=world::lightsFor(lights,room,i.lo,i.hi,seconds);
+            m.additiveLocalLights=!m.lights.empty();
+            if(activeLights)*activeLights=std::max(*activeLights,m.lights.size());
+        }
         q.add(m,i.instance,seconds,fog);
     }
     return q.ordered(eye,forward);

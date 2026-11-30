@@ -14,6 +14,7 @@ int run(const std::filesystem::path &path){
     world::IndoorWorld indoor;
     bool worldValid=world::build(a.scene,indoor,error);
     if(!worldValid)std::cerr<<"WORLD WARNING "<<error<<" (unrestricted rendering)\n";
+    auto authoredLights=world::sceneLights(a.scene,indoor);
     world::RoomId currentRoom=world::noRoom;
     reluva::Config ini;ini.load("retrogiva.ini");auto config=retro::readConfig(ini);
     reluva::SdlSystem sys;
@@ -28,7 +29,7 @@ int run(const std::filesystem::path &path){
     auto cam=cameraFor(a.scene);auto display=config.display;sys.setDisplayOptions(display);
     r->setFrameColorMode(config.frame);int color=int(config.frame);
     bool quit=false,relative=true,w=false,s=false,l=false,d=false,up=false,down=false;
-    bool lightmaps=true,cull=true,fog=false,capture=false,optimize=false;unsigned captures=0,frames=0,fps=0;
+    bool lightmaps=true,cull=true,fog=false,capture=false,optimize=false,dynamicLights=true;unsigned captures=0,frames=0,fps=0;
     sys.setRelativeMouse(true);
     reluva::Surface overlay;overlay.create(config.width,config.height,reluva::PixelFormat::kRGBA32);
     auto start=sys.getMillis(),last=start,report=start;
@@ -47,6 +48,7 @@ int run(const std::filesystem::path &path){
                     case 'r':cam.reset();currentRoom=world::noRoom;break;
                     case 'm':lightmaps=!lightmaps;break;
                     case 'v':optimize=!optimize;break;
+                    case 'h':dynamicLights=!dynamicLights;break;
                     case 'c':cull=!cull;break;
                     case 'g':fog=!fog;break;
                     case 'p':color=(color+1)%3;r->setFrameColorMode(static_cast<FrameColorMode>(color));break;
@@ -89,17 +91,20 @@ int run(const std::filesystem::path &path){
                 }
             }
         }
-        auto draws=res.draws(cam.eye,cam.forward(),float(now-start)/1000,f,lightmaps,cull,mask);
+        size_t activeLights=0;
+        auto draws=res.draws(cam.eye,cam.forward(),float(now-start)/1000,f,lightmaps,cull,mask,
+            dynamicLights?std::span<const world::SceneLight>(authoredLights):std::span<const world::SceneLight>{},&indoor,&activeLights);
         r->beginFrame(vp,cam.eye,{24,29,35});
         for(const auto &draw:draws)r->draw(draw);
         ++frames;if(now-report>=1000){fps=unsigned(frames*1000ull/(now-report));frames=0;report=now;}
         std::fill(overlay.pixels.begin(),overlay.pixels.end(),uint8_t(0));
-        reluva::font::drawText(overlay,8,8,"RETROGIVA M4.4 | "+std::to_string(fps)+" FPS | DRAWS "+std::to_string(draws.size()),{255,255,255});
+        reluva::font::drawText(overlay,8,8,"RETROGIVA M4.6 | "+std::to_string(fps)+" FPS | DRAWS "+std::to_string(draws.size()),{255,255,255});
         reluva::font::drawText(overlay,8,21,std::string("M LIGHTMAPS ")+(lightmaps?"ON":"OFF")+" | G FOG "+(fog?"ON":"OFF")+" | C CULL "+(cull?"ON":"OFF"),{255,220,160});
         const auto *room=indoor.find(currentRoom);
         reluva::font::drawText(overlay,8,34,std::string("ROOM ")+(worldValid?(room?room->name:"OUTSIDE"):"INVALID WORLD") ,{255,220,160});
         reluva::font::drawText(overlay,8,47,std::string("V VIS ")+(optimize?(vis.unrestricted?"FALLBACK":"ON"):"OFF")+" | ROOMS "+std::to_string(vis.unrestricted?indoor.rooms.size():vis.rooms.size())+"/"+std::to_string(indoor.rooms.size()),{255,220,160});
         reluva::font::drawText(overlay,8,60,"NODES "+std::to_string(visibleNodes)+"/"+std::to_string(a.scene.renderInstances.size()),{255,220,160});
+        reluva::font::drawText(overlay,8,73,std::string("H LIGHTS ")+(dynamicLights?"ON":"OFF")+" | SOURCES "+std::to_string(authoredLights.size())+" | MAX/DRAW "+std::to_string(activeLights),{255,220,160});
         reluva::font::drawText(overlay,8,config.height-28,"WASD FLY / Q E DOWN UP / MOUSE LOOK / R RESET",{255,255,255});
         reluva::font::drawText(overlay,8,config.height-15,"P COLOR / K CAPTURE / U FULLSCREEN / TAB / ESC",{255,255,255});
         if(capture)r->captureNextFrame();

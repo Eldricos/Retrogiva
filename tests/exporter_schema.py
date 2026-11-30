@@ -46,6 +46,13 @@ class Tests(unittest.TestCase):
         doc["materials"][0]["extras"]["rg_lightmap_texture"]=0
         doc["materials"][0]["occlusionTexture"]={"index":0,"texCoord":1}
         self.assertTrue(schema.validate_document(doc))
+    def test_point_light(self):
+        light=props("point_light","lamp",rg_light_radius=3,rg_light_motion="pulse")
+        self.assertEqual(schema.validate([("lamp",False,light)]),[])
+        self.assertTrue(schema.validate([("lamp",True,light)]))
+        for value in (0,-1,1001,True,float("nan")):
+            self.assertTrue(schema.validate([("lamp",False,dict(light,rg_light_radius=value))]))
+        self.assertTrue(schema.validate([("lamp",False,dict(light,rg_light_motion="unknown"))]))
     def test_glb(self):
         doc = {"asset":{"version":"2.0"}}
         raw = json.dumps(doc).encode()

@@ -31,3 +31,5 @@
 - 018: Conservative screen-space portal rectangles with monotonic union/requeue, budget and ambiguous-room fallback; preserve unassigned and out-of-room geometry. Viewer optimization opt-in until hardware acceptance; exact clipping and occlusion deferred.
 
 - 019: Explicit material extras.rg_lightmap_texture points to embedded 8-bit RGB/RGBA PNG on UV2. Blender exporter embeds source bytes from rg_lightmap_png, removes local path, shares file path atlas; legacy AO convention still supported. No automatic baking or packing.
+
+- 020: Point lights are explicit Empty node extras, room-filtered six-light budget per object, additive diffuse layer after baked lightmap before emission and fog. No HDR, shadows or Blender watt conversion. Authored emissive animation deferred.

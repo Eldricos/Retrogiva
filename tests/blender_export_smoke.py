@@ -107,5 +107,16 @@ try:
     obj["rg_room"]="room_a"
     obj["rg_room_to"]="room_b"
     assert "FINISHED" in bpy.ops.retrogiva.export_glb(filepath=str(dest.with_name("portal-smoke.glb")))
+    bpy.ops.object.empty_add(location=(0,0,0))
+    lamp=bpy.context.object
+    assert "FINISHED" in bpy.ops.retrogiva.tag(kind="point_light")
+    lamp["rg_id"]="lamp_a"
+    lamp["rg_room"]="room_a"
+    lamp["rg_light_radius"]=3.0
+    lamp["rg_light_r"]=1.0
+    lamp["rg_light_g"]=0.5
+    lamp["rg_light_b"]=0.25
+    lamp["rg_light_motion"]="pulse"
+    assert "FINISHED" in bpy.ops.retrogiva.export_glb(filepath=str(dest.with_name("lights-smoke.glb")))
 finally:
     rg.unregister()

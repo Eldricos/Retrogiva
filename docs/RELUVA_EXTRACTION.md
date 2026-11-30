@@ -60,3 +60,6 @@ src/backends/platform/sdl3/sdl_system.cpp: check SDL_ResumeAudioStreamDevice and
 
 ## M2.6.7 inherited backend changes
 src/backends/platform/sdl3/sdl_system.cpp: check VSync setter and getter, apply after fullscreen transition; src/backends/graphics/sdl3/sdl_gpu.cpp: check SDL_RenderPresent return. Upstream unchanged. Timing telemetry is demo-only.
+
+## M4.6 inherited shader modification
+src/backends/graphics/sdl3/shaders/draw.vert: inverse transpose for world normals when determinant safely nonzero; existing fallback for near-singular transforms. Preserve upstream notices. Shader generation and validation gates retained.

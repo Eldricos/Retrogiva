@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "world/visibility.h"
+#include "world/scene_lights.h"
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -7,8 +8,8 @@
 #include <cmath>
 int main(int argc,char **argv){
     const std::string_view cmd=argc>1?argv[1]:"";
-    if(!((argc==3&&(cmd=="--validate-glb"||cmd=="--inspect-world"||cmd=="--inspect-lightmaps"))||(argc==6&&cmd=="--locate-room")||(argc==4&&cmd=="--connected-rooms")||(argc==9&&cmd=="--visible-rooms"))){
-        std::cerr<<"Usage: retrogiva-tool [--validate-glb|--inspect-world|--inspect-lightmaps] file.glb or --locate-room file.glb x y z or --connected-rooms file.glb room_id or --visible-rooms file.glb x y z dx dy dz\n";return 2;
+    if(!((argc==3&&(cmd=="--validate-glb"||cmd=="--inspect-world"||cmd=="--inspect-lightmaps"||cmd=="--inspect-lights"))||(argc==6&&cmd=="--locate-room")||(argc==4&&cmd=="--connected-rooms")||(argc==9&&cmd=="--visible-rooms"))){
+        std::cerr<<"Usage: retrogiva-tool [--validate-glb|--inspect-world|--inspect-lightmaps|--inspect-lights] file.glb or --locate-room file.glb x y z or --connected-rooms file.glb room_id or --visible-rooms file.glb x y z dx dy dz\n";return 2;
     }
     std::ifstream in(std::filesystem::path(argv[2]),std::ios::binary|std::ios::ate);
     if(!in){std::cerr<<"Cannot open asset\n";return 1;}
@@ -18,6 +19,15 @@ int main(int argc,char **argv){
     in.seekg(0);if(!in.read(reinterpret_cast<char*>(bytes.data()),static_cast<std::streamsize>(bytes.size()))){std::cerr<<"Read failed\n";return 1;}
     retrogiva::assets::StaticAsset asset;std::string error;
     if(!retrogiva::assets::importStaticAsset(bytes,asset,error)){std::cerr<<error<<'\n';return 1;}
+    if(cmd=="--inspect-lights"){
+        retrogiva::world::IndoorWorld world;
+        if(!retrogiva::world::build(asset.scene,world,error)){std::cerr<<error<<'\n';return 1;}
+        auto lights=retrogiva::world::sceneLights(asset.scene,world);
+        std::cout<<"LIGHTS PASS count="<<lights.size()<<'\n';
+        for(const auto &l:lights)std::cout<<"LIGHT id="<<l.name<<" room="<<(world.find(l.room)?world.find(l.room)->name:"global")
+            <<" radius="<<l.value.radius<<" intensity="<<l.value.intensity<<" rgb="<<l.value.color[0]<<","<<l.value.color[1]<<","<<l.value.color[2]<<'\n';
+        return 0;
+    }
     if(cmd=="--inspect-lightmaps"){
         for(size_t i=0;i<asset.surfaces.materials.size();++i){
             const auto &m=asset.surfaces.materials[i];if(m.lightmapTexture<0)continue;

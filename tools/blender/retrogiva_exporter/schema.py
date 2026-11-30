@@ -3,14 +3,17 @@
 import json
 import re
 import struct
+import math
 
 KINDS = ("render", "room", "portal", "collision", "player_spawn", "enemy_spawn",
-         "door", "keycard_reader", "trigger", "pickup", "navigation", "audio_emitter")
+         "door", "keycard_reader", "trigger", "pickup", "navigation", "audio_emitter", "point_light")
 MESH = {"render", "room", "portal", "collision", "door", "trigger", "navigation"}
 VISIBLE = {"render", "door", "keycard_reader", "pickup"}
 RESOURCE = {"enemy_spawn", "pickup", "audio_emitter"}
 FIELDS = ("rg_version", "rg_kind", "rg_id", "rg_room", "rg_room_to", "rg_target",
           "rg_key", "rg_resource", "rg_visible")
+LIGHT_FIELDS = ("rg_light_r","rg_light_g","rg_light_b","rg_light_radius","rg_light_intensity","rg_light_low","rg_light_hz","rg_light_motion")
+LIGHT_DEFAULTS = dict(zip(LIGHT_FIELDS,(1.,1.,1.,4.,1.,.4,2.,"steady")))
 LIMIT = 64 * 1024 * 1024
 
 def identifier(value):
@@ -33,7 +36,7 @@ def validate(records):
             continue
         def err(message):
             errors.append(f"{label}: {message}")
-        if set(p) - set(FIELDS):
+        if set(p) - set(FIELDS) - set(LIGHT_FIELDS):
             err("unknown rg_ property")
         if type(p.get("rg_version")) is not int or p["rg_version"] != 1:
             err("rg_version must be integer 1")
@@ -54,6 +57,15 @@ def validate(records):
                 err(f"invalid {field}")
         if "rg_visible" in p and not (type(p["rg_visible"]) in (bool, int) and p["rg_visible"] in (0, 1)):
             err("rg_visible must be boolean or 0/1")
+        if kind == "point_light":
+            if mesh or p.get("rg_visible",0): err("point light requires invisible nonmesh helper")
+            for field in LIGHT_FIELDS[:-1]:
+                value=p.get(field,LIGHT_DEFAULTS[field])
+                lo,hi=(.01,1000) if field=="rg_light_radius" else (0,60) if field=="rg_light_hz" else (0,1)
+                if type(value) not in (float,int) or not math.isfinite(value) or not lo<=value<=hi:
+                    err(f"invalid {field}")
+            if p.get("rg_light_motion","steady") not in ("steady","flicker","pulse"): err("invalid light motion")
+        elif set(p)&set(LIGHT_FIELDS): err("light properties require point_light")
         if kind in MESH and not mesh:
             err("kind requires mesh")
         if kind == "portal":

@@ -84,6 +84,13 @@ jobs:
           set -euo pipefail
           exporter-build/retrogiva-tool --validate-glb generated/rgb-smoke.glb
           exporter-build/retrogiva-tool --inspect-lightmaps generated/rgb-smoke.glb | grep -Fx 'LIGHTMAP material=gltf-0-RG_LM_Floor width=2 height=2 rgb=255,32,16;16,192,240;64,128,32;240,16,128'
+      - name: Verify authored environmental lights
+        shell: bash
+        run: |
+          set -euo pipefail
+          exporter-build/retrogiva-tool --inspect-lights generated/lights-smoke.glb | tee generated/lights-report.txt
+          grep -Fx 'LIGHTS PASS count=1' generated/lights-report.txt
+          grep -Fx 'LIGHT id=lamp_a room=room_a radius=3 intensity=1 rgb=1,0.5,0.25' generated/lights-report.txt
       - name: Inspect exported indoor world
         shell: bash
         run: |
