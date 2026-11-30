@@ -185,3 +185,6 @@
 
 ## 0.1.0-dev — M5.2
 - Static collision BVH, AABB candidates and nearest finite ray/segment queries, native diagnostics and six regression tests. M5.1 CI passed; M5.2 pending.
+
+## 0.1.0-dev — M5.3
+- Static overlap and continuous sphere/capsule sweeps, closest contact witnesses, conservative advancement, native queries and eight regression tests. M5.2 CI passed; M5.3 pending.

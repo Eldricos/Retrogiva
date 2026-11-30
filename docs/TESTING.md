@@ -139,3 +139,6 @@ Add collision_world extraction/transforms/empty/invalid/budget tests, expected 1
 
 ## M5.2
 M5.1 CI 46350270351 all 11 jobs passed, 126/127 tests, 7 Python tests, 2 collision sources/4 triangles; M4 empty collision world; 19 files scanned zero detections. M5.2 adds six collision_bvh tests (132/133 expected, 1060 executions), 500 analytical ray and brute-force AABB comparisons and actual Blender native ray/segment/box assertions. No local build yet; CI pending.
+
+## M5.3
+M5.2 CI 46352357621 all 11 jobs passed, 132/133 tests, 500 analytical ray and 500 brute-force box checks, mirrored Blender collision distance 1.8m, 19 scanned files zero detections. M5.3 adds eight collision_sweep tests, expected 140/141 (1124 executions), real Blender sphere/capsule hit and initial overlap/miss checks. No local compile or Blender execution; CI pending.

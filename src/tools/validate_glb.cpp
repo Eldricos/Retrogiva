@@ -4,6 +4,7 @@
 #include "viewer/scene_viewer.h"
 #include "collision/collision_world.h"
 #include "collision/bvh.h"
+#include "collision/sweep.h"
 #include <iomanip>
 #include <filesystem>
 #include <fstream>
@@ -12,8 +13,8 @@
 #include <cmath>
 int main(int argc,char **argv){
     const std::string_view cmd=argc>1?argv[1]:"";
-    if(!((argc==3&&(cmd=="--validate-glb"||cmd=="--inspect-world"||cmd=="--inspect-lightmaps"||cmd=="--inspect-lights"||cmd=="--inspect-spawn"||cmd=="--inspect-collision"))||(argc==6&&cmd=="--locate-room")||(argc==4&&cmd=="--connected-rooms")||(argc==9&&(cmd=="--visible-rooms"||cmd=="--collision-box"||cmd=="--collision-segment"))||(argc==10&&cmd=="--collision-ray"))){
-        std::cerr<<"Usage: retrogiva-tool [--validate-glb|--inspect-world|--inspect-lightmaps|--inspect-lights|--inspect-spawn|--inspect-collision] file.glb or --locate-room file.glb x y z or --connected-rooms file.glb room_id or --visible-rooms file.glb x y z dx dy dz or --collision-box file.glb minx miny minz maxx maxy maxz or --collision-segment file.glb ax ay az bx by bz or --collision-ray file.glb x y z dx dy dz distance\n";return 2;
+    if(!((argc==3&&(cmd=="--validate-glb"||cmd=="--inspect-world"||cmd=="--inspect-lightmaps"||cmd=="--inspect-lights"||cmd=="--inspect-spawn"||cmd=="--inspect-collision"))||(argc==6&&cmd=="--locate-room")||(argc==4&&cmd=="--connected-rooms")||(argc==9&&(cmd=="--visible-rooms"||cmd=="--collision-box"||cmd=="--collision-segment"))||(argc==10&&cmd=="--collision-ray")||(argc==10&&cmd=="--sweep-sphere")||(argc==13&&cmd=="--sweep-capsule"))){
+        std::cerr<<"Usage: retrogiva-tool [--validate-glb|--inspect-world|--inspect-lightmaps|--inspect-lights|--inspect-spawn|--inspect-collision] file.glb or --locate-room file.glb x y z or --connected-rooms file.glb room_id or --visible-rooms file.glb x y z dx dy dz or --collision-box file.glb minx miny minz maxx maxy maxz or --collision-segment file.glb ax ay az bx by bz or --collision-ray file.glb x y z dx dy dz distance or --sweep-sphere file.glb x y z radius dx dy dz or --sweep-capsule file.glb ax ay az bx by bz radius dx dy dz\n";return 2;
     }
     std::ifstream in(std::filesystem::path(argv[2]),std::ios::binary|std::ios::ate);
     if(!in){std::cerr<<"Cannot open asset\n";return 1;}
@@ -23,6 +24,25 @@ int main(int argc,char **argv){
     in.seekg(0);if(!in.read(reinterpret_cast<char*>(bytes.data()),static_cast<std::streamsize>(bytes.size()))){std::cerr<<"Read failed\n";return 1;}
     retrogiva::assets::StaticAsset asset;std::string error;
     if(!retrogiva::assets::importStaticAsset(bytes,asset,error)){std::cerr<<error<<'\n';return 1;}
+    if(cmd=="--sweep-sphere"||cmd=="--sweep-capsule"){
+        using namespace retrogiva::collision;
+        CollisionWorld world;Bvh bvh;
+        if(!build(asset.scene,world,error)||!bvh.build(world,error)){std::cerr<<error<<'\n';return 1;}
+        float values[10]{};
+        for(int i=3;i<argc;++i){
+            std::string_view s=argv[i];auto [end,ec]=std::from_chars(s.data(),s.data()+s.size(),values[i-3]);
+            if(ec!=std::errc{}||end!=s.data()+s.size()||!std::isfinite(values[i-3])){std::cerr<<"Invalid sweep coordinate\n";return 2;}
+        }
+        bool capsule=cmd=="--sweep-capsule";int r=capsule?6:3;
+        Vec3 a{values[0],values[1],values[2]},b=capsule?Vec3{values[3],values[4],values[5]}:a;
+        std::optional<SweepHit> h;SweepStats stats;
+        if(!sweep(bvh,{a,b,values[r]},{values[r+1],values[r+2],values[r+3]},h,&stats)){std::cerr<<"Invalid sweep\n";return 2;}
+        if(h)std::cout<<std::fixed<<std::setprecision(5)<<"SWEEP HIT source="<<world.sources[h->source].id<<" triangle="<<h->triangle<<" fraction="<<h->fraction
+            <<" initial="<<h->initialOverlap<<" conservative="<<h->conservative<<" separation="<<h->separation
+            <<" point="<<h->point[0]<<","<<h->point[1]<<","<<h->point[2]<<" normal="<<h->normal[0]<<","<<h->normal[1]<<","<<h->normal[2]<<'\n';
+        else std::cout<<"SWEEP MISS\n";
+        std::cout<<"SWEEP candidates="<<stats.candidates<<" iterations="<<stats.iterations<<" visited="<<stats.broadPhase.visitedNodes<<'\n';return 0;
+    }
     if(cmd=="--collision-box"||cmd=="--collision-segment"||cmd=="--collision-ray"){
         using namespace retrogiva::collision;
         CollisionWorld world;Bvh bvh;

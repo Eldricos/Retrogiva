@@ -43,3 +43,5 @@
 - 024: Explicit static collision helpers expanded into CPU world-space two-sided triangles with source provenance and AABBs; no automatic render mesh collision or legacy BSP dependency. Empty world valid, strict transactional validation. Spatial queries and movement deferred.
 
 - 025: Static owning BVH snapshot, median centroid split, eight-triangle leaves, broad-phase AABB candidates and finite two-sided nearest ray/segment queries with stable source IDs. No external physics library or dynamic refitting. Coplanar and zero-length policy explicit; sweeps next.
+
+- 026: Sphere/capsule continuous translation via segment-triangle closest features and conservative supporting-plane advancement, bounded iterations with explicit conservative stop, static BVH candidates. No rotating sweeps, exact TOI claims or depenetration. Resting tangent/separating contact ignored; initial penetration reported.
