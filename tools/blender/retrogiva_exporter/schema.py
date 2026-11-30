@@ -6,9 +6,9 @@ import struct
 import math
 
 KINDS = ("render", "room", "portal", "collision", "player_spawn", "enemy_spawn",
-         "door", "keycard_reader", "trigger", "pickup", "navigation", "audio_emitter", "point_light")
-MESH = {"render", "room", "portal", "collision", "door", "trigger", "navigation"}
-VISIBLE = {"render", "door", "keycard_reader", "pickup"}
+         "door", "keycard_reader", "trigger", "pickup", "navigation", "audio_emitter", "point_light", "elevator")
+MESH = {"render", "room", "portal", "collision", "door", "trigger", "navigation", "elevator"}
+VISIBLE = {"render", "door", "keycard_reader", "pickup", "elevator"}
 RESOURCE = {"enemy_spawn", "pickup", "audio_emitter"}
 FIELDS = ("rg_version", "rg_kind", "rg_id", "rg_room", "rg_room_to", "rg_target",
           "rg_key", "rg_resource", "rg_visible")

@@ -25,6 +25,10 @@ class Tests(unittest.TestCase):
         self.assertEqual(schema.validate(records), [])
         records[-1][2]["rg_key"] = "blue"
         self.assertTrue(schema.validate(records))
+    def test_elevator(self):
+        self.assertEqual(schema.validate([("lift",True,props("elevator","lift"))]),[])
+        self.assertTrue(schema.validate([("lift",False,props("elevator","lift"))]))
+        self.assertIn("elevator",schema.VISIBLE)
     def test_types(self):
         self.assertTrue(schema.validate([("bad",False,props("room","a"))]))
         self.assertTrue(schema.validate([("bad",True,props("render","a",rg_visible=2))]))

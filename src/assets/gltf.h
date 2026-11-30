@@ -35,7 +35,7 @@ struct StaticGeometry { std::vector<StaticMesh> meshes; };
 // Embedded GLB, mesh-local coordinates. Failure clears output.
 // No external IO, scene traversal, texture decoding or GPU calls.
 bool importStaticGlb(std::span<const uint8_t> bytes,StaticGeometry &out,std::string &error);
-enum class ObjectKind { render,room,portal,collision,player_spawn,enemy_spawn,door,keycard_reader,trigger,pickup,navigation,audio_emitter,point_light };
+enum class ObjectKind { render,room,portal,collision,player_spawn,enemy_spawn,door,keycard_reader,trigger,pickup,navigation,audio_emitter,point_light,elevator };
 enum class LightMotion { steady,flicker,pulse };
 struct LightProperties {
     reluva::gfx::Vec3 color{1,1,1};

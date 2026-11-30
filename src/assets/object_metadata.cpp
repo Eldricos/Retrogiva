@@ -56,18 +56,18 @@ struct Json {
     bool done(){ws();return p==s.size();}
 };
 using K=ObjectKind;
-constexpr std::array<std::pair<std::string_view,K>,13> kinds{{
+constexpr std::array<std::pair<std::string_view,K>,14> kinds{{
     {"render",K::render},{"room",K::room},{"portal",K::portal},{"collision",K::collision},
     {"player_spawn",K::player_spawn},{"enemy_spawn",K::enemy_spawn},{"door",K::door},
     {"keycard_reader",K::keycard_reader},{"trigger",K::trigger},{"pickup",K::pickup},
-    {"navigation",K::navigation},{"audio_emitter",K::audio_emitter},{"point_light",K::point_light}}};
+    {"navigation",K::navigation},{"audio_emitter",K::audio_emitter},{"point_light",K::point_light},{"elevator",K::elevator}}};
 bool identifier(std::string_view s){
     if(s.empty()||s.size()>128)return false;
     for(unsigned char c:s)if(!((c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='_'||c=='-'||c=='.'))return false;
     return true;
 }
-bool defaultVisible(K k){return k==K::render||k==K::door||k==K::keycard_reader||k==K::pickup;}
-bool meshRequired(K k){return k==K::render||k==K::room||k==K::portal||k==K::collision||k==K::door||k==K::trigger||k==K::navigation;}
+bool defaultVisible(K k){return k==K::render||k==K::elevator||k==K::door||k==K::keycard_reader||k==K::pickup;}
+bool meshRequired(K k){return k==K::render||k==K::room||k==K::portal||k==K::collision||k==K::elevator||k==K::door||k==K::trigger||k==K::navigation;}
 }
 bool parseLightmapExtra(std::string_view json,int &slot){
     slot=-1;if(json.empty())return true;if(json.size()>16384)return false;

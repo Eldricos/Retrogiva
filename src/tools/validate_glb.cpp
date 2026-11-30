@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "world/visibility.h"
 #include "assets/skinned_glb.h"
+#include "game/entity_scene.h"
 #include "world/scene_lights.h"
 #include "viewer/scene_viewer.h"
 #include "viewer/avatar.h"
@@ -16,8 +17,8 @@
 #include <cmath>
 int main(int argc,char **argv){
     const std::string_view cmd=argc>1?argv[1]:"";
-    if(!((argc==3&&(cmd=="--validate-weighted-avatar"||cmd=="--validate-avatar"||cmd=="--inspect-skin"||cmd=="--validate-glb"||cmd=="--inspect-world"||cmd=="--inspect-lightmaps"||cmd=="--inspect-lights"||cmd=="--inspect-spawn"||cmd=="--inspect-collision"))||(argc==6&&cmd=="--locate-room")||(argc==4&&cmd=="--connected-rooms")||(argc==9&&(cmd=="--visible-rooms"||cmd=="--collision-box"||cmd=="--collision-segment"))||(argc==10&&cmd=="--collision-ray")||(argc==10&&cmd=="--sweep-sphere")||(argc==13&&cmd=="--sweep-capsule")||(argc==9&&cmd=="--simulate-character"))){
-        std::cerr<<"Usage: retrogiva-tool [--validate-weighted-avatar|--validate-avatar|--inspect-skin|--validate-glb|--inspect-world|--inspect-lightmaps|--inspect-lights|--inspect-spawn|--inspect-collision] file.glb or --locate-room file.glb x y z or --connected-rooms file.glb room_id or --visible-rooms file.glb x y z dx dy dz or --collision-box file.glb minx miny minz maxx maxy maxz or --collision-segment file.glb ax ay az bx by bz or --collision-ray file.glb x y z dx dy dz distance or --sweep-sphere file.glb x y z radius dx dy dz or --sweep-capsule file.glb ax ay az bx by bz radius dx dy dz or --simulate-character file.glb x y z inputX inputZ ticks\n";return 2;
+    if(!((argc==3&&(cmd=="--inspect-entities"||cmd=="--validate-weighted-avatar"||cmd=="--validate-avatar"||cmd=="--inspect-skin"||cmd=="--validate-glb"||cmd=="--inspect-world"||cmd=="--inspect-lightmaps"||cmd=="--inspect-lights"||cmd=="--inspect-spawn"||cmd=="--inspect-collision"))||(argc==6&&cmd=="--locate-room")||(argc==4&&cmd=="--connected-rooms")||(argc==9&&(cmd=="--visible-rooms"||cmd=="--collision-box"||cmd=="--collision-segment"))||(argc==10&&cmd=="--collision-ray")||(argc==10&&cmd=="--sweep-sphere")||(argc==13&&cmd=="--sweep-capsule")||(argc==9&&cmd=="--simulate-character"))){
+        std::cerr<<"Usage: retrogiva-tool [--inspect-entities|--validate-weighted-avatar|--validate-avatar|--inspect-skin|--validate-glb|--inspect-world|--inspect-lightmaps|--inspect-lights|--inspect-spawn|--inspect-collision] file.glb or --locate-room file.glb x y z or --connected-rooms file.glb room_id or --visible-rooms file.glb x y z dx dy dz or --collision-box file.glb minx miny minz maxx maxy maxz or --collision-segment file.glb ax ay az bx by bz or --collision-ray file.glb x y z dx dy dz distance or --sweep-sphere file.glb x y z radius dx dy dz or --sweep-capsule file.glb ax ay az bx by bz radius dx dy dz or --simulate-character file.glb x y z inputX inputZ ticks\n";return 2;
     }
     std::ifstream in(std::filesystem::path(argv[2]),std::ios::binary|std::ios::ate);
     if(!in){std::cerr<<"Cannot open asset\n";return 1;}
@@ -95,6 +96,23 @@ int main(int argc,char **argv){
         return 0;
     }
     if(!retrogiva::assets::importStaticAsset(bytes,asset,error)){std::cerr<<error<<'\n';return 1;}
+    if(cmd=="--inspect-entities"){
+        using namespace retrogiva::game;
+        std::unique_ptr<EntityScene> entities;
+        if(!importEntities(asset.scene,entities,error)){std::cerr<<error<<'\n';return 1;}
+        std::cout<<"ENTITIES PASS count="<<entities->registry.size()<<'\n';
+        for(const auto& b:entities->bindings){
+            const auto& e=*entities->registry.get(b.entity);
+            std::cout<<"ENTITY id="<<e.spec.name<<" kind="<<kindName(e.spec.kind)<<" node="<<b.node
+                <<" visible="<<b.visible<<" enabled="<<e.spec.enabled;
+            if(b.target)std::cout<<" target="<<entities->registry.get(b.target)->spec.name;
+            if(b.roomNode)std::cout<<" room="<<asset.scene.nodes[*b.roomNode].metadata.id;
+            if(!b.key.empty())std::cout<<" key="<<b.key;
+            if(!b.resource.empty())std::cout<<" resource="<<b.resource;
+            std::cout<<'\n';
+        }
+        return 0;
+    }
     if(cmd=="--simulate-character"){
         using namespace retrogiva::collision;
         CollisionWorld world;Bvh bvh;
