@@ -4,6 +4,7 @@
 #include "collision/bvh.h"
 namespace retrogiva::game {
 struct InteractionConfig {
+    std::span<const collision::Source> sources{}; // BVH source order; optional door self-occlusion exclusion
     double reach=2.0;
     double minAlignment=.5; // cosine of horizontal half-angle (60 degrees)
 };

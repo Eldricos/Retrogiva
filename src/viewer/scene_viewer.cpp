@@ -157,19 +157,21 @@ bool Resources::upload(const assets::StaticAsset &a,std::string &error){
     if(items_.empty())return fail("Scene contains no visible mesh primitives");
     return true;
 }
-std::vector<DrawCall> Resources::draws(const Vec3 &eye,const Vec3 &forward,float seconds,const material::Fog &fog,bool lightmaps,bool cull,std::span<const uint8_t> visibleNodes,std::span<const world::SceneLight> lights,const world::IndoorWorld *indoor,size_t *activeLights)const{
+std::vector<DrawCall> Resources::draws(const Vec3 &eye,const Vec3 &forward,float seconds,const material::Fog &fog,bool lightmaps,bool cull,std::span<const uint8_t> visibleNodes,std::span<const world::SceneLight> lights,const world::IndoorWorld *indoor,size_t *activeLights,std::span<const Vec3> nodeOffsets)const{
     material::Queue q;if(activeLights)*activeLights=0;
     for(const auto &i:items_){
         if(i.node<visibleNodes.size()&&!visibleNodes[i.node])continue;
+        auto instance=i.instance;auto lo=i.lo,hi=i.hi;
+        if(i.node<nodeOffsets.size())for(int j=0;j<3;++j){float x=nodeOffsets[i.node][j];instance.model[12+j]+=x;instance.center[j]+=x;lo[j]+=x;hi[j]+=x;}
         auto m=i.material;if(!lightmaps)m.lightmap=0;if(!cull)m.doubleSided=true;
         if(!lights.empty()&&i.bounds&&m.lighting!=material::Lighting::unlit&&m.surface==material::SurfaceMode::opaque){
             auto room=indoor&&i.node<indoor->nodeRooms.size()?indoor->nodeRooms[i.node]:world::noRoom;
-            m.lights=world::lightsFor(lights,room,i.lo,i.hi,seconds);
+            m.lights=world::lightsFor(lights,room,lo,hi,seconds);
             m.additiveLocalLights=!m.lights.empty();
             if(activeLights)*activeLights=std::max(*activeLights,m.lights.size());
         }
         if(m.emissive)m.emission*=indicatorFactor(i.id,lights,seconds);
-        q.add(m,i.instance,seconds,fog);
+        q.add(m,instance,seconds,fog);
     }
     return q.ordered(eye,forward);
 }

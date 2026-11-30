@@ -44,7 +44,11 @@ bool selectInteraction(const Registry& registry,const collision::Bvh& b,const Po
             Position delta{float(dx),float(dy),float(dz)};
             // Small endpoint tolerance permits an authored point on a wall,
             // but not an object buried behind solid collision geometry.
-            if(!b.raycast(origin,delta,std::max(0.,distance-.025),hit))return false;
+            std::optional<size_t> ignore;
+            if(e->spec.kind==EntityKind::door&&e->spec.sceneNode){
+                for(size_t k=0;k<cfg.sources.size();++k)if(cfg.sources[k].node==*e->spec.sceneNode){ignore=k;break;}
+            }
+            if(!b.raycast(origin,delta,std::max(0.,distance-.025),hit,nullptr,ignore))return false;
             if(hit)continue;
         }
         best={id,distance,alignment};bestScore=score;

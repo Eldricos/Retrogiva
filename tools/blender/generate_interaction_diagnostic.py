@@ -26,6 +26,10 @@ def generate(dest):
     reader["rg_target"]="security_door";reader["rg_key"]="red"
     card=cube("red_card",(2,2,.6),(.3,.2,.12),red,room,kind="pickup");card["rg_resource"]="red"
     cube("lift",( -3,2,.25),(1.4,1.4,.5),blue,room,kind="elevator")
+    # Unlocked door in a barrier on west side. Open travel is upward.
+    cube("service_door",(-3,-1,1.2),(1.6,.25,2.4),gold,room,kind="door")
+    solid("service_wall_left",(-5,-1,1.5),(2.4,.25,3),gold)
+    solid("service_wall_right",(-1.5,-1,1.5),(1.4,.25,3),gold)
     bpy.ops.object.empty_add(location=(0,-3,1.602));tag(bpy.context.object,"player_spawn","spawn",room)
     errors=rg.preflight(bpy.context)
     if errors:raise RuntimeError("; ".join(errors))

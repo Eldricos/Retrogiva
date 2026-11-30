@@ -27,5 +27,5 @@ struct CollisionWorld {
 // Explicit active collision helpers only. Empty world is valid. Output is
 // transactional; malformed, nonfinite, singular or degenerate geometry fails.
 // Collision is independent of render visibility and portal connectivity.
-bool build(const assets::StaticScene&,CollisionWorld&,std::string& error);
+bool build(const assets::StaticScene&,CollisionWorld&,std::string& error,bool includeDoors=false);
 }

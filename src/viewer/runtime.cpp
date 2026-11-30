@@ -2,6 +2,7 @@
 #include "viewer/scene_viewer.h"
 #include "viewer/avatar.h"
 #include "game/interaction.h"
+#include "game/doors.h"
 #include "collision/character.h"
 #include "collision/camera.h"
 #include <cmath>
@@ -38,10 +39,16 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
     bool worldValid=world::build(a.scene,indoor,error);
     if(!worldValid)std::cerr<<"WORLD WARNING "<<error<<" (unrestricted rendering)\n";
     collision::Bvh collisionTree;
+    game::Doors doors;
+    game::InteractionConfig interactionConfig;
     if(walkMode){
         collision::CollisionWorld geometry;
         if(!collision::build(a.scene,geometry,error)||!collisionTree.build(geometry,error)||!collisionTree.triangleCount()){
             std::cerr<<"COLLISION ERROR: "<<error<<" (walk mode requires authored collision meshes)\n";return 1;
+        }
+        if(gameplay){
+            if(!doors.initialize(a.scene,*entities,collisionTree,error)){std::cerr<<"DOOR ERROR "<<error<<'\n';return 1;}
+            interactionConfig.sources=doors.sources();
         }
         std::cout<<"COLLISION triangles="<<collisionTree.triangleCount()<<'\n';
     }
@@ -74,6 +81,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
     auto resetPlayer=[&](){
         auto feet=cam.home;feet[1]-=1.6f;
         boom={};followState={};followResult={};movement={};cameraResult={};interaction={};useRequested=false;interactionFeedback.clear();
+        if(gameplay&&!doors.reset(collisionTree,error)){std::cerr<<error<<'\n';return false;}
         return player.reset({},feet)&&(!animated||avatarMotion.reset(avatar,cam.homeYaw,error));
     };
     if(walkMode&&!resetPlayer()){std::cerr<<"Invalid character spawn\n";return 1;}
@@ -110,7 +118,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                     case 'b':if(walkMode){thirdPerson=!thirdPerson;boom={};followState={};followResult={};std::cout<<"CAMERA MODE "<<(thirdPerson?"third":"first")<<'\n';}break;
                     case 'e':if(gameplay&&relative)useRequested=true;break;
                     case 'm':lightmaps=!lightmaps;break;
-                    case 'v':optimize=!optimize;break;
+                    case 'v':if(!gameplay)optimize=!optimize;break;
                     case 'h':dynamicLights=!dynamicLights;break;
                     case 'o':if(shutterControl){auto p=indoor.portal(shutterPortal);indoor.setOpen(shutterPortal,!p->open);
                         std::cout<<"SHUTTER "<<(indoor.portal(shutterPortal)->open?"OPEN":"CLOSED")<<'\n';}break;
@@ -130,6 +138,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
         if(walkMode){
             const float f=float(w)-float(s),side=float(d)-float(l);
             collision::CharacterInput input{std::sin(cam.yaw)*f+std::cos(cam.yaw)*side,-std::cos(cam.yaw)*f+std::sin(cam.yaw)*side};
+            if(gameplay&&!doors.advance(dt,collision::body(player.config(),player.state()),collisionTree,error)){std::cerr<<error<<'\n';return 1;}
             auto before=player.state();
             movement={};
             if(!player.advance(collisionTree,input,dt,&movement)){std::cerr<<"Character simulation failed\n";return 1;}
@@ -154,19 +163,25 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
             if(!entities->registry.setTransform(actor,t)){std::cerr<<"Player entity transform failed\n";return 1;}
             auto origin=t.position;origin[1]+=1.2f;
             game::Position dir{std::sin(cam.yaw),0,-std::cos(cam.yaw)};
-            if(!game::selectInteraction(entities->registry,collisionTree,origin,dir,{},interaction)){
+            if(!game::selectInteraction(entities->registry,collisionTree,origin,dir,interactionConfig,interaction)){
                 std::cerr<<"Interaction query failed\n";return 1;
             }
             if(useRequested){
                 useRequested=false;
                 std::optional<game::InteractionEvent> event;
-                if(!game::requestInteraction(entities->registry,collisionTree,actor,origin,dir,{},event)){
+                if(!game::requestInteraction(entities->registry,collisionTree,actor,origin,dir,interactionConfig,event)){
                     std::cerr<<"Interaction event failed\n";return 1;
                 }
                 if(event){
                     auto* target=entities->registry.get(event->target);
                     std::cout<<"INTERACT actor="<<entities->registry.get(actor)->spec.name<<" target="<<target->spec.name<<" kind="<<game::kindName(event->kind)<<'\n';
                     interactionFeedback="REQUEST: "+target->spec.name;
+                    auto result=doors.request(*event,entities->registry);
+                    if(result!=game::DoorResult::ignored){
+                        const char* status=result==game::DoorResult::locked?"LOCKED":result==game::DoorResult::opening?"OPENING":"CLOSING";
+                        interactionFeedback=std::string(status)+": "+target->spec.name;
+                        std::cout<<"DOOR id="<<target->spec.name<<" result="<<status<<'\n';
+                    }
                 }else{std::cout<<"INTERACT MISS\n";interactionFeedback="NO TARGET";}
                 feedbackUntil=now+1200;
             }
@@ -181,7 +196,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
         }
         material::Fog f;if(fog)f={{.10f,.12f,.15f},2,20};
         auto vp=view.viewProjection(float(config.width)/config.height);
-        auto selected=selectNodes(a.scene,indoor,currentRoom,view,float(config.width)/config.height,optimize&&worldValid);
+        auto selected=selectNodes(a.scene,indoor,currentRoom,view,float(config.width)/config.height,optimize&&worldValid&&!gameplay);
         const auto &vis=selected.rooms;auto &mask=selected.mask;auto &visibleNodes=selected.nodes;
         if(shutterControl&&indoor.portal(shutterPortal)->open){
             if(mask.empty())mask.assign(a.scene.nodes.size(),1);
@@ -190,7 +205,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
         size_t activeLights=0;
         auto queueStart=Clock::now();
         auto draws=res.draws(view.eye,view.forward(),float(now-start)/1000,f,lightmaps,cull,mask,
-            dynamicLights?std::span<const world::SceneLight>(authoredLights):std::span<const world::SceneLight>{},&indoor,&activeLights);
+            dynamicLights?std::span<const world::SceneLight>(authoredLights):std::span<const world::SceneLight>{},&indoor,&activeLights,gameplay?std::span<const Vec3>(doors.offsets()):std::span<const Vec3>{});
         bool showAvatar=animated&&thirdPerson&&!followResult.fallback;
         if(showAvatar){
             if(!avatarRes.update(avatar,avatarMotion,player.state().feet,error)){std::cerr<<"AVATAR POSE ERROR "<<error<<'\n';return 1;}
@@ -206,6 +221,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
             if(sampleCount){frameMs=frameSum/sampleCount;queueMs=queueSum/sampleCount;presentMs=presentSum/sampleCount;}
             frameSum=queueSum=presentSum=0;sampleCount=0;
             if(reportTiming&&walkMode)std::cout<<"WALK mode="<<(thirdPerson?"third":"first")<<" feet="<<player.state().feet[0]<<","<<player.state().feet[1]<<","<<player.state().feet[2]<<" grounded="<<player.state().grounded<<" blocked="<<movement.blocked<<" stuck="<<movement.stuck<<" boom="<<cameraResult.distance<<" anchorBlocked="<<cameraResult.anchorBlocked<<" obstructed="<<cameraResult.obstructed<<" limit="<<cameraResult.limit<<" radius="<<cameraResult.radiusUsed<<" reducedRadius="<<cameraResult.reducedRadius<<" pitch="<<cam.pitch<<" effectivePitch="<<view.pitch<<" adjusted="<<followResult.adjusted<<" fallback="<<followResult.fallback<<'\n';
+            if(reportTiming&&gameplay)for(const auto& door:doors.states())std::cout<<"DOOR_STATE id="<<entities->registry.get(door.entity)->spec.name<<" fraction="<<door.fraction<<" requested="<<door.openRequested<<" blocked="<<door.blocked<<" locked="<<door.locked<<'\n';
             if(reportTiming&&animated)std::cout<<"ANIM state="<<motionName(avatarMotion.motion())<<" time="<<avatarMotion.animation().playback().time<<" blend="<<avatarMotion.animation().blendWeight()<<" speed="<<avatarMotion.speed()<<" yaw="<<avatarMotion.yaw()<<" visible="<<showAvatar<<'\n';
             if(reportTiming)std::cout<<std::fixed<<std::setprecision(3)<<"SCENE_TIMING fps="<<fps<<" frameMs="<<frameMs<<" queueMs="<<queueMs
                 <<" endFrameMs="<<presentMs<<" nodes="<<visibleNodes<<" draws="<<draws.size()<<" rooms="<<(vis.unrestricted?indoor.rooms.size():vis.rooms.size())
@@ -215,11 +231,11 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                 <<" resolution="<<config.width<<"x"<<config.height<<'\n';
         }
         std::fill(overlay.pixels.begin(),overlay.pixels.end(),uint8_t(0));
-        reluva::font::drawText(overlay,8,8,std::string(gameplay?"RETROGIVA M7.3 | ":animated?"RETROGIVA M6.7 | ":walkMode?"RETROGIVA M5.8.1 | ":"RETROGIVA M4.8.1 | ")+std::to_string(fps)+" FPS | DRAWS "+std::to_string(draws.size()),{255,255,255});
+        reluva::font::drawText(overlay,8,8,std::string(gameplay?"RETROGIVA M7.4 | ":animated?"RETROGIVA M6.7 | ":walkMode?"RETROGIVA M5.8.1 | ":"RETROGIVA M4.8.1 | ")+std::to_string(fps)+" FPS | DRAWS "+std::to_string(draws.size()),{255,255,255});
         reluva::font::drawText(overlay,8,21,std::string("M LIGHTMAPS ")+(lightmaps?"ON":"OFF")+" | G FOG "+(fog?"ON":"OFF")+" | C CULL "+(cull?"ON":"OFF"),{255,220,160});
         const auto *room=indoor.find(currentRoom);
         reluva::font::drawText(overlay,8,34,std::string("ROOM ")+(worldValid?(room?room->name:"OUTSIDE"):"INVALID WORLD") ,{255,220,160});
-        reluva::font::drawText(overlay,8,47,std::string("V VIS ")+(optimize?(vis.unrestricted?"FALLBACK":"ON"):"OFF")+" | ROOMS "+std::to_string(vis.unrestricted?indoor.rooms.size():vis.rooms.size())+"/"+std::to_string(indoor.rooms.size()),{255,220,160});
+        reluva::font::drawText(overlay,8,47,std::string(gameplay?"V VIS FIXED ":"V VIS ")+(optimize?(vis.unrestricted?"FALLBACK":"ON"):"OFF")+" | ROOMS "+std::to_string(vis.unrestricted?indoor.rooms.size():vis.rooms.size())+"/"+std::to_string(indoor.rooms.size()),{255,220,160});
         reluva::font::drawText(overlay,8,60,"NODES "+std::to_string(visibleNodes)+"/"+std::to_string(a.scene.renderInstances.size()),{255,220,160});
         reluva::font::drawText(overlay,8,73,std::string("H LIGHTS ")+(dynamicLights?"ON":"OFF")+" | SOURCES "+std::to_string(authoredLights.size())+" | MAX/DRAW "+std::to_string(activeLights),{255,220,160});
         reluva::font::drawText(overlay,8,86,std::string("O SHUTTER ")+(shutterControl?(indoor.portal(shutterPortal)->open?"OPEN":"CLOSED"):"N/A")+" | T TIMING "+(reportTiming?"ON":"OFF"),{255,220,160});
@@ -231,7 +247,10 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
         if(gameplay){
             if(interaction.entity){
                 auto* target=entities->registry.get(interaction.entity);
-                reluva::font::drawText(overlay,8,138,std::string("E: ")+game::interactionVerb(target->spec.kind)+" "+target->spec.name,{160,255,180});
+                reluva::font::drawText(overlay,8,138,std::string("E: ")+(doors.find(interaction.entity)?(doors.find(interaction.entity)->locked?"LOCKED":doors.find(interaction.entity)->openRequested?"CLOSE":"OPEN"):game::interactionVerb(target->spec.kind))+" "+target->spec.name,{160,255,180});
+            }
+            for(const auto& door:doors.states())if(door.blocked){
+                reluva::font::drawText(overlay,8,164,"DOOR BLOCKED - CLEAR PATH",{255,160,100});break;
             }
             if(now<feedbackUntil&&!interactionFeedback.empty())reluva::font::drawText(overlay,8,151,interactionFeedback,{255,220,160});
         }

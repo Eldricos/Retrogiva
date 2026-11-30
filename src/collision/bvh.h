@@ -24,7 +24,7 @@ public:
     // Direction normalized internally; finite maxDistance in metres.
     // false = invalid query; true + empty hit = miss. Coplanar rays miss.
     bool raycast(const Vec3& origin,const Vec3& direction,double maxDistance,
-                 std::optional<RayHit>&,QueryStats* stats=nullptr)const;
+                 std::optional<RayHit>&,QueryStats* stats=nullptr,std::optional<size_t> ignoreSource={})const;
     bool segment(const Vec3& start,const Vec3& end,std::optional<RayHit>&,QueryStats* stats=nullptr)const;
 private:
     struct Node {Bounds bounds;uint32_t first=0,count=0,left=0,right=0;};
@@ -33,6 +33,6 @@ private:
     std::vector<Node> nodes_;
     uint32_t split(uint32_t first,uint32_t count);
     bool cast(const std::array<double,3>&,const std::array<double,3>&,double,
-              std::optional<RayHit>&,QueryStats*)const;
+              std::optional<RayHit>&,QueryStats*,std::optional<size_t> ignoreSource={})const;
 };
 }

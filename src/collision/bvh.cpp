@@ -111,7 +111,7 @@ bool Bvh::overlap(const Bounds& b,std::vector<size_t>& out,QueryStats* stats)con
     }
     std::sort(out.begin(),out.end());return true;
 }
-bool Bvh::cast(const D3&o,const D3&d,double limit,std::optional<RayHit>& hit,QueryStats* stats)const{
+bool Bvh::cast(const D3&o,const D3&d,double limit,std::optional<RayHit>& hit,QueryStats* stats,std::optional<size_t> ignoreSource)const{
     if(nodes_.empty())return true;
     struct Entry{uint32_t id;double near;};double near;
     if(stats)++stats->visitedNodes;
@@ -124,7 +124,7 @@ bool Bvh::cast(const D3&o,const D3&d,double limit,std::optional<RayHit>& hit,Que
         const auto& n=nodes_[entry.id];
         if(n.count){
             for(uint32_t j=n.first;j<n.first+n.count;++j){
-                size_t k=order_[j];if(stats)++stats->testedTriangles;
+                size_t k=order_[j];if(ignoreSource&&triangles_[k].source==*ignoreSource)continue;if(stats)++stats->testedTriangles;
                 RayHit h;h.triangle=k;
                 // Use original query limit, not a moving/clamped hit distance.
                 if(!intersect(triangles_[k],o,d,limit,h))continue;
@@ -139,12 +139,12 @@ bool Bvh::cast(const D3&o,const D3&d,double limit,std::optional<RayHit>& hit,Que
     }
     return true;
 }
-bool Bvh::raycast(const Vec3&o,const Vec3&dir,double limit,std::optional<RayHit>& hit,QueryStats* stats)const{
+bool Bvh::raycast(const Vec3&o,const Vec3&dir,double limit,std::optional<RayHit>& hit,QueryStats* stats,std::optional<size_t> ignoreSource)const{
     hit.reset();if(stats)*stats={};
     if(!point(o)||!finite(dir)||!std::isfinite(limit)||limit<0||limit>maxRayDistance)return false;
     auto d=toD(dir);double len=length(d);if(len==0||!std::isfinite(len))return false;
     for(auto& v:d)v/=len;
-    return cast(toD(o),d,limit,hit,stats);
+    return cast(toD(o),d,limit,hit,stats,ignoreSource);
 }
 bool Bvh::segment(const Vec3&a,const Vec3&b,std::optional<RayHit>& hit,QueryStats* stats)const{
     hit.reset();if(stats)*stats={};if(!point(a)||!point(b))return false;
