@@ -53,4 +53,12 @@ void camera(){
     a.scene.objects={2};c=cameraFor(a.scene);check(c.eye==Vec3{2,3,4}&&c.forward()[2]==-1,"spawn");
     c.move(1,0,0,.1f);check(c.eye[2]<4,"fly");c.reset();check(c.eye==Vec3{2,3,4},"reset");
 }
-int main(int argc,char **argv){try{if(argc!=2)return 2;std::string_view t=argv[1];if(t=="sharing")sharing();else if(t=="rollback")rollback();else if(t=="camera")camera();else return 2;return 0;}catch(const std::exception &e){std::cerr<<e.what()<<'\n';return 1;}}
+void visibility(){
+    Mock r;Resources x(r);std::string e;check(x.upload(fixture(),e),"upload");
+    std::vector<uint8_t> mask{0,1,1};
+    auto d=x.draws({},{0,0,-1},0,{},true,true,mask);
+    check(d.size()==2&&d[0].state.cull==Cull::kFront&&d[1].state.cull==Cull::kFront,"filter every material pass");
+    mask={1};check(x.draws({},{0,0,-1},0,{},true,true,mask).size()==4,"short mask conservative");
+    check(x.draws({},{0,0,-1},0,{}).size()==4,"unrestricted");
+}
+int main(int argc,char **argv){try{if(argc!=2)return 2;std::string_view t=argv[1];if(t=="sharing")sharing();else if(t=="rollback")rollback();else if(t=="camera")camera();else if(t=="visibility")visibility();else return 2;return 0;}catch(const std::exception &e){std::cerr<<e.what()<<'\n';return 1;}}

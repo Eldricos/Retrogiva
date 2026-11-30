@@ -28,7 +28,7 @@ int run(const std::filesystem::path &path){
     auto cam=cameraFor(a.scene);auto display=config.display;sys.setDisplayOptions(display);
     r->setFrameColorMode(config.frame);int color=int(config.frame);
     bool quit=false,relative=true,w=false,s=false,l=false,d=false,up=false,down=false;
-    bool lightmaps=true,cull=true,fog=false,capture=false;unsigned captures=0,frames=0,fps=0;
+    bool lightmaps=true,cull=true,fog=false,capture=false,optimize=false;unsigned captures=0,frames=0,fps=0;
     sys.setRelativeMouse(true);
     reluva::Surface overlay;overlay.create(config.width,config.height,reluva::PixelFormat::kRGBA32);
     auto start=sys.getMillis(),last=start,report=start;
@@ -46,6 +46,7 @@ int run(const std::filesystem::path &path){
                     case reluva::key::kTab:relative=!relative;sys.setRelativeMouse(relative);break;
                     case 'r':cam.reset();currentRoom=world::noRoom;break;
                     case 'm':lightmaps=!lightmaps;break;
+                    case 'v':optimize=!optimize;break;
                     case 'c':cull=!cull;break;
                     case 'g':fog=!fog;break;
                     case 'p':color=(color+1)%3;r->setFrameColorMode(static_cast<FrameColorMode>(color));break;
@@ -64,15 +65,41 @@ int run(const std::filesystem::path &path){
             std::cout<<"ROOM CAMERA "<<(room?room->name:"outside")<<'\n';
         }
         material::Fog f;if(fog)f={{.10f,.12f,.15f},2,20};
-        auto draws=res.draws(cam.eye,cam.forward(),float(now-start)/1000,f,lightmaps,cull);
-        r->beginFrame(cam.viewProjection(float(config.width)/config.height),cam.eye,{24,29,35});
+        auto vp=cam.viewProjection(float(config.width)/config.height);
+        world::Visibility vis;
+        std::vector<uint8_t> mask;
+        size_t visibleNodes=a.scene.renderInstances.size();
+        if(optimize&&worldValid){
+            vis=world::visibleRooms(indoor,currentRoom,cam.eye,vp);
+            // Full fallback outside/ambiguous/invalid, including frustum filter.
+            if(!vis.unrestricted){
+                mask.assign(a.scene.nodes.size(),1);visibleNodes=0;
+                for(auto k:a.scene.renderInstances){
+                    const auto &n=a.scene.nodes[k];
+                    // Unassigned nodes always survive; room-tagged geometry
+                    // outside its own helper is also preserved conservatively.
+                    auto id=indoor.nodeRooms[k];const auto *r=indoor.find(id);
+                    bool contained=r&&n.hasBounds;
+                    if(contained)for(unsigned c=0;c<8;++c){
+                        Vec3 p{};for(int j=0;j<3;++j)p[j]=(c&(1u<<j))?n.maximum[j]:n.minimum[j];
+                        if(!r->boundary.contains(p,.02)){contained=false;break;}
+                    }
+                    if(contained)mask[k]=uint8_t(vis.includes(id)&&world::intersectsFrustum(vp,n.minimum,n.maximum));
+                    if(mask[k])++visibleNodes;
+                }
+            }
+        }
+        auto draws=res.draws(cam.eye,cam.forward(),float(now-start)/1000,f,lightmaps,cull,mask);
+        r->beginFrame(vp,cam.eye,{24,29,35});
         for(const auto &draw:draws)r->draw(draw);
         ++frames;if(now-report>=1000){fps=unsigned(frames*1000ull/(now-report));frames=0;report=now;}
         std::fill(overlay.pixels.begin(),overlay.pixels.end(),uint8_t(0));
-        reluva::font::drawText(overlay,8,8,"RETROGIVA M4.2 | "+std::to_string(fps)+" FPS | DRAWS "+std::to_string(draws.size()),{255,255,255});
+        reluva::font::drawText(overlay,8,8,"RETROGIVA M4.4 | "+std::to_string(fps)+" FPS | DRAWS "+std::to_string(draws.size()),{255,255,255});
         reluva::font::drawText(overlay,8,21,std::string("M LIGHTMAPS ")+(lightmaps?"ON":"OFF")+" | G FOG "+(fog?"ON":"OFF")+" | C CULL "+(cull?"ON":"OFF"),{255,220,160});
         const auto *room=indoor.find(currentRoom);
         reluva::font::drawText(overlay,8,34,std::string("ROOM ")+(worldValid?(room?room->name:"OUTSIDE"):"INVALID WORLD") ,{255,220,160});
+        reluva::font::drawText(overlay,8,47,std::string("V VIS ")+(optimize?(vis.unrestricted?"FALLBACK":"ON"):"OFF")+" | ROOMS "+std::to_string(vis.unrestricted?indoor.rooms.size():vis.rooms.size())+"/"+std::to_string(indoor.rooms.size()),{255,220,160});
+        reluva::font::drawText(overlay,8,60,"NODES "+std::to_string(visibleNodes)+"/"+std::to_string(a.scene.renderInstances.size()),{255,220,160});
         reluva::font::drawText(overlay,8,config.height-28,"WASD FLY / Q E DOWN UP / MOUSE LOOK / R RESET",{255,255,255});
         reluva::font::drawText(overlay,8,config.height-15,"P COLOR / K CAPTURE / U FULLSCREEN / TAB / ESC",{255,255,255});
         if(capture)r->captureNextFrame();

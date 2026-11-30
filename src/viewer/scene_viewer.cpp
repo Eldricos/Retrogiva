@@ -116,7 +116,7 @@ bool Resources::upload(const assets::StaticAsset &a,std::string &error){
                 if(e||!id)return fail(e?e.message:"Mesh upload returned zero");
                 ids[i]=id;
             }
-            Item item;item.material=p.material<0?defaultMaterial:materials[size_t(p.material)];
+            Item item;item.node=k;item.material=p.material<0?defaultMaterial:materials[size_t(p.material)];
             auto &inst=item.instance;inst.mesh=ids[i];inst.indexCount=uint32_t(p.indices.size());inst.model=n.world;inst.mirrored=n.mirrored;
             Vec3 center{};for(int j=0;j<3;++j)center[j]=p.minimum[j]*.5f+p.maximum[j]*.5f;
             inst.center=transformPoint(n.world,center);
@@ -126,9 +126,10 @@ bool Resources::upload(const assets::StaticAsset &a,std::string &error){
     if(items_.empty())return fail("Scene contains no visible mesh primitives");
     return true;
 }
-std::vector<DrawCall> Resources::draws(const Vec3 &eye,const Vec3 &forward,float seconds,const material::Fog &fog,bool lightmaps,bool cull)const{
+std::vector<DrawCall> Resources::draws(const Vec3 &eye,const Vec3 &forward,float seconds,const material::Fog &fog,bool lightmaps,bool cull,std::span<const uint8_t> visibleNodes)const{
     material::Queue q;
     for(const auto &i:items_){
+        if(i.node<visibleNodes.size()&&!visibleNodes[i.node])continue;
         auto m=i.material;if(!lightmaps)m.lightmap=0;if(!cull)m.doubleSided=true;
         q.add(m,i.instance,seconds,fog);
     }

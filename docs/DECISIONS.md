@@ -27,3 +27,5 @@
 - 016: Room boundary is transformed mesh-local box, full affine inverse, 1 mm minimum face separation, 2 cm previous-room exit hysteresis, smallest volume then dense ID overlap tie break. Invalid world disables room diagnostics, never hides geometry. Arbitrary concave volumes deferred.
 
 - 017: Portal helper is a small convex planar triangulated disk on common room boundary, oriented source to destination, bidirectional runtime graph with open/closed state. Geometry and connectivity only; no rendering restrictions until M4.4.
+
+- 018: Conservative screen-space portal rectangles with monotonic union/requeue, budget and ambiguous-room fallback; preserve unassigned and out-of-room geometry. Viewer optimization opt-in until hardware acceptance; exact clipping and occlusion deferred.

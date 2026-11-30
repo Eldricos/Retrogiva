@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "world/indoor_world.h"
+#include "world/visibility.h"
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -7,8 +7,8 @@
 #include <cmath>
 int main(int argc,char **argv){
     const std::string_view cmd=argc>1?argv[1]:"";
-    if(!((argc==3&&(cmd=="--validate-glb"||cmd=="--inspect-world"))||(argc==6&&cmd=="--locate-room")||(argc==4&&cmd=="--connected-rooms"))){
-        std::cerr<<"Usage: retrogiva-tool [--validate-glb|--inspect-world] file.glb or --locate-room file.glb x y z or --connected-rooms file.glb room_id\n";return 2;
+    if(!((argc==3&&(cmd=="--validate-glb"||cmd=="--inspect-world"))||(argc==6&&cmd=="--locate-room")||(argc==4&&cmd=="--connected-rooms")||(argc==9&&cmd=="--visible-rooms"))){
+        std::cerr<<"Usage: retrogiva-tool [--validate-glb|--inspect-world] file.glb or --locate-room file.glb x y z or --connected-rooms file.glb room_id or --visible-rooms file.glb x y z dx dy dz\n";return 2;
     }
     std::ifstream in(std::filesystem::path(argv[2]),std::ios::binary|std::ios::ate);
     if(!in){std::cerr<<"Cannot open asset\n";return 1;}
@@ -18,9 +18,22 @@ int main(int argc,char **argv){
     in.seekg(0);if(!in.read(reinterpret_cast<char*>(bytes.data()),static_cast<std::streamsize>(bytes.size()))){std::cerr<<"Read failed\n";return 1;}
     retrogiva::assets::StaticAsset asset;std::string error;
     if(!retrogiva::assets::importStaticAsset(bytes,asset,error)){std::cerr<<error<<'\n';return 1;}
-    if(cmd=="--inspect-world"||cmd=="--locate-room"||cmd=="--connected-rooms"){
+    if(cmd=="--inspect-world"||cmd=="--locate-room"||cmd=="--connected-rooms"||cmd=="--visible-rooms"){
         retrogiva::world::IndoorWorld world;
         if(!retrogiva::world::build(asset.scene,world,error)){std::cerr<<error<<'\n';return 1;}
+        if(cmd=="--visible-rooms"){
+            reluva::gfx::Vec3 eye{},direction{};
+            for(int i=0;i<6;++i){
+                std::string_view str=argv[i+3];float &v=i<3?eye[i]:direction[i-3];
+                auto [end,ec]=std::from_chars(str.data(),str.data()+str.size(),v);
+                if(ec!=std::errc{}||end!=str.data()+str.size()||!std::isfinite(v)){std::cerr<<"Invalid view coordinate\n";return 2;}
+            }
+            if(std::hypot(direction[0],direction[2])<1e-6){std::cerr<<"Invalid horizontal view direction\n";return 2;}
+            auto vp=reluva::gfx::multiply(reluva::gfx::perspective(1.0471975512f,4.f/3,.05f,1000),reluva::gfx::lookAlong(eye,direction,{0,1,0}));
+            auto vis=retrogiva::world::visibleRooms(world,world.locate(eye),eye,vp);
+            std::cout<<"VISIBLE "<<(vis.unrestricted?"fallback":"restricted");for(auto id:vis.rooms)std::cout<<" "<<world.find(id)->name;
+            std::cout<<'\n';return 0;
+        }
         if(cmd=="--connected-rooms"){
             auto start=world.find(argv[3]);if(!start){std::cerr<<"Unknown room\n";return 2;}
             std::cout<<"CONNECTED";for(auto id:world.connected(start))std::cout<<" "<<world.find(id)->name;

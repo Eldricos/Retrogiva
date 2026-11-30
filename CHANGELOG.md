@@ -161,3 +161,6 @@
 
 ## 0.1.0-dev — M4.3.1
 - Correct the reversed-winding portal seam test index; no runtime or validation changes.
+
+## 0.1.0-dev — M4.4
+- Add conservative portal visibility, frustum tests, viewer opt-in filtering and diagnostics, native visibility queries and Blender assertions. Five tests. M4.3 CI passed; M4.4 pending.
