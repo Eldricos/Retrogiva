@@ -106,7 +106,10 @@ void portals(){
     check(w.rooms[0].portals==std::vector<world::PortalId>{1}&&w.rooms[1].portals==w.rooms[0].portals,"adjacency");
     auto s=fixture();auto &face=s.geometry.meshes[1].primitives[0];
     face.indices={2,1,0,3,2,0};w=load(s);check(w.portals[0].normal[0]>.99,"reversed winding");
-    face.vertices.push_back(face.vertices[0]);face.indices[3]=4;w=load(s);check(w.portals[0].polygon.size()==4,"seam weld");
+    // Reverse-wound second triangle is {3,2,0}; replace its vertex 0
+    // with a position-identical copy, preserving the original triangle.
+    auto seam=face.vertices[0];face.vertices.push_back(seam);face.indices[5]=4;
+    w=load(s);check(w.portals[0].polygon.size()==4,"seam weld");
 }
 void connectivity(){
     auto w=load(fixture());check(w.connected(1)==std::vector<world::RoomId>{1,2}&&w.connected(2)==w.connected(1),"bidirectional");

@@ -158,3 +158,6 @@
 
 ## 0.1.0-dev — M4.3
 - Validate portal geometry, build bidirectional adjacency and open/closed connectivity, native diagnostics and separate Blender two-room fixture. Three regression tests. M4.2 CI passed; M4.3 pending.
+
+## 0.1.0-dev — M4.3.1
+- Correct the reversed-winding portal seam test index; no runtime or validation changes.

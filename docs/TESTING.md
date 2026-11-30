@@ -112,3 +112,6 @@ M4.1.1 run 46325923204 verified 11/11 jobs, Windows full 103 and Linux headless 
 
 ## M4.3
 M4.2 run 46330724689 verified 11 jobs, headless 106/full 107, Blender inside/outside queries, 18 scanned files zero detections. Three new tests portals/connectivity/invalidPortal, expected 109 headless/110 full (876 executions). Separate Blender two-room portal fixture asserts native geometry and connectivity. No local compilation or GPU test claimed; CI pending.
+
+### M4.3.1
+Run 46332101206: shaders and Blender portal integration passed, all eight builds compiled but failed indoor_world.portals (degenerate triangle); package security skipped. Reversed fixture indices {2,1,0,3,2,0}; seam duplicate of vertex 0 must replace index 5, not index 3. Correct test only; preserve all geometry validation and negative tests. Retry pending.
