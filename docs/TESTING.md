@@ -154,3 +154,6 @@ Owner identified private-repository Actions allowance as cause of Windows jobs f
 
 ## Public pre-alpha preparation
 Owner reports Linux-only CI also exhausted private Actions allowance and authorizes public source. Restore full Windows/Linux Debug/Release headless/full matrix and non-PR package-security gate; no engine changes. Expected 149/150 tests (1196 C++ executions), seven Python tests, eleven jobs for push. M5.4.1 Windows validation remains pending. Public standard hosted runner availability is subject to GitHub policy. Visibility must be changed by owner in repository settings; connector does not expose that operation.
+
+## M5.5
+Public visibility independently verified; CI 46448583872 attempt 2 on 4f0f1aa all 11 jobs passed, 149/150 C++ tests, seven Python tests, exact Blender floor clearance -0.79800 and 19 scanned files zero detections. M5.4.1 accepted. M5.5 adds six collision_character tests for step up/down, tall step, ceiling, disabled stepping, ramps, steep rejection; expected 155/156 tests (1244 executions). Existing floor integration assertion retained. No local build; CI pending.

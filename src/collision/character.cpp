@@ -99,19 +99,77 @@ bool slide(const Bvh& b,const CharacterConfig& c,CharacterState& s,D remaining,C
     }
     r.blocked=true;return true; // discard unresolved motion, never teleport
 }
-bool probe(const Bvh& b,const CharacterConfig& c,CharacterState& s,CharacterReport& r){
+bool probe(const Bvh& b,const CharacterConfig& c,CharacterState& s,CharacterReport& r,double reach){
+    // Reach is explicit: ordinary probes cannot snap arbitrary airborne
+    // characters to the floor. Extended reach is only used after grounded motion.
     s.grounded=false;s.groundNormal={};
     if(s.verticalVelocity>0)return true;
     std::optional<SweepHit> h;
-    if(!query(b,c,s,{0,-c.groundProbe,0},h,r))return false;
-    if(!h||h->initialOverlap||!walkable(b,*h,c))return true;
+    if(!query(b,c,s,{0,-reach,0},h,r))return false;
+    if(!h||h->initialOverlap){s.stepTreadY.reset();return true;}
+    bool regular=walkable(b,*h,c);
+    bool stepEdge=s.stepTreadY&&h->normal[1]>0&&
+        std::abs(double(h->point[1])-*s.stepTreadY)<=2*c.skin;
+    if(!regular&&!stepEdge){s.stepTreadY.reset();return true;}
+    if(regular)s.stepTreadY.reset();
     // Only snap across this small probe distance, not arbitrary gaps.
-    double distance=std::max(0.,h->fraction*c.groundProbe-c.skin);
+    double distance=std::max(0.,h->fraction*reach-c.skin);
     if(!move(s,{0,-distance,0}))return false;
-    s.grounded=true;s.groundNormal=h->normal;s.verticalVelocity=0;return true;
+    s.grounded=true;s.groundNormal=regular?h->normal:Vec3{0,1,0};s.verticalVelocity=0;return true;
+}
+// A candidate step is a separate, transactional up/forward/down path.
+// Raising only after blocked grounded horizontal movement avoids an
+// unrestricted airborne climb. Never move through an overhead obstruction.
+bool tryStep(const Bvh& b,const CharacterConfig& c,const CharacterState& start,
+             D horizontal,const CharacterState& ordinary,CharacterState& chosen,
+             CharacterReport& r){
+    double dist=length(horizontal);
+    if(c.stepHeight<=0||dist<=epsilon||!start.grounded)return true;
+    D dir=mul(horizontal,1/dist);
+    double progress=dot(sub(d(ordinary.feet),d(start.feet)),dir);
+    if(progress>=dist-c.skin)return true;
+    // Only attempt a step when a non-walkable obstacle blocks the actual
+    // horizontal path. A steep ramp must not become a staircase.
+    std::optional<SweepHit> obstacle;
+    if(!query(b,c,start,horizontal,obstacle,r))return false;
+    if(!obstacle||obstacle->initialOverlap||walkable(b,*obstacle,c))return true;
+    const auto* triangle=b.triangle(obstacle->triangle);
+    if(!triangle||(std::abs(double(triangle->normal[1]))>0.1&&std::abs(double(triangle->normal[1]))<c.groundNormalY))return true;
+    CharacterState candidate=start;
+    std::optional<SweepHit> hit;
+    double lift=c.stepHeight+c.skin;
+    if(!query(b,c,candidate,{0,lift,0},hit,r))return false;
+    if(hit)return true;
+    if(!move(candidate,{0,lift,0}))return false;
+    if(!query(b,c,candidate,horizontal,hit,r))return false;
+    if(hit)return true;
+    if(!move(candidate,horizontal))return false;
+    // Look ahead only to identify the horizontal tread, never to move
+    // the character farther than its requested horizontal displacement.
+    Vec3 rayOrigin=f(add(d(candidate.feet),mul(dir,c.radius+c.skin)));
+    rayOrigin[1]=float(double(start.feet[1])+lift+c.skin);
+    std::optional<RayHit> tread;
+    if(!b.raycast(rayOrigin,{0,-1,0},lift+c.groundProbe,tread))return false;
+    if(!tread||tread->normal[1]<c.groundNormalY)return true;
+    double rise=double(tread->position[1])+c.skin-start.feet[1];
+    if(rise<=c.skin||rise>c.stepHeight+2*c.skin)return true;
+    if(!query(b,c,candidate,{0,-(lift+c.groundProbe),0},hit,r))return false;
+    if(!hit||hit->initialOverlap||hit->normal[1]<=0||
+       std::abs(double(hit->point[1])-tread->position[1])>2*c.skin)return true;
+    double landing=std::max(0.,hit->fraction*(lift+c.groundProbe)-c.skin);
+    if(!move(candidate,{0,-landing,0}))return false;
+    // The first landing can be on the rounded edge of the tread. Keep
+    // the actual swept contact position, not the lookahead ray position.
+    if(double(candidate.feet[1])-start.feet[1]>c.stepHeight+2*c.skin||double(candidate.feet[1])-start.feet[1]<=epsilon)return true;
+    std::vector<Contact> contactsAtLanding;
+    if(!contacts(b,body(c,candidate),contactsAtLanding))return false;
+    for(const auto& contact:contactsAtLanding)if(contact.separation< -epsilon)return true;
+    candidate.grounded=true;candidate.groundNormal=tread->normal;candidate.verticalVelocity=0;
+    candidate.stepTreadY=tread->position[1];
+    chosen=candidate;++r.steps;return true;
 }
 void merge(CharacterReport& a,const CharacterReport& b){
-    a.ticks+=b.ticks;a.sweeps+=b.sweeps;a.contacts+=b.contacts;
+    a.ticks+=b.ticks;a.sweeps+=b.sweeps;a.contacts+=b.contacts;a.steps+=b.steps;a.stepDowns+=b.stepDowns;
     a.blocked|=b.blocked;a.recovered|=b.recovered;a.stuck|=b.stuck;a.conservative|=b.conservative;
 }
 }
@@ -120,7 +178,7 @@ bool valid(const CharacterConfig& c){
            finiteRange(c.skin,.0001,.02)&&c.skin<c.radius*.25&&
            finiteRange(c.speed,0,30)&&finiteRange(c.gravity,0,50)&&finiteRange(c.terminalSpeed,.1,100)&&
            finiteRange(c.groundProbe,c.skin*2,.15)&&finiteRange(c.groundNormalY,.1,1)&&
-           finiteRange(c.recoveryLimit,0,1);
+           finiteRange(c.recoveryLimit,0,1)&&finiteRange(c.stepHeight,0,.6)&&finiteRange(c.stepDown,0,.6);
 }
 Capsule body(const CharacterConfig& c,const CharacterState& s){
     auto a=s.feet,b=s.feet;a[1]=float(double(a[1])+c.radius);b[1]=float(double(b[1])+c.height-c.radius);
@@ -135,15 +193,24 @@ bool tick(const Bvh& b,const CharacterConfig& c,CharacterState& state,CharacterI
         r.stuck=r.blocked=true;r.recovered=false;
         if(report)*report=r;return true;
     }
-    if(!probe(b,c,s,r))return false;
+    if(!probe(b,c,s,r,c.groundProbe))return false;
     double x=input.x,z=input.z,l=std::max(1.,std::hypot(x,z));
     // The pre-movement probe already established support and zeroed falling
     // velocity. Do not consume the skin gap with another gravity increment.
     // A post-movement probe clears support when walking off a ledge; gravity
     // resumes on the next fixed tick.
     if(!s.grounded)s.verticalVelocity=std::max(-c.terminalSpeed,s.verticalVelocity-c.gravity*characterTick);
-    D delta{x/l*c.speed*characterTick,s.verticalVelocity*characterTick,z/l*c.speed*characterTick};
+    D horizontal{x/l*c.speed*characterTick,0,z/l*c.speed*characterTick};
+    CharacterState start=s;
+    D delta=horizontal;delta[1]=s.verticalVelocity*characterTick;
+    // Follow a walkable support plane at constant horizontal speed. For
+    // downward slopes this avoids a succession of tiny airborne falls.
+    if(s.grounded&&s.groundNormal[1]>=c.groundNormalY){
+        D n=d(s.groundNormal);
+        delta[1]=-(n[0]*horizontal[0]+n[2]*horizontal[2])/n[1];
+    }
     if(!slide(b,c,s,delta,r))return false;
+    if(r.blocked&&!r.stuck&&!tryStep(b,c,start,horizontal,s,s,r))return false;
     // Reject any accumulated penetration beyond query tolerance; retain
     // pre-tick position rather than continue from an invalid state.
     recovery=recover(b,c,s,r);
@@ -151,7 +218,14 @@ bool tick(const Bvh& b,const CharacterConfig& c,CharacterState& state,CharacterI
     if(recovery==Recovery::stuck||r.stuck){
         r.stuck=r.blocked=true;r.recovered=false;if(report)*report=r;return true;
     }
-    if(!probe(b,c,s,r))return false;
+    double reach=c.groundProbe;
+    if(start.grounded&&length(horizontal)>epsilon&&s.verticalVelocity<=0)
+        reach=std::max(reach,c.stepDown+c.skin);
+    double before=s.feet[1];
+    // Step candidates already validated a tread; avoid undoing an
+    // accepted rounded-edge landing with a second conflicting probe.
+    if(!r.steps&&!probe(b,c,s,r,reach))return false;
+    if(s.grounded&&before-s.feet[1]>c.groundProbe)++r.stepDowns;
     state=s;if(report)*report=r;return true;
 }
 bool CharacterController::reset(const CharacterConfig& c,const Vec3& feet){

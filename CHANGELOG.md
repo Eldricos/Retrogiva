@@ -200,3 +200,6 @@
 
 ## Public pre-alpha preparation
 - Update README to current engine capabilities, restore full CI and mandatory Windows scan gate; no runtime changes. Public source authorized, formal release not implied. M5.4.1 Windows tests still pending.
+
+## 0.1.0-dev — M5.5
+- Configurable grounded steps, rounded tread transition, walkable ramp following and bounded step-down; six regression cases. M5.4.1 full public CI passed; M5.5 pending.
