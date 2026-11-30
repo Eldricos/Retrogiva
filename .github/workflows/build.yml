@@ -97,6 +97,8 @@ jobs:
           exporter-build/retrogiva-tool --inspect-lightmaps "$scene" | tee generated/diagnostic-lightmaps.txt
           test "$(grep -c 'width=96 height=96' generated/diagnostic-lightmaps.txt)" = 2
           exporter-build/retrogiva-tool --locate-room "$scene" 0 1.6 8 | grep -Fx 'ROOM AT lower_corridor'
+          exporter-build/retrogiva-tool --inspect-spawn "$scene" | tee generated/diagnostic-spawn.txt
+          python3 -c 'import pathlib,re; a,b=pathlib.Path("generated/diagnostic-spawn.txt").read_text().splitlines(); x,y,z=map(float,a.split("dir=")[1].split(",")); assert abs(x)<.001 and abs(y)<.001 and z<-.999; m=re.fullmatch(r"SPAWN VISIBLE restricted nodes=(\d+) (.+)",b); assert m and 1<int(m[1])<220 and {"lower_corridor","hall","upper_corridor"}<=set(m[2].split())'
           exporter-build/retrogiva-tool --connected-rooms "$scene" lower_corridor | python3 -c 'import sys; assert set(sys.stdin.read().split()) == set("CONNECTED engineering upper_corridor control boiler hall security storage lower_corridor maintenance".split())'
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: github.event_name != 'pull_request'
@@ -104,6 +106,9 @@ jobs:
           name: retrogiva-m4-scene
           path: generated/steampunk-diagnostic.glb
           if-no-files-found: error
+      - name: Verify tessellated diagnostic surfaces
+        run: |
+          python3 -c 'import json,struct,pathlib; b=pathlib.Path("generated/steampunk-diagnostic.glb").read_bytes(); d=json.loads(b[20:20+struct.unpack_from("<I",b,12)[0]]); n=next(n for n in d["nodes"] if n.get("extras",{}).get("rg_id")=="engineering_floor"); assert sum(d["accessors"][p["attributes"]["POSITION"]]["count"] for p in d["meshes"][n["mesh"]]["primitives"])>100'
       - name: Verify exact RGB atlas through Blender and native importer
         shell: bash
         run: |

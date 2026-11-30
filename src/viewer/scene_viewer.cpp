@@ -54,6 +54,37 @@ Camera cameraFor(const assets::StaticScene &s){
     }
     c.reset();return c;
 }
+NodeVisibility selectNodes(const assets::StaticScene &s,const world::IndoorWorld &w,world::RoomId current,const Camera &cam,float aspect,bool optimize){
+    NodeVisibility out;out.nodes=s.renderInstances.size();
+    if(!optimize)return out;
+    auto vp=cam.viewProjection(aspect);out.rooms=world::visibleRooms(w,current,cam.eye,vp);
+    if(out.rooms.unrestricted)return out;
+    out.mask.assign(s.nodes.size(),1);out.nodes=0;
+    for(auto k:s.renderInstances){
+        const auto &n=s.nodes[k];
+        auto id=k<w.nodeRooms.size()?w.nodeRooms[k]:world::noRoom;
+        const auto *r=w.find(id);
+        bool contained=r&&n.hasBounds;
+        if(contained)for(unsigned c=0;c<8;++c){
+            Vec3 p{};for(int j=0;j<3;++j)p[j]=(c&(1u<<j))?n.maximum[j]:n.minimum[j];
+            if(!r->boundary.contains(p,.02)){contained=false;break;}
+        }
+        if(contained)out.mask[k]=uint8_t(out.rooms.includes(id)&&world::intersectsFrustum(vp,n.minimum,n.maximum));
+        if(out.mask[k])++out.nodes;
+    }
+    return out;
+}
+float indicatorFactor(std::string_view id,std::span<const world::SceneLight> lights,float seconds){
+    // M4 diagnostic convention only: exact named indicator/light pairs.
+    // No material mutation or global animation state.
+    std::string_view source;
+    if(id=="engineering_indicator")source="engineering_light";
+    else if(id=="boiler_indicator")source="boiler_light";
+    else if(id=="security_indicator")source="security_light";
+    else return 1;
+    for(const auto &l:lights)if(l.name==source)return world::lightFactor(l,seconds);
+    return 1;
+}
 void Resources::clear(){
     items_.clear();
     for(auto id:ownedMeshes_)r_.destroyMesh(id);
@@ -116,7 +147,7 @@ bool Resources::upload(const assets::StaticAsset &a,std::string &error){
                 if(e||!id)return fail(e?e.message:"Mesh upload returned zero");
                 ids[i]=id;
             }
-            Item item;item.node=k;item.lo=n.minimum;item.hi=n.maximum;item.bounds=n.hasBounds;item.material=p.material<0?defaultMaterial:materials[size_t(p.material)];
+            Item item;item.node=k;item.id=n.metadata.id;item.lo=n.minimum;item.hi=n.maximum;item.bounds=n.hasBounds;item.material=p.material<0?defaultMaterial:materials[size_t(p.material)];
             auto &inst=item.instance;inst.mesh=ids[i];inst.indexCount=uint32_t(p.indices.size());inst.model=n.world;inst.mirrored=n.mirrored;
             Vec3 center{};for(int j=0;j<3;++j)center[j]=p.minimum[j]*.5f+p.maximum[j]*.5f;
             inst.center=transformPoint(n.world,center);
@@ -137,6 +168,7 @@ std::vector<DrawCall> Resources::draws(const Vec3 &eye,const Vec3 &forward,float
             m.additiveLocalLights=!m.lights.empty();
             if(activeLights)*activeLights=std::max(*activeLights,m.lights.size());
         }
+        if(m.emissive)m.emission*=indicatorFactor(i.id,lights,seconds);
         q.add(m,i.instance,seconds,fog);
     }
     return q.ordered(eye,forward);

@@ -53,6 +53,22 @@ void camera(){
     a.scene.objects={2};c=cameraFor(a.scene);check(c.eye==Vec3{2,3,4}&&c.forward()[2]==-1,"spawn");
     c.move(1,0,0,.1f);check(c.eye[2]<4,"fly");c.reset();check(c.eye==Vec3{2,3,4},"reset");
 }
+void indicators(){
+    using namespace retrogiva;
+    world::SceneLight l;l.name="security_light";l.properties.motion=assets::LightMotion::pulse;
+    l.properties.low=0;l.properties.frequency=1;
+    std::vector<world::SceneLight> lights{l};
+    check(indicatorFactor("security_indicator",lights,0)==0&&indicatorFactor("security_indicator",lights,.5f)==1,"synchronized pulse");
+    check(indicatorFactor("other",lights,0)==1&&indicatorFactor("security_indicator",{},0)==1,"unrelated and disabled unchanged");
+    auto a=fixture();a.scene.nodes[0].metadata.id="security_indicator";
+    a.surfaces.materials[0].emissiveTexture=0;
+    Mock r;Resources x(r);std::string e;check(x.upload(a,e),"upload emissive");
+    // No room/bounds lights influence this fixture's local layer: source outside.
+    lights[0].value.position={100,100,100};
+    auto off=x.draws({},{0,0,-1},0,{},true,true,{},lights);
+    auto on=x.draws({},{0,0,-1},.5f,{},true,true,{},lights);
+    check(off.size()==5&&on.size()==6&&on[2].color[3]==1,"emission layer follows light factor");
+}
 void visibility(){
     Mock r;Resources x(r);std::string e;check(x.upload(fixture(),e),"upload");
     std::vector<uint8_t> mask{0,1,1};
@@ -61,4 +77,4 @@ void visibility(){
     mask={1};check(x.draws({},{0,0,-1},0,{},true,true,mask).size()==4,"short mask conservative");
     check(x.draws({},{0,0,-1},0,{}).size()==4,"unrestricted");
 }
-int main(int argc,char **argv){try{if(argc!=2)return 2;std::string_view t=argv[1];if(t=="sharing")sharing();else if(t=="rollback")rollback();else if(t=="camera")camera();else if(t=="visibility")visibility();else return 2;return 0;}catch(const std::exception &e){std::cerr<<e.what()<<'\n';return 1;}}
+int main(int argc,char **argv){try{if(argc!=2)return 2;std::string_view t=argv[1];if(t=="sharing")sharing();else if(t=="rollback")rollback();else if(t=="camera")camera();else if(t=="visibility")visibility();else if(t=="indicators")indicators();else return 2;return 0;}catch(const std::exception &e){std::cerr<<e.what()<<'\n';return 1;}}

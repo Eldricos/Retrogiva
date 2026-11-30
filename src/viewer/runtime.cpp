@@ -33,6 +33,8 @@ int run(const std::filesystem::path &path){
     if(!res.upload(a,error)){std::cerr<<error<<'\n';return 1;}
     std::cout<<"SCENE PASS GPU="<<r->deviceName()<<" meshes="<<res.meshCount()<<" textures="<<res.textureCount()<<" primitives="<<res.instances()<<" objects="<<a.scene.objects.size()<<'\n';
     auto cam=cameraFor(a.scene);auto display=config.display;sys.setDisplayOptions(display);
+    const auto initial=cam.forward();
+    std::cout<<"SPAWN eye="<<cam.eye[0]<<","<<cam.eye[1]<<","<<cam.eye[2]<<" dir="<<initial[0]<<","<<initial[1]<<","<<initial[2]<<'\n';
     r->setFrameColorMode(config.frame);int color=int(config.frame);
     bool quit=false,relative=true,w=false,s=false,l=false,d=false,up=false,down=false;
     bool lightmaps=true,cull=true,fog=false,capture=false,optimize=false,dynamicLights=true;unsigned captures=0,frames=0,fps=0;
@@ -53,7 +55,11 @@ int run(const std::filesystem::path &path){
             if(e.type==reluva::EventType::kKeyDown||e.type==reluva::EventType::kKeyUp){
                 bool pressed=e.type==reluva::EventType::kKeyDown;
                 switch(e.key){case 'w':w=pressed;break;case 's':s=pressed;break;case 'a':l=pressed;break;case 'd':d=pressed;break;case 'e':up=pressed;break;case 'q':down=pressed;break;default:break;}
-                if(pressed&&!e.repeat)switch(e.key){
+                if(pressed&&!e.repeat){
+                    if(e.key=='r'||e.key=='v'||e.key=='h'||e.key=='m'||e.key=='o'||e.key=='t'){
+                        frames=0;sampleCount=0;frameSum=queueSum=presentSum=0;report=sys.getMillis();
+                    }
+                    switch(e.key){
                     case reluva::key::kEscape:quit=true;break;
                     case reluva::key::kTab:relative=!relative;sys.setRelativeMouse(relative);break;
                     case 'r':cam.reset();currentRoom=world::noRoom;break;
@@ -69,6 +75,7 @@ int run(const std::filesystem::path &path){
                     case 'k':capture=true;break;
                     case 'u':display.fullscreen=(SDL_GetWindowFlags(sys.window())&SDL_WINDOW_FULLSCREEN)==0;sys.setDisplayOptions(display);break;
                     default:break;
+                    }
                 }
             }
         }
@@ -82,29 +89,8 @@ int run(const std::filesystem::path &path){
         }
         material::Fog f;if(fog)f={{.10f,.12f,.15f},2,20};
         auto vp=cam.viewProjection(float(config.width)/config.height);
-        world::Visibility vis;
-        std::vector<uint8_t> mask;
-        size_t visibleNodes=a.scene.renderInstances.size();
-        if(optimize&&worldValid){
-            vis=world::visibleRooms(indoor,currentRoom,cam.eye,vp);
-            // Full fallback outside/ambiguous/invalid, including frustum filter.
-            if(!vis.unrestricted){
-                mask.assign(a.scene.nodes.size(),1);visibleNodes=0;
-                for(auto k:a.scene.renderInstances){
-                    const auto &n=a.scene.nodes[k];
-                    // Unassigned nodes always survive; room-tagged geometry
-                    // outside its own helper is also preserved conservatively.
-                    auto id=indoor.nodeRooms[k];const auto *r=indoor.find(id);
-                    bool contained=r&&n.hasBounds;
-                    if(contained)for(unsigned c=0;c<8;++c){
-                        Vec3 p{};for(int j=0;j<3;++j)p[j]=(c&(1u<<j))?n.maximum[j]:n.minimum[j];
-                        if(!r->boundary.contains(p,.02)){contained=false;break;}
-                    }
-                    if(contained)mask[k]=uint8_t(vis.includes(id)&&world::intersectsFrustum(vp,n.minimum,n.maximum));
-                    if(mask[k])++visibleNodes;
-                }
-            }
-        }
+        auto selected=selectNodes(a.scene,indoor,currentRoom,cam,float(config.width)/config.height,optimize&&worldValid);
+        const auto &vis=selected.rooms;auto &mask=selected.mask;auto &visibleNodes=selected.nodes;
         if(shutterControl&&indoor.portal(shutterPortal)->open){
             if(mask.empty())mask.assign(a.scene.nodes.size(),1);
             if(mask[shutterNode]){mask[shutterNode]=0;--visibleNodes;}
@@ -122,10 +108,13 @@ int run(const std::filesystem::path &path){
             frameSum=queueSum=presentSum=0;sampleCount=0;
             if(reportTiming)std::cout<<std::fixed<<std::setprecision(3)<<"SCENE_TIMING fps="<<fps<<" frameMs="<<frameMs<<" queueMs="<<queueMs
                 <<" endFrameMs="<<presentMs<<" nodes="<<visibleNodes<<" draws="<<draws.size()<<" rooms="<<(vis.unrestricted?indoor.rooms.size():vis.rooms.size())
-                <<" vis="<<(optimize?"on":"off")<<" lights="<<(dynamicLights?"on":"off")<<'\n';
+                <<" vis="<<(optimize?"on":"off")<<" lights="<<(dynamicLights?"on":"off")<<" maps="<<(lightmaps?"on":"off")
+                <<" eye="<<cam.eye[0]<<","<<cam.eye[1]<<","<<cam.eye[2]
+                <<" dir="<<cam.forward()[0]<<","<<cam.forward()[1]<<","<<cam.forward()[2]
+                <<" resolution="<<config.width<<"x"<<config.height<<'\n';
         }
         std::fill(overlay.pixels.begin(),overlay.pixels.end(),uint8_t(0));
-        reluva::font::drawText(overlay,8,8,"RETROGIVA M4.7 | "+std::to_string(fps)+" FPS | DRAWS "+std::to_string(draws.size()),{255,255,255});
+        reluva::font::drawText(overlay,8,8,"RETROGIVA M4.8.1 | "+std::to_string(fps)+" FPS | DRAWS "+std::to_string(draws.size()),{255,255,255});
         reluva::font::drawText(overlay,8,21,std::string("M LIGHTMAPS ")+(lightmaps?"ON":"OFF")+" | G FOG "+(fog?"ON":"OFF")+" | C CULL "+(cull?"ON":"OFF"),{255,220,160});
         const auto *room=indoor.find(currentRoom);
         reluva::font::drawText(overlay,8,34,std::string("ROOM ")+(worldValid?(room?room->name:"OUTSIDE"):"INVALID WORLD") ,{255,220,160});

@@ -16,6 +16,10 @@ struct Camera {
     Mat4 viewProjection(float aspect) const;
 };
 Camera cameraFor(const assets::StaticScene &scene);
+// Shared viewer and native diagnostic selection; empty mask means unrestricted.
+struct NodeVisibility {world::Visibility rooms;std::vector<uint8_t> mask;size_t nodes=0;};
+NodeVisibility selectNodes(const assets::StaticScene&,const world::IndoorWorld&,world::RoomId,const Camera&,float aspect,bool optimize);
+float indicatorFactor(std::string_view id,std::span<const world::SceneLight> lights,float seconds);
 // Owns GPU handles; renderer must outlive this object.
 class Resources {
 public:
@@ -32,7 +36,7 @@ public:
     size_t meshCount()const{return ownedMeshes_.size();}
     size_t textureCount()const{return ownedTextures_.size();}
 private:
-    struct Item {material::Material material;material::Instance instance;size_t node=0;Vec3 lo{},hi{};bool bounds=false;};
+    struct Item {material::Material material;material::Instance instance;size_t node=0;Vec3 lo{},hi{};bool bounds=false;std::string id;};
     Renderer3D &r_;
     std::vector<MeshId> ownedMeshes_;
     std::vector<TextureId> ownedTextures_;

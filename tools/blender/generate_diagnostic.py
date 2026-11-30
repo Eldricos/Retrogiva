@@ -93,6 +93,13 @@ def cube(name,loc,dims,material,room=None,kind="render",tile=None):
                 u,v=((0,0),(1,0),(1,1),(0,1))[k]
                 lm.data[loop].uv=((tx*32+fx*10+2+6*u)/96,
                                   (ty*32+fy*14+2+10*v)/96)
+    # Preserve the UV islands and interpolate both UV sets while adding
+    # vertices for local lighting. No new draw calls or room/portal nodes.
+    if tile is not None and room in ("engineering","boiler","security"):
+        bpy.ops.object.mode_set(mode="EDIT")
+        bpy.ops.mesh.select_all(action="SELECT")
+        bpy.ops.mesh.subdivide(number_cuts=7,smoothness=0)
+        bpy.ops.object.mode_set(mode="OBJECT")
     return tag(o,kind,name,room)
 
 def panel(name,loc,dims,material,room):
@@ -123,8 +130,10 @@ def generate(dest):
     # PNG rows are top-down; glTF UVs are flipped by Blender.
     def atlas_pixel(x,y):
         i=(2-y//32)*3+x//32
-        c=COLORS[i];gain=.64+.22*((x%32+y%32)/62)
-        return tuple(round(255*min(1,v*gain+.08)) for v in c)
+        c=COLORS[i]
+        animated=ROOMS[i][0] in ("engineering","boiler","security")
+        gain=(.19 if animated else .64)+(.10 if animated else .22)*((x%32+y%32)/62)
+        return tuple(round(255*min(1,v*gain+(.025 if animated else .08))) for v in c)
     png(atlas,96,96,atlas_pixel)
     steel=bpy.data.images.new("SteelPanels",width=32,height=32,alpha=False)
     steel.pixels[:]=[v for y in range(32) for x in range(32) for v in
@@ -138,6 +147,11 @@ def generate(dest):
     brick=mat("Brick",(.38,.19,.12))
     glow=mat("Indicator",(.1,.75,.38),emission=True)
     warning=mat("Warning",(.9,.12,.03),emission=True)
+    # Dark base with bright emission makes a lamp's on/off range unmistakable.
+    for indicator in (glow,warning):
+        n=next(n for n in indicator.node_tree.nodes if n.type=="BSDF_PRINCIPLED")
+        n.inputs["Base Color"].default_value=(.025,.025,.025,1)
+        n.inputs["Emission Strength"].default_value=1
     adjacency={name:set() for name in POS}
     for a,b in LINKS:adjacency[a].add(b);adjacency[b].add(a)
     crate=None
@@ -163,7 +177,7 @@ def generate(dest):
             panel(f"{name}_pipe_{j}",(px,py,1.55),(.28,.28,2.8),brass,name)
             panel(f"{name}_collar_{j}",(px,py,1.8),(.46,.46,.25),iron,name)
         panel(name+"_bank",(x+2.5,y-2.5,.85),(1.4,1.1,1.5),brick if name=="boiler" else iron,name)
-        panel(name+"_indicator",(x+2.5,y-3.06,1.15),(.95,.08,.34),warning if name=="security" else glow,name)
+        panel(name+"_indicator",(x+2.5,y-1.94,1.15),(.95,.08,.34),warning if name=="security" else glow,name)
         for j in range(12 if name=="storage" else 3):
             loc=(x-2.8+(j%4)*.72,y-2.8+(j//4)*.72,.45)
             if crate is None:crate=panel(name+"_crate_0",loc,(.62,.62,.65),brass,name)
@@ -171,7 +185,15 @@ def generate(dest):
                 o=crate.copy();o.data=crate.data;bpy.context.collection.objects.link(o)
                 o.location=loc;tag(o,"render",f"{name}_crate_{j}",name)
         motion="pulse" if name=="security" else "flicker" if name in ("engineering","boiler") else "steady"
-        light(name+"_light",name,(x,y,2.9),COLORS[i],motion)
+        if motion=="steady":
+            light(name+"_light",name,(x,y,2.9),COLORS[i],motion)
+        else:
+            # Just above and in front of the indicator, within the room.
+            rgb=(1,.25,.06) if name=="security" else (1,.58,.18)
+            light(name+"_light",name,(x+2.2,y-2.9,2.0),rgb,motion,6.5,1)
+            o=bpy.context.object
+            o["rg_light_low"]=0.
+            o["rg_light_hz"]=.8 if motion=="pulse" else 2.5
     for a,b in LINKS:portal(a,b)
     # One visible diagnostic shutter is controlled by viewer O for this portal.
     # Static mesh is hidden while open, shown while closed via authored ID.
@@ -180,7 +202,9 @@ def generate(dest):
     shutter["rg_id"]="shutter_portal_hall_security"
     bpy.ops.object.empty_add(location=(0,-8,1.6))
     spawn=tag(bpy.context.object,"player_spawn","spawn","lower_corridor")
-    spawn.rotation_euler=Vector((0,1,0)).to_track_quat("-Z","Y").to_euler()
+    # Empty nodes are basis-converted by Blender: local +Y becomes glTF -Z.
+    # Identity in Blender therefore faces north (+Y), not the ceiling.
+    spawn.rotation_euler=(0,0,0)
     light("global_fill",None,(0,0,2.8),(.3,.4,.5),"steady",8,.2)
     errors=rg.preflight(bpy.context)
     if errors:raise RuntimeError("; ".join(errors))

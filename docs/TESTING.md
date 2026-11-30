@@ -127,3 +127,6 @@ M4.5 CI 46338719793 all 11 jobs passed, 116/117 tests, exact 12 RGB bytes, six P
 
 ## M4.7
 M4.6 CI 46341522113 all 11 jobs, 120/121 tests, seven Python tests, shader and Blender light fixture, 18 files scanned zero detections. M4.7 retains 120/121 tests (964 executions); adds combined diagnostic Blender/native assertions and package GLB validation/hash/scan. No local compile or Blender run; CI pending.
+
+## M4.8.1
+M4.7 CI 46344225335 all eleven jobs passed, 120/121 tests, seven Python tests, 9 rooms/10 portals/10 lights, 205 meshes/251 nodes/221 visible, 19 scanned files zero detections. Owner M4.8 checklist passed except reported subtle animation and unexpected upward spawn view. At upward spawn: unrestricted 220 nodes/543 draws, optimized 1/3; 143–144 FPS; queue approximately .73/.010 ms. Not representative horizontal benchmark. GPU_VERIFY output not supplied separately. Add scene_viewer.indicators, 121/122 expected (972 executions), real Blender spawn/visibility and tessellation assertions. CI and focused hardware retest pending.

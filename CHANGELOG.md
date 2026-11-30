@@ -173,3 +173,6 @@
 
 ## 0.1.0-dev — M4.7
 - Nine-room steampunk diagnostic generator, shutter/portal toggle, CPU timing and combined CI integration; include diagnostic GLB in scanned Windows package. M4.6 CI passed; M4.7 pending.
+
+## 0.1.0-dev — M4.8.1
+- Fix diagnostic spawn axes, share native viewer visibility inspection, improve animated lighting contrast/tessellation and synchronize diagnostic indicators, extend timing metadata. M4.7 CI passed; focused retest pending.

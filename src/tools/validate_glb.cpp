@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "world/visibility.h"
 #include "world/scene_lights.h"
+#include "viewer/scene_viewer.h"
+#include <iomanip>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -8,8 +10,8 @@
 #include <cmath>
 int main(int argc,char **argv){
     const std::string_view cmd=argc>1?argv[1]:"";
-    if(!((argc==3&&(cmd=="--validate-glb"||cmd=="--inspect-world"||cmd=="--inspect-lightmaps"||cmd=="--inspect-lights"))||(argc==6&&cmd=="--locate-room")||(argc==4&&cmd=="--connected-rooms")||(argc==9&&cmd=="--visible-rooms"))){
-        std::cerr<<"Usage: retrogiva-tool [--validate-glb|--inspect-world|--inspect-lightmaps|--inspect-lights] file.glb or --locate-room file.glb x y z or --connected-rooms file.glb room_id or --visible-rooms file.glb x y z dx dy dz\n";return 2;
+    if(!((argc==3&&(cmd=="--validate-glb"||cmd=="--inspect-world"||cmd=="--inspect-lightmaps"||cmd=="--inspect-lights"||cmd=="--inspect-spawn"))||(argc==6&&cmd=="--locate-room")||(argc==4&&cmd=="--connected-rooms")||(argc==9&&cmd=="--visible-rooms"))){
+        std::cerr<<"Usage: retrogiva-tool [--validate-glb|--inspect-world|--inspect-lightmaps|--inspect-lights|--inspect-spawn] file.glb or --locate-room file.glb x y z or --connected-rooms file.glb room_id or --visible-rooms file.glb x y z dx dy dz\n";return 2;
     }
     std::ifstream in(std::filesystem::path(argv[2]),std::ios::binary|std::ios::ate);
     if(!in){std::cerr<<"Cannot open asset\n";return 1;}
@@ -19,6 +21,16 @@ int main(int argc,char **argv){
     in.seekg(0);if(!in.read(reinterpret_cast<char*>(bytes.data()),static_cast<std::streamsize>(bytes.size()))){std::cerr<<"Read failed\n";return 1;}
     retrogiva::assets::StaticAsset asset;std::string error;
     if(!retrogiva::assets::importStaticAsset(bytes,asset,error)){std::cerr<<error<<'\n';return 1;}
+    if(cmd=="--inspect-spawn"){
+        retrogiva::world::IndoorWorld world;
+        if(!retrogiva::world::build(asset.scene,world,error)){std::cerr<<error<<'\n';return 1;}
+        auto cam=retrogiva::viewer::cameraFor(asset.scene);auto dir=cam.forward();
+        auto room=world.locate(cam.eye);auto selected=retrogiva::viewer::selectNodes(asset.scene,world,room,cam,4.f/3,true);
+        std::cout<<std::fixed<<std::setprecision(5)<<"SPAWN eye="<<cam.eye[0]<<","<<cam.eye[1]<<","<<cam.eye[2]<<" dir="<<dir[0]<<","<<dir[1]<<","<<dir[2]<<'\n';
+        std::cout<<"SPAWN VISIBLE "<<(selected.rooms.unrestricted?"fallback":"restricted")<<" nodes="<<selected.nodes;
+        for(auto id:selected.rooms.rooms)std::cout<<" "<<world.find(id)->name;
+        std::cout<<'\n';return 0;
+    }
     if(cmd=="--inspect-lights"){
         retrogiva::world::IndoorWorld world;
         if(!retrogiva::world::build(asset.scene,world,error)){std::cerr<<error<<'\n';return 1;}
