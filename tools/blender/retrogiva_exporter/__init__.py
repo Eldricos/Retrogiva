@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 bl_info = {
     "name": "Retrogiva Exporter", "author": "Retrogiva contributors",
-    "version": (0, 1, 0), "blender": (4, 2, 0),
+    "version": (0, 2, 0), "blender": (4, 2, 0),
     "location": "View3D > Sidebar > Retrogiva",
     "description": "Author and export static Retrogiva GLB environments",
     "category": "Import-Export",
@@ -12,7 +12,7 @@ from pathlib import Path
 import bpy
 from bpy.props import EnumProperty, StringProperty, BoolProperty
 from bpy_extras.io_utils import ExportHelper
-from . import schema
+from . import schema, lightmaps
 
 def records(context):
     return [(o.name, o.type == "MESH", {k: o[k] for k in o.keys()}) for o in context.scene.objects]
@@ -143,6 +143,18 @@ class RG_OT_export(bpy.types.Operator, ExportHelper):
                 if "export_gpu_instances" in props: options["export_gpu_instances"] = False
                 result = bpy.ops.export_scene.gltf(**options)
                 if "FINISHED" not in result: raise ValueError("Blender export cancelled")
+                atlases = {}
+                for o in context.scene.objects:
+                    if o.type != "MESH":
+                        continue
+                    for slot in o.material_slots:
+                        mat = slot.material
+                        if mat and mat.name.startswith("RG_LM_") and "rg_lightmap_png" in mat:
+                            source=mat["rg_lightmap_png"]
+                            if not isinstance(source,str) or not source:
+                                raise ValueError("rg_lightmap_png must be a PNG file path")
+                            atlases[mat.name]=str(Path(bpy.path.abspath(source,library=mat.library)).resolve())
+                lightmaps.embed(path,atlases)
                 doc = schema.read_glb(path)
                 errors = schema.validate_document(doc)
                 # Ensure no tagged object was silently omitted by exporter.

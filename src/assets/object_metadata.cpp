@@ -3,6 +3,7 @@
 #include <array>
 #include <map>
 #include <set>
+#include <charconv>
 namespace retrogiva::assets {
 namespace {
 // Small bounded reader for extras only, not a replacement for cgltf.
@@ -66,6 +67,25 @@ bool identifier(std::string_view s){
 }
 bool defaultVisible(K k){return k==K::render||k==K::door||k==K::keycard_reader||k==K::pickup;}
 bool meshRequired(K k){return k==K::render||k==K::room||k==K::portal||k==K::collision||k==K::door||k==K::trigger||k==K::navigation;}
+}
+bool parseLightmapExtra(std::string_view json,int &slot){
+    slot=-1;if(json.empty())return true;if(json.size()>16384)return false;
+    Json j{json};if(!j.take('{'))return j.skip()&&j.done();
+    bool seen=false;
+    if(!j.take('}')){
+        do{
+            std::string key;if(!j.string(key)||!j.take(':'))return false;
+            if(key!="rg_lightmap_texture"){if(!j.skip())return false;continue;}
+            if(seen)return false;seen=true;j.ws();size_t begin=j.p;
+            if(!j.number())return false;
+            auto value=json.substr(begin,j.p-begin);
+            if(value.empty()||value[0]<'0'||value[0]>'9')return false;
+            auto [end,ec]=std::from_chars(value.data(),value.data()+value.size(),slot);
+            if(ec!=std::errc{}||end!=value.data()+value.size()||slot<0)return false;
+        }while(j.take(','));
+        if(!j.take('}'))return false;
+    }
+    return j.done();
 }
 bool parseObjectMetadata(std::string_view json,ObjectMetadata &out,std::string &error){
     out={};error.clear();auto fail=[&](const char *m){error=m;return false;};

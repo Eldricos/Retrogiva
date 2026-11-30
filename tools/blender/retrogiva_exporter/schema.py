@@ -113,9 +113,19 @@ def validate_document(doc):
     for i, mat in enumerate(materials):
         if mat.get("name", "").startswith("RG_LM_"):
             lm = mat.get("occlusionTexture", {})
-            if (mat.get("alphaMode", "OPAQUE") != "OPAQUE" or "KHR_materials_unlit" in mat.get("extensions", {}) or
-                    lm.get("texCoord") != 1 or lm.get("strength", 1) != 1 or "index" not in lm or lm.get("extensions")):
-                errors.append(f"material {i}: invalid lightmap association")
+            extras = mat.get("extras", {})
+            rgb = extras.get("rg_lightmap_texture") if isinstance(extras,dict) else None
+            invalid = mat.get("alphaMode","OPAQUE") != "OPAQUE" or "KHR_materials_unlit" in mat.get("extensions",{})
+            if isinstance(extras,dict) and "rg_lightmap_texture" in extras:
+                textures, images = doc.get("textures",[]),doc.get("images",[])
+                invalid |= type(rgb) is not int or not 0 <= rgb < len(textures) or "occlusionTexture" in mat
+                if not invalid:
+                    index=textures[rgb].get("source")
+                    invalid |= type(index) is not int or not 0 <= index < len(images)
+                    if not invalid: invalid |= images[index].get("mimeType") != "image/png"
+            else:
+                invalid |= lm.get("texCoord") != 1 or lm.get("strength",1) != 1 or "index" not in lm or bool(lm.get("extensions"))
+            if invalid: errors.append(f"material {i}: invalid lightmap association")
     for mesh in meshes:
         for p in mesh.get("primitives", []):
             if p.get("mode", 4) != 4 or p.get("targets"):

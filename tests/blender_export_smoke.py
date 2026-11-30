@@ -81,6 +81,16 @@ try:
     dest = Path(sys.argv[sys.argv.index("--")+1]).resolve()
     assert "FINISHED" in bpy.ops.retrogiva.export_glb(filepath=str(dest))
     assert dest.is_file()
+    # Explicit RGB atlas with exact asymmetric bytes, no Blender color conversion.
+    import struct, zlib
+    def chunk(kind,data):
+        return struct.pack(">I",len(data))+kind+data+struct.pack(">I",zlib.crc32(kind+data)&0xffffffff)
+    png=dest.with_name("rgb-atlas.png")
+    pixels=bytes((255,32,16, 16,192,240, 64,128,32, 240,16,128))
+    png.write_bytes(b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",2,2,8,2,0,0,0))+
+                    chunk(b"IDAT",zlib.compress(b"\x00"+pixels[:6]+b"\x00"+pixels[6:]))+chunk(b"IEND",b""))
+    mat["rg_lightmap_png"]=str(png)
+    assert "FINISHED" in bpy.ops.retrogiva.export_glb(filepath=str(dest.with_name("rgb-smoke.glb")))
     # Independent minimal two-room fixture, retaining the original M3 smoke.
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete(use_global=False)

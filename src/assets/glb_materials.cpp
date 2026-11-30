@@ -8,6 +8,7 @@
 #include <cstring>
 #include <memory>
 namespace retrogiva::assets {
+bool parseLightmapExtra(std::string_view,int&);
 namespace {
 using namespace reluva::gfx;
 constexpr size_t maxBytes=64u*1024u*1024u,maxDecoded=128u*1024u*1024u,maxSlots=4096;
@@ -114,15 +115,27 @@ bool importGlbMaterials(std::span<const uint8_t> bytes,MaterialAssets &out,std::
         // core occlusionTexture carries a baked RGB multiplier on UV1.
         // Ordinary glTF AO remains ignored, never silently treated as RGB light.
         const bool lightmapped=src.name&&std::strncmp(src.name,"RG_LM_",6)==0;
+        int rgbSlot=-1;
+        if(src.extras.data&&!parseLightmapExtra(src.extras.data,rgbSlot))return fail("Invalid RGB lightmap extra");
+        if(rgbSlot>=0&&!lightmapped)return fail("RGB lightmap requires RG_LM_ material");
         if(lightmapped){
             const auto &lm=src.occlusion_texture;
             if(v.surface!=material::SurfaceMode::opaque||m.gltfUnlit)return fail("Lightmap material must be opaque and lit");
-            if(!lm.texture||lm.texcoord!=1||lm.has_transform||lm.scale!=1.f)
-                return fail("RG_LM_ requires occlusionTexture on TEXCOORD_1 with strength 1 and no transform");
-            const auto slot=size_t(lm.texture-d->textures);
+            if(rgbSlot>=0&&lm.texture)return fail("Conflicting RGB lightmap and legacy occlusion texture");
+            if(rgbSlot<0&&(!lm.texture||lm.texcoord!=1||lm.has_transform||lm.scale!=1.f))
+                return fail("RG_LM_ requires RGB lightmap extra or legacy occlusionTexture on TEXCOORD_1");
+            const auto slot=rgbSlot>=0?size_t(rgbSlot):size_t(lm.texture-d->textures);
             if(slot>=d->textures_count)return fail("Invalid lightmap texture slot");
             const int image=result.textures[slot].image;
             if(image<0||size_t(image)>=lightmapSlots.size())return fail("Invalid lightmap image");
+            if(rgbSlot>=0){
+                const auto &source=d->images[size_t(image)];
+                if(!source.mime_type||std::strcmp(source.mime_type,"image/png"))return fail("RGB lightmap requires embedded PNG");
+                const auto &view=*source.buffer_view;
+                const auto *data=static_cast<const uint8_t*>(d->bin)+view.offset;
+                if(view.size<33||std::memcmp(data+12,"IHDR",4)||data[24]!=8||(data[25]!=2&&data[25]!=6))
+                    return fail("RGB lightmap requires 8-bit RGB/RGBA PNG");
+            }
             auto &cached=lightmapSlots[size_t(image)];
             if(cached<0){
                 ImportedTexture tex;tex.image=image;tex.sampler.clamp=true;tex.sampler.mipmaps=false;

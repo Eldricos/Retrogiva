@@ -35,6 +35,17 @@ class Tests(unittest.TestCase):
         self.assertTrue(schema.validate_document(doc))
         doc["meshes"][0]["primitives"][0]["attributes"]["TEXCOORD_1"] = 1
         self.assertEqual(schema.validate_document(doc), [])
+    def test_rgb_lightmap(self):
+        doc={"meshes":[{"primitives":[{"material":0,"attributes":{"POSITION":0,"TEXCOORD_1":1}}]}],
+             "materials":[{"name":"RG_LM_A","extras":{"rg_lightmap_texture":0}}],
+             "textures":[{"source":0}],"images":[{"bufferView":0,"mimeType":"image/png"}]}
+        self.assertEqual(schema.validate_document(doc),[])
+        for value in (-1,1,True,0.0):
+            doc["materials"][0]["extras"]["rg_lightmap_texture"]=value
+            self.assertTrue(schema.validate_document(doc))
+        doc["materials"][0]["extras"]["rg_lightmap_texture"]=0
+        doc["materials"][0]["occlusionTexture"]={"index":0,"texCoord":1}
+        self.assertTrue(schema.validate_document(doc))
     def test_glb(self):
         doc = {"asset":{"version":"2.0"}}
         raw = json.dumps(doc).encode()

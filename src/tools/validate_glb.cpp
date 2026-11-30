@@ -7,8 +7,8 @@
 #include <cmath>
 int main(int argc,char **argv){
     const std::string_view cmd=argc>1?argv[1]:"";
-    if(!((argc==3&&(cmd=="--validate-glb"||cmd=="--inspect-world"))||(argc==6&&cmd=="--locate-room")||(argc==4&&cmd=="--connected-rooms")||(argc==9&&cmd=="--visible-rooms"))){
-        std::cerr<<"Usage: retrogiva-tool [--validate-glb|--inspect-world] file.glb or --locate-room file.glb x y z or --connected-rooms file.glb room_id or --visible-rooms file.glb x y z dx dy dz\n";return 2;
+    if(!((argc==3&&(cmd=="--validate-glb"||cmd=="--inspect-world"||cmd=="--inspect-lightmaps"))||(argc==6&&cmd=="--locate-room")||(argc==4&&cmd=="--connected-rooms")||(argc==9&&cmd=="--visible-rooms"))){
+        std::cerr<<"Usage: retrogiva-tool [--validate-glb|--inspect-world|--inspect-lightmaps] file.glb or --locate-room file.glb x y z or --connected-rooms file.glb room_id or --visible-rooms file.glb x y z dx dy dz\n";return 2;
     }
     std::ifstream in(std::filesystem::path(argv[2]),std::ios::binary|std::ios::ate);
     if(!in){std::cerr<<"Cannot open asset\n";return 1;}
@@ -18,6 +18,17 @@ int main(int argc,char **argv){
     in.seekg(0);if(!in.read(reinterpret_cast<char*>(bytes.data()),static_cast<std::streamsize>(bytes.size()))){std::cerr<<"Read failed\n";return 1;}
     retrogiva::assets::StaticAsset asset;std::string error;
     if(!retrogiva::assets::importStaticAsset(bytes,asset,error)){std::cerr<<error<<'\n';return 1;}
+    if(cmd=="--inspect-lightmaps"){
+        for(size_t i=0;i<asset.surfaces.materials.size();++i){
+            const auto &m=asset.surfaces.materials[i];if(m.lightmapTexture<0)continue;
+            const auto &im=asset.surfaces.images[asset.surfaces.textures[size_t(m.lightmapTexture)].image];
+            std::cout<<"LIGHTMAP material="<<m.value.name<<" width="<<im.w<<" height="<<im.h;
+            // Small diagnostic textures only: print exact decoded bytes in row order.
+            if(im.w<=4&&im.h<=4){std::cout<<" rgb=";for(size_t k=0;k<im.rgba.size();k+=4){
+                if(k)std::cout<<";";std::cout<<unsigned(im.rgba[k])<<","<<unsigned(im.rgba[k+1])<<","<<unsigned(im.rgba[k+2]);}}
+            std::cout<<'\n';
+        }return 0;
+    }
     if(cmd=="--inspect-world"||cmd=="--locate-room"||cmd=="--connected-rooms"||cmd=="--visible-rooms"){
         retrogiva::world::IndoorWorld world;
         if(!retrogiva::world::build(asset.scene,world,error)){std::cerr<<error<<'\n';return 1;}

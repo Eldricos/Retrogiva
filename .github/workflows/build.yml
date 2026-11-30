@@ -78,6 +78,12 @@ jobs:
       - run: cmake --build exporter-build --target retrogiva-tool --parallel 2
       - run: blender --background --factory-startup --python-exit-code 1 --python tests/blender_export_smoke.py -- generated/blender-smoke.glb
       - run: exporter-build/retrogiva-tool --validate-glb generated/blender-smoke.glb
+      - name: Verify exact RGB atlas through Blender and native importer
+        shell: bash
+        run: |
+          set -euo pipefail
+          exporter-build/retrogiva-tool --validate-glb generated/rgb-smoke.glb
+          exporter-build/retrogiva-tool --inspect-lightmaps generated/rgb-smoke.glb | grep -Fx 'LIGHTMAP material=gltf-0-RG_LM_Floor width=2 height=2 rgb=255,32,16;16,192,240;64,128,32;240,16,128'
       - name: Inspect exported indoor world
         shell: bash
         run: |

@@ -110,6 +110,30 @@ void lightmapIntegration(){
     check(!importStaticAsset(lightmapAsset(false),a,e)&&a.scene.geometry.meshes.empty()&&!e.empty(),"missing UV2 rejected");
     check(!importStaticAsset(lightmapAsset(true,true),a,e)&&a.scene.geometry.meshes.empty()&&!e.empty(),"atlas bounds rejected");
 }
+void rgbAtlas(){
+    auto p=png();
+    auto a=load(glb(imageFields(p.size())+R"(,"textures":[{"source":0},{"source":0}],"materials":[{"name":"RG_LM_A","extras":{"rg_lightmap_texture":0}},{"name":"RG_LM_B","extras":{"rg_lightmap_texture":1}},{"name":"RG_LM_Legacy","occlusionTexture":{"index":0,"texCoord":1}}])",p));
+    check(a.materials[0].lightmapTexture==2&&a.materials[1].lightmapTexture==2&&a.materials[2].lightmapTexture==2,"atlas shared across materials");
+    check(a.images[0].rgba==std::vector<uint8_t>{10,20,30,40,50,60,70,80},"exact RGB and alpha");
+    check(a.textures[2].sampler.clamp&&!a.textures[2].sampler.nearest&&!a.textures[2].sampler.mipmaps,"atlas filtering");
+}
+void rgbRejected(){
+    auto p=png();
+    for(auto material:{
+        R"({"name":"RG_LM_A","extras":{"rg_lightmap_texture":-1}})",
+        R"({"name":"RG_LM_A","extras":{"rg_lightmap_texture":1}})",
+        R"({"name":"RG_LM_A","extras":{"rg_lightmap_texture":0.0}})",
+        R"({"name":"RG_LM_A","extras":{"rg_lightmap_texture":true}})",
+        R"({"name":"RG_LM_A","extras":{"rg_lightmap_texture":0,"rg_lightmap_texture":0}})",
+        R"({"name":"ordinary","extras":{"rg_lightmap_texture":0}})",
+        R"({"name":"RG_LM_A","extras":{"rg_lightmap_texture":0},"occlusionTexture":{"index":0,"texCoord":1}})"
+    }){
+        auto b=glb(imageFields(p.size())+R"(,"textures":[{"source":0}],"materials":[)"+material+"]",p);
+        MaterialAssets a;std::string e;check(!importGlbMaterials(b,a,e)&&a.materials.empty(),"invalid RGB extra rejected");
+    }
+    auto j=jpeg();MaterialAssets a;std::string e;
+    check(!importGlbMaterials(glb(imageFields(j.size(),"image/jpeg")+R"(,"textures":[{"source":0}],"materials":[{"name":"RG_LM_A","extras":{"rg_lightmap_texture":0}}])",j),a,e),"JPEG RGB atlas rejected");
+}
 int main(int argc,char **argv){try{if(argc!=2)return 2;std::string_view t=argv[1];
-    if(t=="images")images();else if(t=="materials")materials();else if(t=="samplers")samplers();else if(t=="emission")emission();else if(t=="rejected")rejected();else if(t=="lightmaps")lightmaps();else if(t=="lightmapRejected")lightmapRejected();else if(t=="lightmapIntegration")lightmapIntegration();else return 2;
+    if(t=="images")images();else if(t=="materials")materials();else if(t=="samplers")samplers();else if(t=="emission")emission();else if(t=="rejected")rejected();else if(t=="lightmaps")lightmaps();else if(t=="lightmapRejected")lightmapRejected();else if(t=="lightmapIntegration")lightmapIntegration();else if(t=="rgbAtlas")rgbAtlas();else if(t=="rgbRejected")rgbRejected();else return 2;
     return 0;}catch(const std::exception&e){std::cerr<<e.what()<<'\n';return 1;}}

@@ -29,3 +29,5 @@
 - 017: Portal helper is a small convex planar triangulated disk on common room boundary, oriented source to destination, bidirectional runtime graph with open/closed state. Geometry and connectivity only; no rendering restrictions until M4.4.
 
 - 018: Conservative screen-space portal rectangles with monotonic union/requeue, budget and ambiguous-room fallback; preserve unassigned and out-of-room geometry. Viewer optimization opt-in until hardware acceptance; exact clipping and occlusion deferred.
+
+- 019: Explicit material extras.rg_lightmap_texture points to embedded 8-bit RGB/RGBA PNG on UV2. Blender exporter embeds source bytes from rg_lightmap_png, removes local path, shares file path atlas; legacy AO convention still supported. No automatic baking or packing.

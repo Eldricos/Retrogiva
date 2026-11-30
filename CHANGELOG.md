@@ -164,3 +164,6 @@
 
 ## 0.1.0-dev — M4.4
 - Add conservative portal visibility, frustum tests, viewer opt-in filtering and diagnostics, native visibility queries and Blender assertions. Five tests. M4.3 CI passed; M4.4 pending.
+
+## 0.1.0-dev — M4.5
+- RGB PNG atlas preservation through exporter 0.2.0 and explicit native material association; backward compatible legacy AO, native byte diagnostics, two C++ tests and one Python schema test. M4.4 CI passed; M4.5 pending.

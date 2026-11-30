@@ -118,3 +118,6 @@ Run 46332101206: shaders and Blender portal integration passed, all eight builds
 
 ## M4.4
 M4.3.1 CI 46336308696 verified all 11 jobs, 109/110 tests, Blender portal report and connectivity, 18 scanned files zero detections. Add visibility.frustum, portals, alternate, fallback and scene_viewer.visibility; 114 headless/115 full expected, 916 planned executions. Blender native forward/back/outside assertions. No local compile or hardware performance claims. CI pending.
+
+## M4.5
+M4.4 CI 46337816917 all 11 jobs successful. M4.5 two new C++ tests rgbAtlas/rgbRejected, 116 headless/117 full expected (932 executions), six Python tests. Actual Blender RGB fixture and native exact 2x2 RGB byte assertion. No local compilation or GPU visual validation; CI pending.
