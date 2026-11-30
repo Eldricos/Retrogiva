@@ -42,5 +42,5 @@ private:
     std::vector<TextureId> ownedTextures_;
     std::vector<Item> items_;
 };
-int run(const std::filesystem::path &path);
+int run(const std::filesystem::path &path,bool walkMode=false);
 }

@@ -59,6 +59,7 @@ int main(int argc,char **argv){
         return 0;
     }
 #if RETROGIVA_HAS_SDL3
+    if(argc==3&&std::string_view(argv[1])=="--walk")return retrogiva::viewer::run(argv[2],true);
     if(argc==3&&std::string_view(argv[1])=="--scene")return retrogiva::viewer::run(argv[2]);
     if(argc==1||(argc==2&&arg=="--demo"))return retrogiva::demo::run(0,0);
     if(argc==2&&arg=="--demo-640")return retrogiva::demo::run(640,480);
@@ -70,7 +71,7 @@ int main(int argc,char **argv){
 #endif
     std::cerr<<"Usage: retrogiva [--version|--backend";
 #if RETROGIVA_HAS_SDL3
-    std::cerr<<"|--demo|--demo-640|--demo-800|--gpu-verify|--platform-smoke|--scene file.glb";
+    std::cerr<<"|--demo|--demo-640|--demo-800|--gpu-verify|--platform-smoke|--scene file.glb|--walk file.glb";
 #endif
     std::cerr<<"]\n";return 2;
 }
