@@ -38,3 +38,6 @@ M4 functional acceptance recorded in M4_ACCEPTANCE.md. Carry standalone --gpu-ve
 
 ## M5.8 collision and camera acceptance
 Use only the successful scanned retrogiva-m5-windows-x64 artifact. Both diagnostic GLBs bundled. Follow M5_ACCEPTANCE.md (also included in package). Do not bypass security warnings.
+
+## M6.4 GPU skinning verification
+Use only the final scanned Windows artifact from successful package-security. Run `./retrogiva.exe --gpu-skin-verify` in extracted directory; expect three SKIN_MODE lines with 4096 pixels, zero mismatches, nonblank lit counts, then GPU_SKIN_VERIFY PASS. Also run --gpu-verify to check unchanged static framebuffer path. Report GPU/driver and console lines. No physical GPU execution in CI. Do not bypass security warnings.

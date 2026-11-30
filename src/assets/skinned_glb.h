@@ -17,10 +17,7 @@ struct Skin {
     std::vector<size_t> joints; // glTF palette order, indexes into nodes
     std::vector<reluva::gfx::Mat4> inverseBind;
 };
-struct Influence {
-    std::array<uint16_t,4> joints{};
-    std::array<float,4> weights{};
-};
+using Influence=reluva::gfx::SkinInfluence;
 enum class ChannelPath { translation, rotation, scale };
 enum class Interpolation { step, linear, cubicSpline };
 enum class Playback { clamp, loop };

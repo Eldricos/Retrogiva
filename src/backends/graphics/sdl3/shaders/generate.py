@@ -4,6 +4,7 @@
 import argparse
 import hashlib
 import pathlib
+import re
 import subprocess
 import tempfile
 
@@ -24,12 +25,14 @@ def main():
              "#include <cstdint>", "namespace reluva::shaders {"]
     with tempfile.TemporaryDirectory() as tmp:
         tmp = pathlib.Path(tmp)
-        for stage, name in (("vert", "Vertex"), ("frag", "Fragment")):
+        for stage, name in (("vert", "Vertex"), ("vert", "SkinnedVertex"), ("frag", "Fragment")):
             src = a.source / ("draw." + stage)
-            spv = tmp / (stage + ".spv")
-            metal = tmp / (stage + ".metal")
-            parts.append("// sha256 draw." + stage + " " + digest(src))
-            subprocess.run([a.glslang, "-V", "--quiet", str(src), "-o", str(spv)], check=True)
+            spv = tmp / (name + ".spv")
+            metal = tmp / (name + ".metal")
+            skinned = name == "SkinnedVertex"
+            parts.append("// sha256 draw." + stage + (" skinned " if skinned else " ") + digest(src))
+            defines = ["-DRETROGIVA_SKINNED=1"] if skinned else []
+            subprocess.run([a.glslang, "-V", "--quiet", *defines, str(src), "-o", str(spv)], check=True)
             subprocess.run([a.validator, str(spv)], check=True)
             subprocess.run([a.cross, "--msl", "--msl-version", "20000", str(spv), "--output", str(metal)], check=True)
             data = spv.read_bytes()
@@ -41,7 +44,16 @@ def main():
             parts.append("};")
             parts.append("inline const char kDraw" + name + "Msl[] =")
             # Adjacent raw literals avoid MSVC's per-literal size limit.
-            for line in metal.read_text(encoding="utf-8").splitlines(keepends=True):
+            msl = metal.read_text(encoding="utf-8")
+            if skinned:
+                # SDL Metal expects uniforms first, then storage buffers,
+                # independent of SPIR-V descriptor-set ordering.
+                for block, slot in (("Draw", 0), ("SkinPalette", 1)):
+                    pattern = r"(\b" + block + r"\s*&\s*\w+\s*\[\[buffer\()\d+(\)\]\])"
+                    msl, count = re.subn(pattern, lambda m: m[1]+str(slot)+m[2], msl)
+                    if count != 1:
+                        raise ValueError("Unexpected Metal resource binding for " + block)
+            for line in msl.splitlines(keepends=True):
                 if ')msl"' in line:
                     raise ValueError("Unexpected raw-string delimiter")
                 parts.append('R"msl(' + line + ')msl"')

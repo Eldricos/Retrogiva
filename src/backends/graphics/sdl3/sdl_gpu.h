@@ -47,6 +47,9 @@ public:
     Error updateTextures(const std::vector<gfx::TextureRegion> &regions) override;
     Error createMesh(const std::vector<gfx::Vertex> &vertices, const std::vector<uint32_t> &indices,
                      gfx::MeshId &out) override;
+    Error createSkinnedMesh(const std::vector<gfx::Vertex>&,const std::vector<uint32_t>&,
+                     const std::vector<gfx::SkinInfluence>&,size_t,gfx::MeshId&) override;
+    Error setJointPalette(gfx::MeshId,const std::vector<gfx::Mat4>&) override;
     void destroyMesh(gfx::MeshId id) override;
     Error setMeshIndices(gfx::MeshId id, const std::vector<uint32_t> &indices) override;
     Error setMeshVertices(gfx::MeshId id, const std::vector<gfx::Vertex> &vertices) override;
@@ -119,6 +122,8 @@ private:
         SDL_GPUBuffer *indices = nullptr;
         uint32_t indexBytes = 0;     // the index buffer's size
         uint32_t vertexBytes = 0;    // the vertex buffer's
+        SDL_GPUBuffer *influences = nullptr, *palette = nullptr;
+        size_t jointCount = 0;
         bool sharedVertices = false; // another mesh's (createIndexedMesh)
     };
 
@@ -157,7 +162,7 @@ private:
     int _texturesUnwaited = 0;                        // made since the last wait for everything
     SDL_GPUFence *_frameFences[kFramesInFlight] = {}; // the last frames sent, by _frameIndex
     unsigned _frameIndex = 0;
-    SDL_GPUGraphicsPipeline *pipeline(const gfx::DrawState &state);
+    SDL_GPUGraphicsPipeline *pipeline(const gfx::DrawState &state, bool skinned);
 
     SDL_GPUDevice *_device;
     SDL_Renderer *_renderer;
@@ -201,7 +206,7 @@ private:
     bool _captureWanted = false;
     std::vector<uint8_t> _capture; // the frame kept by captureNextFrame()
     gfx::MeshId _screenQuad = 0;
-    SDL_GPUShader *_vertexShader = nullptr;
+    SDL_GPUShader *_vertexShader = nullptr, *_skinShader = nullptr;
     SDL_GPUShader *_fragmentShader = nullptr;
     SDL_GPUSampler *_samplers[32] = {}; // by clamp | mipmaps << 1 | nearest << 2 | mipNearest << 3 | anisotropic << 4
     std::unordered_map<uint32_t, SDL_GPUGraphicsPipeline *> _pipelines; // by packed DrawState and pass

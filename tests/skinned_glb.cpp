@@ -111,7 +111,27 @@ void poseTests(){
     a.skins[0].joints[0]=3;
     a.parentFirst={3,0,1,2,4};check(!evaluatePose(a,p,evaluated,e),"parent order");
 }
+void gpuSkinInputTests(){
+    using namespace reluva::gfx;
+    SkinnedAsset a;std::string e;
+    if(!importSkinnedGlb(glb(fixture()),a,e))throw std::runtime_error(e);
+    const auto& prim=a.geometry.meshes[0].primitives[0];
+    auto inf=a.influences[0][0];
+    check(validSkinMesh(prim.vertices,prim.indices,inf,2),"imported GPU input");
+    inf[0].joints[0]=2;check(!validSkinMesh(prim.vertices,prim.indices,inf,2),"bad joint");
+    inf=a.influences[0][0];inf[0].weights[0]=0;check(!validSkinMesh(prim.vertices,prim.indices,inf,2),"bad sum");
+    inf=a.influences[0][0];inf.pop_back();check(!validSkinMesh(prim.vertices,prim.indices,inf,2),"bad count");
+    inf=a.influences[0][0];inf[0].joints[0]=255;check(validSkinMesh(prim.vertices,prim.indices,inf,256),"max joint");
+    check(!validSkinMesh(prim.vertices,prim.indices,inf,257),"joint budget");
+    auto indices=prim.indices;indices[0]=99;check(!validSkinMesh(prim.vertices,indices,inf,256),"bad index");
+    std::vector<Mat4> palette(256,identity());
+    check(validSkinPalette(palette,256),"palette");palette[255][0]=-2;check(validSkinPalette(palette,256),"reflection");
+    palette[255][0]=0;check(!validSkinPalette(palette,256),"singular");
+    palette[255]=identity();palette[255][3]=1;check(!validSkinPalette(palette,256),"projective");
+    check(!validSkinPalette(palette,255),"palette count");
+}
 int main(int argc,char** argv){try{
+    if(argc==2&&std::string_view(argv[1])=="gpu-input"){gpuSkinInputTests();return 0;}
     if(argc==2&&std::string_view(argv[1])=="pose"){poseTests();return 0;}
     if(argc==2&&std::string_view(argv[1])=="animation"){animationTests();return 0;}
 

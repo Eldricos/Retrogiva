@@ -53,6 +53,16 @@ struct Vertex {
     uint8_t color[4]; // RGBA, 255 = 1.0
 };
 
+// Separate skeletal vertex stream; static Vertex stays 44 bytes.
+constexpr size_t kMaxSkinJoints=256;
+struct SkinInfluence {
+    std::array<uint16_t,4> joints{};
+    std::array<float,4> weights{};
+};
+bool validSkinMesh(const std::vector<Vertex>&,const std::vector<uint32_t>&,
+                   const std::vector<SkinInfluence>&,size_t jointCount);
+bool validSkinPalette(const std::vector<Mat4>&,size_t jointCount);
+
 /** A texture or mesh the renderer made; 0 is none. */
 ///@{
 using TextureId = uint32_t;
@@ -381,6 +391,17 @@ public:
     /** Makes a mesh: indices refer to `vertices`; every three make a triangle. */
     virtual Error createMesh(const std::vector<Vertex> &vertices, const std::vector<uint32_t> &indices,
                              MeshId &out) = 0;
+    // A skinned primitive owns immutable geometry/influences and an instance
+    // palette. Create/update outside beginFrame/endFrame; set model once on draw.
+    virtual Error createSkinnedMesh(const std::vector<Vertex>& vertices,
+                     const std::vector<uint32_t>& indices,const std::vector<SkinInfluence>& influences,
+                     size_t jointCount,MeshId& out) {
+        (void)vertices;(void)indices;(void)influences;(void)jointCount;out=0;
+        return Error::fail("GPU skinning unsupported");
+    }
+    virtual Error setJointPalette(MeshId id,const std::vector<Mat4>& matrices) {
+        (void)id;(void)matrices;return Error::fail("GPU skinning unsupported");
+    }
     /**
      * A mesh of its own indices over another's vertices (shared, not
      * copied; destroyed before that one), for another view's selection.

@@ -126,6 +126,8 @@ SdlGpuRenderer::~SdlGpuRenderer() {
         if (!m.sharedVertices)
             SDL_ReleaseGPUBuffer(_device, m.vertices);
         SDL_ReleaseGPUBuffer(_device, m.indices);
+        if(m.influences)SDL_ReleaseGPUBuffer(_device,m.influences);
+        if(m.palette)SDL_ReleaseGPUBuffer(_device,m.palette);
     }
     if (_transfer)
         SDL_ReleaseGPUTransferBuffer(_device, _transfer);
@@ -136,6 +138,8 @@ SdlGpuRenderer::~SdlGpuRenderer() {
             SDL_ReleaseGPUSampler(_device, s);
     if (_vertexShader)
         SDL_ReleaseGPUShader(_device, _vertexShader);
+    if (_skinShader)
+        SDL_ReleaseGPUShader(_device,_skinShader);
     if (_fragmentShader)
         SDL_ReleaseGPUShader(_device, _fragmentShader);
     if (_overlay)
@@ -246,10 +250,11 @@ Error SdlGpuRenderer::init(int width, int height) {
     // Shaders, in whichever format the device takes.
     const SDL_GPUShaderFormat formats = SDL_GetGPUShaderFormats(_device);
     auto makeShader = [&](SDL_GPUShaderStage stage, const uint8_t *spirv, size_t spirvSize, const char *msl,
-                          uint32_t samplers) -> SDL_GPUShader * {
+                          uint32_t samplers,uint32_t storage=0) -> SDL_GPUShader * {
         SDL_GPUShaderCreateInfo info{};
         info.stage = stage;
         info.num_samplers = samplers;
+        info.num_storage_buffers = storage;
         info.num_uniform_buffers = 1;
         if (formats & SDL_GPU_SHADERFORMAT_SPIRV) {
             info.format = SDL_GPU_SHADERFORMAT_SPIRV;
@@ -268,9 +273,11 @@ Error SdlGpuRenderer::init(int width, int height) {
     };
     _vertexShader = makeShader(SDL_GPU_SHADERSTAGE_VERTEX, shaders::kDrawVertexSpirv, sizeof(shaders::kDrawVertexSpirv),
                                shaders::kDrawVertexMsl, 0);
+    _skinShader = makeShader(SDL_GPU_SHADERSTAGE_VERTEX, shaders::kDrawSkinnedVertexSpirv,
+                              sizeof(shaders::kDrawSkinnedVertexSpirv),shaders::kDrawSkinnedVertexMsl,0,1);
     _fragmentShader = makeShader(SDL_GPU_SHADERSTAGE_FRAGMENT, shaders::kDrawFragmentSpirv,
                                  sizeof(shaders::kDrawFragmentSpirv), shaders::kDrawFragmentMsl, 1);
-    if (!_vertexShader || !_fragmentShader)
+    if (!_vertexShader || !_skinShader || !_fragmentShader)
         return sdlError("Cannot create the 3D shaders");
 
     for (int i = 0; i < 32; ++i) {
@@ -716,9 +723,46 @@ Error SdlGpuRenderer::createMesh(const std::vector<gfx::Vertex> &vertices, const
     return Error::success();
 }
 
+Error SdlGpuRenderer::createSkinnedMesh(const std::vector<gfx::Vertex>& vertices,
+    const std::vector<uint32_t>& indices,const std::vector<gfx::SkinInfluence>& influences,
+    size_t jointCount,gfx::MeshId& out){
+    out=0;
+    static_assert(sizeof(gfx::SkinInfluence)==24 && offsetof(gfx::SkinInfluence,weights)==8);
+    static_assert(sizeof(gfx::Mat4)==64 && gfx::kMaxSkinJoints==256);
+    if(_cmd||!gfx::validSkinMesh(vertices,indices,influences,jointCount))return Error::fail("Invalid skinned mesh or active frame");
+    gfx::MeshId id=0;
+    if(auto e=createMesh(vertices,indices,id))return e;
+    auto& m=_meshes.at(id);
+    SDL_GPUBufferCreateInfo bi{};
+    bi.usage=SDL_GPU_BUFFERUSAGE_VERTEX;
+    bi.size=uint32_t(influences.size()*sizeof(gfx::SkinInfluence));
+    m.influences=SDL_CreateGPUBuffer(_device,&bi);
+    if(m.influences)upload(influences.data(),bi.size,m.influences);
+    bi.usage=SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ;
+    bi.size=uint32_t(gfx::kMaxSkinJoints*sizeof(gfx::Mat4));
+    m.palette=SDL_CreateGPUBuffer(_device,&bi);
+    m.jointCount=jointCount;
+    std::array<gfx::Mat4,gfx::kMaxSkinJoints> initial;
+    initial.fill(gfx::identity());
+    if(m.palette)upload(initial.data(),bi.size,m.palette);
+    if(!m.influences||!m.palette||!flush()){
+        auto e=sdlError("Cannot create skinned mesh");destroyMesh(id);return e;
+    }
+    out=id;return Error::success();
+}
+Error SdlGpuRenderer::setJointPalette(gfx::MeshId id,const std::vector<gfx::Mat4>& matrices){
+    auto it=_meshes.find(id);
+    if(_cmd||it==_meshes.end()||!it->second.palette||
+       !gfx::validSkinPalette(matrices,it->second.jointCount))return Error::fail("Invalid joint palette or active frame");
+    std::array<gfx::Mat4,gfx::kMaxSkinJoints> data;
+    data.fill(gfx::identity());std::copy(matrices.begin(),matrices.end(),data.begin());
+    if(!upload(data.data(),uint32_t(sizeof(data)),it->second.palette,true)||!flush())return sdlError("Cannot upload joint palette");
+    return Error::success();
+}
+
 Error SdlGpuRenderer::setMeshVertices(gfx::MeshId id, const std::vector<gfx::Vertex> &vertices) {
     auto it = _meshes.find(id);
-    if (it == _meshes.end() || vertices.empty() || it->second.sharedVertices)
+    if (it == _meshes.end() || vertices.empty() || it->second.sharedVertices || it->second.palette)
         return Error::fail("No such mesh, or no vertices");
     // As setMeshIndices: into the buffer there is when they fit (cycled),
     // else a bigger one.
@@ -748,7 +792,7 @@ Error SdlGpuRenderer::setMeshVertices(gfx::MeshId id, const std::vector<gfx::Ver
 
 Error SdlGpuRenderer::setMeshIndices(gfx::MeshId id, const std::vector<uint32_t> &indices) {
     auto it = _meshes.find(id);
-    if (it == _meshes.end() || indices.empty())
+    if (it == _meshes.end() || indices.empty() || it->second.palette)
         return Error::fail("No such mesh, or no indices");
     // Into the buffer there is when they fit (cycled, as frames still on
     // the GPU may use it: changed every frame, as the view turns); else a
@@ -780,7 +824,7 @@ Error SdlGpuRenderer::setMeshIndices(gfx::MeshId id, const std::vector<uint32_t>
 Error SdlGpuRenderer::createIndexedMesh(gfx::MeshId vertices, const std::vector<uint32_t> &indices, gfx::MeshId &out) {
     out = 0;
     auto source = _meshes.find(vertices);
-    if (source == _meshes.end() || indices.empty())
+    if (source == _meshes.end() || indices.empty() || source->second.palette)
         return Error::fail("No such mesh, or no indices");
     Mesh m;
     m.vertices = source->second.vertices;
@@ -808,12 +852,15 @@ void SdlGpuRenderer::destroyMesh(gfx::MeshId id) {
     if (!it->second.sharedVertices)
         SDL_ReleaseGPUBuffer(_device, it->second.vertices);
     SDL_ReleaseGPUBuffer(_device, it->second.indices);
+    if(it->second.influences)SDL_ReleaseGPUBuffer(_device,it->second.influences);
+    if(it->second.palette)SDL_ReleaseGPUBuffer(_device,it->second.palette);
+    if(_boundMesh==id)_boundMesh=0;
     _meshes.erase(it);
 }
 
-SDL_GPUGraphicsPipeline *SdlGpuRenderer::pipeline(const gfx::DrawState &state) {
+SDL_GPUGraphicsPipeline *SdlGpuRenderer::pipeline(const gfx::DrawState &state, bool skinned) {
     const uint32_t key = packState(state) | uint32_t(_stencilMode) << 15 | uint32_t(_mirrored) << 19 |
-                         uint32_t(_stencilWhole) << 20 | uint32_t(_passSamples) << 21;
+                         uint32_t(_stencilWhole) << 20 | uint32_t(_passSamples) << 21 | uint32_t(skinned) << 25;
     if (auto it = _pipelines.find(key); it != _pipelines.end())
         return it->second;
 
@@ -834,6 +881,11 @@ SDL_GPUGraphicsPipeline *SdlGpuRenderer::pipeline(const gfx::DrawState &state) {
     attrs[5] = {5, 1, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, uint32_t(offsetof(gfx::Vertex, pos))};
     attrs[6] = {6, 1, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, uint32_t(offsetof(gfx::Vertex, normal))};
 
+    if(skinned){
+        buffers[1].pitch=sizeof(gfx::SkinInfluence);
+        attrs[5]={5,1,SDL_GPU_VERTEXELEMENTFORMAT_USHORT4,uint32_t(offsetof(gfx::SkinInfluence,joints))};
+        attrs[6]={6,1,SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4,uint32_t(offsetof(gfx::SkinInfluence,weights))};
+    }
     SDL_GPUColorTargetDescription target{};
     target.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
     const bool opaque = state.src == gfx::Blend::kOne && state.dst == gfx::Blend::kZero;
@@ -843,7 +895,7 @@ SDL_GPUGraphicsPipeline *SdlGpuRenderer::pipeline(const gfx::DrawState &state) {
     target.blend_state.color_blend_op = target.blend_state.alpha_blend_op = SDL_GPU_BLENDOP_ADD;
 
     SDL_GPUGraphicsPipelineCreateInfo info{};
-    info.vertex_shader = _vertexShader;
+    info.vertex_shader = skinned?_skinShader:_vertexShader;
     info.fragment_shader = _fragmentShader;
     info.vertex_input_state.vertex_buffer_descriptions = buffers;
     info.vertex_input_state.num_vertex_buffers = 2;
@@ -943,6 +995,11 @@ void SdlGpuRenderer::draw(const gfx::DrawCall &call) {
     auto mesh = _meshes.find(call.mesh);
     if (mesh == _meshes.end())
         return;
+    const bool skinned=mesh->second.palette!=nullptr;
+    if(skinned&&(call.vertexOffset!=0||call.oldVertexOffset!=0||call.backLerp!=0||
+       call.firstIndex>mesh->second.indexBytes/4||call.indexCount>mesh->second.indexBytes/4-call.firstIndex)){
+        SDL_Log("Invalid skinned draw range or legacy frame blend");return;
+    }
     // With the frame's alpha unused, blends of the source alpha go through
     // one pipeline, (one, one minus source alpha), the factors applied in
     // the fragment shader (blendOut). Games that alternate, say, blended
@@ -969,7 +1026,7 @@ void SdlGpuRenderer::draw(const gfx::DrawCall &call) {
             blendDst = float(d);
         }
     }
-    SDL_GPUGraphicsPipeline *p = pipeline(state);
+    SDL_GPUGraphicsPipeline *p = pipeline(state,skinned);
     if (!p)
         return;
     if (p != _boundPipeline) {
@@ -982,7 +1039,7 @@ void SdlGpuRenderer::draw(const gfx::DrawCall &call) {
     if (call.mesh != _boundMesh || call.vertexOffset != _boundOffset || oldOffset != _boundOldOffset) {
         SDL_GPUBufferBinding vb[2] = {
             {mesh->second.vertices, uint32_t(call.vertexOffset) * uint32_t(sizeof(gfx::Vertex))},
-            {mesh->second.vertices, uint32_t(oldOffset) * uint32_t(sizeof(gfx::Vertex))}};
+            {skinned?mesh->second.influences:mesh->second.vertices, uint32_t(oldOffset) * uint32_t(sizeof(gfx::Vertex))}};
         SDL_BindGPUVertexBuffers(_pass, 0, vb, 2);
         if (call.mesh != _boundMesh) {
             SDL_GPUBufferBinding ib{mesh->second.indices, 0};
@@ -992,6 +1049,7 @@ void SdlGpuRenderer::draw(const gfx::DrawCall &call) {
         _boundOffset = call.vertexOffset;
         _boundOldOffset = oldOffset;
     }
+    if(skinned)SDL_BindGPUVertexStorageBuffers(_pass,0,&mesh->second.palette,1);
     auto tex = _textures.find(call.texture);
     if (tex == _textures.end())
         tex = _textures.find(_white);

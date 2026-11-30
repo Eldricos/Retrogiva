@@ -11,8 +11,16 @@ layout(location = 1) in vec2 inUv;
 layout(location = 2) in vec2 inUv2;
 layout(location = 3) in vec3 inNormal;
 layout(location = 4) in vec4 inColor;
+#ifdef RETROGIVA_SKINNED
+layout(location = 5) in uvec4 inJoints;
+layout(location = 6) in vec4 inWeights;
+layout(std430, set = 0, binding = 0) readonly buffer SkinPalette {
+    mat4 joints[256];
+} skinPalette;
+#else
 layout(location = 5) in vec3 inOldPos;    // another animation frame's, blended towards by mode2.y
 layout(location = 6) in vec3 inOldNormal;
+#endif
 
 layout(location = 0) out vec2 outUv;
 layout(location = 1) out vec4 outColor;
@@ -178,8 +186,22 @@ vec4 source(float which, vec4 vertexColor, vec3 normal, vec3 world) {
 
 void main() {
     float t = eye.w;
+#ifdef RETROGIVA_SKINNED
+    vec4 weights = inWeights / dot(inWeights, vec4(1.0));
+    mat4 skin = weights.x * skinPalette.joints[inJoints.x] +
+                weights.y * skinPalette.joints[inJoints.y] +
+                weights.z * skinPalette.joints[inJoints.z] +
+                weights.w * skinPalette.joints[inJoints.w];
+    vec3 pos = (skin * vec4(inPos, 1.0)).xyz;
+    mat3 skinBasis = mat3(skin);
+    float skinDet = determinant(skinBasis);
+    vec3 deformedNormal = abs(skinDet) > 1e-12 ? transpose(inverse(skinBasis)) * inNormal : skinBasis * inNormal;
+    vec3 baseNormal = dot(deformedNormal,deformedNormal) > 1e-20 ? normalize(deformedNormal) :
+                      (dot(inNormal,inNormal)>1e-20 ? normalize(inNormal) : vec3(0,1,0));
+#else
     vec3 pos = mix(inPos, inOldPos, mode2.y);
     vec3 baseNormal = mode2.y != 0.0 ? normalize(mix(inNormal, inOldNormal, mode2.y)) : inNormal;
+#endif
     for (int i = 0; i < 2; ++i) {
         int type = int(deforms[i].a.x + 0.5);
         if (type == 1) {

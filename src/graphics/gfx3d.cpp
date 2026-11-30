@@ -74,6 +74,37 @@ Vec3 transformPoint(const Mat4 &m, const Vec3 &p) {
     return {out[0] / w, out[1] / w, out[2] / w};
 }
 
+bool validSkinMesh(const std::vector<Vertex>& vertices,const std::vector<uint32_t>& indices,
+                   const std::vector<SkinInfluence>& influences,size_t jointCount){
+    if(!jointCount||jointCount>kMaxSkinJoints||vertices.empty()||vertices.size()>1000000||
+       indices.empty()||indices.size()>3000000||indices.size()%3||influences.size()!=vertices.size())return false;
+    for(auto i:indices)if(i>=vertices.size())return false;
+    for(const auto& v:vertices){
+        for(float x:v.pos)if(!std::isfinite(x))return false;
+        for(float x:v.normal)if(!std::isfinite(x))return false;
+    }
+    for(const auto& v:influences){
+        double sum=0;
+        for(size_t i=0;i<4;++i){
+            if(v.joints[i]>=jointCount||!std::isfinite(v.weights[i])||v.weights[i]<0||v.weights[i]>1)return false;
+            sum+=v.weights[i];
+        }
+        if(std::abs(sum-1)>1e-5)return false;
+    }
+    return true;
+}
+bool validSkinPalette(const std::vector<Mat4>& matrices,size_t jointCount){
+    if(!jointCount||jointCount>kMaxSkinJoints||matrices.size()!=jointCount)return false;
+    for(const auto& m:matrices){
+        for(float x:m)if(!std::isfinite(x))return false;
+        if(m[3]!=0||m[7]!=0||m[11]!=0||m[15]!=1)return false;
+        double a=m[0],b=m[4],c=m[8],d=m[1],e=m[5],f=m[9],g=m[2],h=m[6],i=m[10];
+        double det=a*(e*i-f*h)-b*(d*i-f*g)+c*(d*h-e*g);
+        if(!std::isfinite(det)||det==0)return false;
+    }
+    return true;
+}
+
 float evaluate(const Wave &wave, float time) {
     // Must match wave() in the backend's vertex shader.
     constexpr float kTau = 6.28318530718f;
