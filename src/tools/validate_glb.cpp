@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "world/visibility.h"
+#include "assets/skinned_glb.h"
 #include "world/scene_lights.h"
 #include "viewer/scene_viewer.h"
 #include "collision/collision_world.h"
@@ -14,8 +15,8 @@
 #include <cmath>
 int main(int argc,char **argv){
     const std::string_view cmd=argc>1?argv[1]:"";
-    if(!((argc==3&&(cmd=="--validate-glb"||cmd=="--inspect-world"||cmd=="--inspect-lightmaps"||cmd=="--inspect-lights"||cmd=="--inspect-spawn"||cmd=="--inspect-collision"))||(argc==6&&cmd=="--locate-room")||(argc==4&&cmd=="--connected-rooms")||(argc==9&&(cmd=="--visible-rooms"||cmd=="--collision-box"||cmd=="--collision-segment"))||(argc==10&&cmd=="--collision-ray")||(argc==10&&cmd=="--sweep-sphere")||(argc==13&&cmd=="--sweep-capsule")||(argc==9&&cmd=="--simulate-character"))){
-        std::cerr<<"Usage: retrogiva-tool [--validate-glb|--inspect-world|--inspect-lightmaps|--inspect-lights|--inspect-spawn|--inspect-collision] file.glb or --locate-room file.glb x y z or --connected-rooms file.glb room_id or --visible-rooms file.glb x y z dx dy dz or --collision-box file.glb minx miny minz maxx maxy maxz or --collision-segment file.glb ax ay az bx by bz or --collision-ray file.glb x y z dx dy dz distance or --sweep-sphere file.glb x y z radius dx dy dz or --sweep-capsule file.glb ax ay az bx by bz radius dx dy dz or --simulate-character file.glb x y z inputX inputZ ticks\n";return 2;
+    if(!((argc==3&&(cmd=="--inspect-skin"||cmd=="--validate-glb"||cmd=="--inspect-world"||cmd=="--inspect-lightmaps"||cmd=="--inspect-lights"||cmd=="--inspect-spawn"||cmd=="--inspect-collision"))||(argc==6&&cmd=="--locate-room")||(argc==4&&cmd=="--connected-rooms")||(argc==9&&(cmd=="--visible-rooms"||cmd=="--collision-box"||cmd=="--collision-segment"))||(argc==10&&cmd=="--collision-ray")||(argc==10&&cmd=="--sweep-sphere")||(argc==13&&cmd=="--sweep-capsule")||(argc==9&&cmd=="--simulate-character"))){
+        std::cerr<<"Usage: retrogiva-tool [--inspect-skin|--validate-glb|--inspect-world|--inspect-lightmaps|--inspect-lights|--inspect-spawn|--inspect-collision] file.glb or --locate-room file.glb x y z or --connected-rooms file.glb room_id or --visible-rooms file.glb x y z dx dy dz or --collision-box file.glb minx miny minz maxx maxy maxz or --collision-segment file.glb ax ay az bx by bz or --collision-ray file.glb x y z dx dy dz distance or --sweep-sphere file.glb x y z radius dx dy dz or --sweep-capsule file.glb ax ay az bx by bz radius dx dy dz or --simulate-character file.glb x y z inputX inputZ ticks\n";return 2;
     }
     std::ifstream in(std::filesystem::path(argv[2]),std::ios::binary|std::ios::ate);
     if(!in){std::cerr<<"Cannot open asset\n";return 1;}
@@ -24,6 +25,13 @@ int main(int argc,char **argv){
     std::vector<uint8_t> bytes(static_cast<size_t>(size));
     in.seekg(0);if(!in.read(reinterpret_cast<char*>(bytes.data()),static_cast<std::streamsize>(bytes.size()))){std::cerr<<"Read failed\n";return 1;}
     retrogiva::assets::StaticAsset asset;std::string error;
+    if(cmd=="--inspect-skin"){
+        retrogiva::assets::SkinnedAsset skin;
+        if(!retrogiva::assets::importSkinnedGlb(bytes,skin,error)){std::cerr<<error<<'\n';return 1;}
+        std::cout<<"SKIN PASS skins="<<skin.skins.size()<<" nodes="<<skin.nodes.size()<<" meshes="<<skin.geometry.meshes.size()<<'\n';
+        for(size_t i=0;i<skin.skins.size();++i)std::cout<<"SKIN index="<<i<<" joints="<<skin.skins[i].joints.size()<<'\n';
+        return 0;
+    }
     if(!retrogiva::assets::importStaticAsset(bytes,asset,error)){std::cerr<<error<<'\n';return 1;}
     if(cmd=="--simulate-character"){
         using namespace retrogiva::collision;

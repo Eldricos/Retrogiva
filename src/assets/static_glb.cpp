@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "assets/gltf.h"
+#include "assets/skinned_glb.h"
 #include "cgltf.h"
 #include <algorithm>
 #include <bit>
@@ -50,7 +51,7 @@ bool finiteValues(const Reader &r,size_t i,float *out,size_t n){
     for(size_t c=0;c<n;++c){out[c]=r.value(i,c);if(!std::isfinite(out[c]))return false;}return true;
 }
 }
-bool importStaticGlb(std::span<const uint8_t> bytes,StaticGeometry &out,std::string &error){
+bool importGeometry(std::span<const uint8_t> bytes,StaticGeometry &out,std::string &error,bool allowSkin){
     out={};error.clear();
     auto fail=[&](const char *m){error=m;return false;};
     if(bytes.size()<20||bytes.size()>maxBytes||std::memcmp(bytes.data(),"glTF",4)!=0||
@@ -66,7 +67,7 @@ bool importStaticGlb(std::span<const uint8_t> bytes,StaticGeometry &out,std::str
         if(!ext||(std::strcmp(ext,"KHR_materials_unlit")&&std::strcmp(ext,"KHR_materials_emissive_strength")))
             return fail("Required glTF extensions unsupported");
     }
-    if(d->skins_count)return fail("Skinned geometry unsupported");
+    if(d->skins_count&&!allowSkin)return fail("Skinned geometry unsupported");
     if(d->buffers_count!=1||d->buffers[0].uri||!d->bin||d->buffers[0].size>d->bin_size||
        d->bin_size-d->buffers[0].size>3)return fail("Expected one embedded GLB buffer");
     if(!d->meshes_count||d->meshes_count>maxPrimitives)return fail("Mesh count outside limits");
@@ -89,7 +90,7 @@ bool importStaticGlb(std::span<const uint8_t> bytes,StaticGeometry &out,std::str
                 else if(a.type==cgltf_attribute_type_texcoord&&a.index==0)slot=&uv;
                 else if(a.type==cgltf_attribute_type_texcoord&&a.index==1)slot=&uv2;
                 else if(a.type==cgltf_attribute_type_color&&a.index==0)slot=&color;
-                else if(a.type==cgltf_attribute_type_joints||a.type==cgltf_attribute_type_weights)return fail("Skin attributes unsupported");
+                else if((a.type==cgltf_attribute_type_joints||a.type==cgltf_attribute_type_weights)&&!allowSkin)return fail("Skin attributes unsupported");
                 if(slot){if(*slot||!a.data)return fail("Duplicate or missing attribute");*slot=a.data;}
             }
             Reader rp,rn,rt,rt2,rc,ri;
@@ -138,5 +139,8 @@ bool importStaticGlb(std::span<const uint8_t> bytes,StaticGeometry &out,std::str
         result.meshes.push_back(std::move(mesh));
     }
     out=std::move(result);return true;
+}
+bool importStaticGlb(std::span<const uint8_t> bytes,StaticGeometry &out,std::string &error){
+    return importGeometry(bytes,out,error,false);
 }
 }
