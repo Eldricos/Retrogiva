@@ -41,3 +41,6 @@ Use only the successful scanned retrogiva-m5-windows-x64 artifact. Both diagnost
 
 ## M6.4 GPU skinning verification
 Use only the final scanned Windows artifact from successful package-security. Run `./retrogiva.exe --gpu-skin-verify` in extracted directory; expect three SKIN_MODE lines with 4096 pixels, zero mismatches, nonblank lit counts, then GPU_SKIN_VERIFY PASS. Also run --gpu-verify to check unchanged static framebuffer path. Report GPU/driver and console lines. No physical GPU execution in CI. Do not bypass security warnings.
+
+## M6.6 animated character
+Use final scanned retrogiva-m6-windows-x64. Run `./retrogiva.exe --gpu-skin-verify` and `./retrogiva.exe --character walk-diagnostic.glb avatar.glb`. WASD walk, B first/third, R reset, T logs ANIM and WALK. Check visible explorer, idle/walk transitions, facing travel, blocked movement returns idle, falling Air, return to idle, no model visible in first person. Camera framing remains M6.7. Report glitches and logs; no need for full M5 retest. No bypass of warnings.

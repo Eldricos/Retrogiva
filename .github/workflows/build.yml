@@ -60,6 +60,11 @@ jobs:
         with:
           name: retrogiva-m5-walk-scene
           path: generated
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: runner.os == 'Windows' && matrix.config == 'Release' && matrix.headless == 'OFF' && github.event_name != 'pull_request'
+        with:
+          name: retrogiva-m6-avatar
+          path: generated
       - name: Prepare Windows candidate and check Defender if available
         if: runner.os == 'Windows' && matrix.config == 'Release' && matrix.headless == 'OFF' && github.event_name != 'pull_request'
         shell: pwsh
@@ -128,6 +133,19 @@ jobs:
             generated/walk-diagnostic.glb
             generated/walk-diagnostic.blend
             generated/walk-collision.txt
+          if-no-files-found: error
+      - name: Generate and validate M6 animated avatar
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/generate_avatar.py generated/avatar.glb
+          exporter-build/retrogiva-tool --inspect-skin generated/avatar.glb
+          exporter-build/retrogiva-tool --validate-avatar generated/avatar.glb | grep -Fx 'AVATAR PASS frames=180 clips=3'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: github.event_name != 'pull_request'
+        with:
+          name: retrogiva-m6-avatar
+          path: generated/avatar.glb
           if-no-files-found: error
       - name: Verify tessellated diagnostic surfaces
         run: |
@@ -222,6 +240,6 @@ jobs:
           python3 scripts/scan-package.py candidate "$db"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: retrogiva-m5-windows-x64
+          name: retrogiva-m6-windows-x64
           path: candidate/
           if-no-files-found: error

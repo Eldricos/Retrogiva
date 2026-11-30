@@ -3,6 +3,7 @@
 #include "assets/skinned_glb.h"
 #include "world/scene_lights.h"
 #include "viewer/scene_viewer.h"
+#include "viewer/avatar.h"
 #include "collision/collision_world.h"
 #include "collision/bvh.h"
 #include "collision/sweep.h"
@@ -15,8 +16,8 @@
 #include <cmath>
 int main(int argc,char **argv){
     const std::string_view cmd=argc>1?argv[1]:"";
-    if(!((argc==3&&(cmd=="--inspect-skin"||cmd=="--validate-glb"||cmd=="--inspect-world"||cmd=="--inspect-lightmaps"||cmd=="--inspect-lights"||cmd=="--inspect-spawn"||cmd=="--inspect-collision"))||(argc==6&&cmd=="--locate-room")||(argc==4&&cmd=="--connected-rooms")||(argc==9&&(cmd=="--visible-rooms"||cmd=="--collision-box"||cmd=="--collision-segment"))||(argc==10&&cmd=="--collision-ray")||(argc==10&&cmd=="--sweep-sphere")||(argc==13&&cmd=="--sweep-capsule")||(argc==9&&cmd=="--simulate-character"))){
-        std::cerr<<"Usage: retrogiva-tool [--inspect-skin|--validate-glb|--inspect-world|--inspect-lightmaps|--inspect-lights|--inspect-spawn|--inspect-collision] file.glb or --locate-room file.glb x y z or --connected-rooms file.glb room_id or --visible-rooms file.glb x y z dx dy dz or --collision-box file.glb minx miny minz maxx maxy maxz or --collision-segment file.glb ax ay az bx by bz or --collision-ray file.glb x y z dx dy dz distance or --sweep-sphere file.glb x y z radius dx dy dz or --sweep-capsule file.glb ax ay az bx by bz radius dx dy dz or --simulate-character file.glb x y z inputX inputZ ticks\n";return 2;
+    if(!((argc==3&&(cmd=="--validate-avatar"||cmd=="--inspect-skin"||cmd=="--validate-glb"||cmd=="--inspect-world"||cmd=="--inspect-lightmaps"||cmd=="--inspect-lights"||cmd=="--inspect-spawn"||cmd=="--inspect-collision"))||(argc==6&&cmd=="--locate-room")||(argc==4&&cmd=="--connected-rooms")||(argc==9&&(cmd=="--visible-rooms"||cmd=="--collision-box"||cmd=="--collision-segment"))||(argc==10&&cmd=="--collision-ray")||(argc==10&&cmd=="--sweep-sphere")||(argc==13&&cmd=="--sweep-capsule")||(argc==9&&cmd=="--simulate-character"))){
+        std::cerr<<"Usage: retrogiva-tool [--validate-avatar|--inspect-skin|--validate-glb|--inspect-world|--inspect-lightmaps|--inspect-lights|--inspect-spawn|--inspect-collision] file.glb or --locate-room file.glb x y z or --connected-rooms file.glb room_id or --visible-rooms file.glb x y z dx dy dz or --collision-box file.glb minx miny minz maxx maxy maxz or --collision-segment file.glb ax ay az bx by bz or --collision-ray file.glb x y z dx dy dz distance or --sweep-sphere file.glb x y z radius dx dy dz or --sweep-capsule file.glb ax ay az bx by bz radius dx dy dz or --simulate-character file.glb x y z inputX inputZ ticks\n";return 2;
     }
     std::ifstream in(std::filesystem::path(argv[2]),std::ios::binary|std::ios::ate);
     if(!in){std::cerr<<"Cannot open asset\n";return 1;}
@@ -25,6 +26,27 @@ int main(int argc,char **argv){
     std::vector<uint8_t> bytes(static_cast<size_t>(size));
     in.seekg(0);if(!in.read(reinterpret_cast<char*>(bytes.data()),static_cast<std::streamsize>(bytes.size()))){std::cerr<<"Read failed\n";return 1;}
     retrogiva::assets::StaticAsset asset;std::string error;
+    if(cmd=="--validate-avatar"){
+        using namespace retrogiva::viewer;
+        AvatarAsset a;AvatarMotion m;
+        if(!loadAvatar(argv[2],a,error)||!m.reset(a,0,error)){std::cerr<<error<<'\n';return 1;}
+        retrogiva::collision::CharacterState before,after;before.grounded=after.grounded=true;
+        retrogiva::collision::CharacterReport report;report.ticks=2;
+        for(int i=0;i<180;++i){
+            before=after;after.grounded=i<120||i>=150;
+            if(i>=30&&i<120)after.feet[2]-=3.5f/60;
+            if(!m.update(before,after,report,1./60,error)){std::cerr<<error<<'\n';return 1;}
+            retrogiva::assets::EvaluatedPose pose;
+            if(!retrogiva::assets::evaluatePose(a.rig,m.animation().pose(),pose,error)){std::cerr<<error<<'\n';return 1;}
+            for(size_t k=0;k<a.rig.nodes.size();++k)if(a.rig.nodes[k].skin>=0){
+                retrogiva::assets::JointPalette p;
+                if(!retrogiva::assets::buildJointPalette(a.rig,pose,k,p,error)||!reluva::gfx::validSkinPalette(p.matrices,p.matrices.size())){std::cerr<<"Invalid avatar palette "<<error<<'\n';return 1;}
+            }
+            auto expected=i>=120&&i<150?Motion::air:i>=30&&i<120?Motion::walk:Motion::idle;
+            if(m.motion()!=expected){std::cerr<<"Unexpected motion state\n";return 1;}
+        }
+        std::cout<<"AVATAR PASS frames=180 clips="<<a.rig.clips.size()<<'\n';return 0;
+    }
     if(cmd=="--inspect-skin"){
         retrogiva::assets::SkinnedAsset skin;
         if(!retrogiva::assets::importSkinnedGlb(bytes,skin,error)){std::cerr<<error<<'\n';return 1;}

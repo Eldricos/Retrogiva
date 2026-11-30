@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "viewer/scene_viewer.h"
+#include "viewer/avatar.h"
 #include "collision/character.h"
 #include "collision/camera.h"
 #include <cmath>
@@ -12,9 +13,12 @@
 #include <chrono>
 #include <iomanip>
 namespace retrogiva::viewer {
-int run(const std::filesystem::path &path,bool walkMode){
+int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::path& avatarPath){
     assets::StaticAsset a;std::string error;
     if(!load(path,a,error)){std::cerr<<error<<'\n';return 1;}
+    AvatarAsset avatar;AvatarMotion avatarMotion;
+    const bool animated=!avatarPath.empty();
+    if(animated&&(!walkMode||!loadAvatar(avatarPath,avatar,error))){std::cerr<<"AVATAR ERROR "<<error<<'\n';return 1;}
     for(const auto &w:a.surfaces.warnings)std::cout<<"WARNING "<<w<<'\n';
     world::IndoorWorld indoor;
     bool worldValid=world::build(a.scene,indoor,error);
@@ -43,6 +47,8 @@ int run(const std::filesystem::path &path,bool walkMode){
     Resources res(*r);
     if(!res.upload(a,error)){std::cerr<<error<<'\n';return 1;}
     std::cout<<"SCENE PASS GPU="<<r->deviceName()<<" meshes="<<res.meshCount()<<" textures="<<res.textureCount()<<" primitives="<<res.instances()<<" objects="<<a.scene.objects.size()<<'\n';
+    AvatarResources avatarRes(*r);
+    if(animated&&!avatarRes.upload(avatar,error)){std::cerr<<"AVATAR ERROR "<<error<<'\n';return 1;}
     auto cam=cameraFor(a.scene);auto display=config.display;sys.setDisplayOptions(display);
     collision::CharacterController player;
     collision::CameraState boom;
@@ -52,7 +58,7 @@ int run(const std::filesystem::path &path,bool walkMode){
     auto resetPlayer=[&](){
         auto feet=cam.home;feet[1]-=1.6f;
         boom={};movement={};cameraResult={};
-        return player.reset({},feet);
+        return player.reset({},feet)&&(!animated||avatarMotion.reset(avatar,cam.homeYaw,error));
     };
     if(walkMode&&!resetPlayer()){std::cerr<<"Invalid character spawn\n";return 1;}
     const auto initial=cam.forward();
@@ -107,8 +113,10 @@ int run(const std::filesystem::path &path,bool walkMode){
         if(walkMode){
             const float f=float(w)-float(s),side=float(d)-float(l);
             collision::CharacterInput input{std::sin(cam.yaw)*f+std::cos(cam.yaw)*side,-std::cos(cam.yaw)*f+std::sin(cam.yaw)*side};
+            auto before=player.state();
             movement={};
             if(!player.advance(collisionTree,input,dt,&movement)){std::cerr<<"Character simulation failed\n";return 1;}
+            if(animated&&!avatarMotion.update(before,player.state(),movement,dt,error)){std::cerr<<"ANIMATION ERROR "<<error<<'\n';return 1;}
             auto anchor=player.state().feet;anchor[1]+=1.6f;
             cam.eye=anchor;
             if(thirdPerson){
@@ -136,6 +144,13 @@ int run(const std::filesystem::path &path,bool walkMode){
         auto queueStart=Clock::now();
         auto draws=res.draws(cam.eye,cam.forward(),float(now-start)/1000,f,lightmaps,cull,mask,
             dynamicLights?std::span<const world::SceneLight>(authoredLights):std::span<const world::SceneLight>{},&indoor,&activeLights);
+        bool showAvatar=animated&&thirdPerson&&cameraResult.distance>.45;
+        if(showAvatar){
+            if(!avatarRes.update(avatar,avatarMotion,player.state().feet,error)){std::cerr<<"AVATAR POSE ERROR "<<error<<'\n';return 1;}
+            auto characterDraws=avatarRes.draws(float(now-start)/1000,f,cull);
+            // Course is opaque; full cross-object transparent ordering deferred.
+            draws.insert(draws.end(),characterDraws.begin(),characterDraws.end());
+        }
         auto queueEnd=Clock::now();
         r->beginFrame(vp,cam.eye,{24,29,35});
         for(const auto &draw:draws)r->draw(draw);
@@ -144,6 +159,7 @@ int run(const std::filesystem::path &path,bool walkMode){
             if(sampleCount){frameMs=frameSum/sampleCount;queueMs=queueSum/sampleCount;presentMs=presentSum/sampleCount;}
             frameSum=queueSum=presentSum=0;sampleCount=0;
             if(reportTiming&&walkMode)std::cout<<"WALK mode="<<(thirdPerson?"third":"first")<<" feet="<<player.state().feet[0]<<","<<player.state().feet[1]<<","<<player.state().feet[2]<<" grounded="<<player.state().grounded<<" blocked="<<movement.blocked<<" stuck="<<movement.stuck<<" boom="<<cameraResult.distance<<" anchorBlocked="<<cameraResult.anchorBlocked<<" obstructed="<<cameraResult.obstructed<<" limit="<<cameraResult.limit<<" radius="<<cameraResult.radiusUsed<<" reducedRadius="<<cameraResult.reducedRadius<<" pitch="<<cam.pitch<<'\n';
+            if(reportTiming&&animated)std::cout<<"ANIM state="<<motionName(avatarMotion.motion())<<" time="<<avatarMotion.animation().playback().time<<" blend="<<avatarMotion.animation().blendWeight()<<" speed="<<avatarMotion.speed()<<" yaw="<<avatarMotion.yaw()<<" visible="<<showAvatar<<'\n';
             if(reportTiming)std::cout<<std::fixed<<std::setprecision(3)<<"SCENE_TIMING fps="<<fps<<" frameMs="<<frameMs<<" queueMs="<<queueMs
                 <<" endFrameMs="<<presentMs<<" nodes="<<visibleNodes<<" draws="<<draws.size()<<" rooms="<<(vis.unrestricted?indoor.rooms.size():vis.rooms.size())
                 <<" vis="<<(optimize?"on":"off")<<" lights="<<(dynamicLights?"on":"off")<<" maps="<<(lightmaps?"on":"off")
@@ -152,7 +168,7 @@ int run(const std::filesystem::path &path,bool walkMode){
                 <<" resolution="<<config.width<<"x"<<config.height<<'\n';
         }
         std::fill(overlay.pixels.begin(),overlay.pixels.end(),uint8_t(0));
-        reluva::font::drawText(overlay,8,8,std::string(walkMode?"RETROGIVA M5.8.1 | ":"RETROGIVA M4.8.1 | ")+std::to_string(fps)+" FPS | DRAWS "+std::to_string(draws.size()),{255,255,255});
+        reluva::font::drawText(overlay,8,8,std::string(animated?"RETROGIVA M6.6 | ":walkMode?"RETROGIVA M5.8.1 | ":"RETROGIVA M4.8.1 | ")+std::to_string(fps)+" FPS | DRAWS "+std::to_string(draws.size()),{255,255,255});
         reluva::font::drawText(overlay,8,21,std::string("M LIGHTMAPS ")+(lightmaps?"ON":"OFF")+" | G FOG "+(fog?"ON":"OFF")+" | C CULL "+(cull?"ON":"OFF"),{255,220,160});
         const auto *room=indoor.find(currentRoom);
         reluva::font::drawText(overlay,8,34,std::string("ROOM ")+(worldValid?(room?room->name:"OUTSIDE"):"INVALID WORLD") ,{255,220,160});
@@ -164,6 +180,7 @@ int run(const std::filesystem::path &path,bool walkMode){
             reluva::font::drawText(overlay,8,99,std::string(thirdPerson?"THIRD PERSON":"FIRST PERSON")+" | "+(player.state().grounded?"GROUNDED":"AIRBORNE")+" | "+(movement.stuck?"STUCK":movement.blocked?"BLOCKED":"CLEAR"),{255,220,160});
             reluva::font::drawText(overlay,8,112,std::string("BOOM ")+std::to_string(cameraResult.distance)+" | "+(cameraResult.anchorBlocked?"ANCHOR BLOCKED":cameraResult.obstructed?"OBSTRUCTED":"CLEAR"),{255,220,160});
         }
+        if(animated)reluva::font::drawText(overlay,8,125,std::string("ANIM ")+motionName(avatarMotion.motion())+" | "+(showAvatar?"VISIBLE":"HIDDEN"),{255,220,160});
         reluva::font::drawText(overlay,8,config.height-28,walkMode?"WASD WALK / B CAMERA / MOUSE LOOK / R RESET":"WASD FLY / Q E DOWN UP / MOUSE LOOK / R RESET",{255,255,255});
         reluva::font::drawText(overlay,8,config.height-15,"P COLOR / K CAPTURE / U FULLSCREEN / TAB / ESC",{255,255,255});
         if(capture)r->captureNextFrame();

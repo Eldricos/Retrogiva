@@ -17,6 +17,9 @@ Copy-Item "generated/walk-diagnostic.glb" "$dest/walk-diagnostic.glb"
 if ($LASTEXITCODE -ne 0) { throw "Packaged walk asset failed" }
 & "$dest/retrogiva-tool.exe" --inspect-collision "$dest/walk-diagnostic.glb"
 if ($LASTEXITCODE -ne 0) { throw "Packaged walk collision failed" }
+Copy-Item "generated/avatar.glb" "$dest/avatar.glb"
+& "$dest/retrogiva-tool.exe" --validate-avatar "$dest/avatar.glb"
+if ($LASTEXITCODE -ne 0) { throw "Packaged avatar failed" }
 Copy-Item LICENSE "$dest/LICENSE"
 Copy-Item docs/HARDWARE_VALIDATION.md "$dest/README.md"
 Copy-Item docs/M5_ACCEPTANCE.md "$dest/M5_ACCEPTANCE.md"
@@ -82,6 +85,7 @@ if (-not (Test-Path $binary) -or (Get-FileHash $binary -Algorithm SHA256).Hash.T
     tool_sha256=(Get-FileHash "$dest/retrogiva-tool.exe" -Algorithm SHA256).Hash.ToLowerInvariant();
     scene_sha256=(Get-FileHash "$dest/steampunk-diagnostic.glb" -Algorithm SHA256).Hash.ToLowerInvariant();
     walk_scene_sha256=(Get-FileHash "$dest/walk-diagnostic.glb" -Algorithm SHA256).Hash.ToLowerInvariant();
+    avatar_sha256=(Get-FileHash "$dest/avatar.glb" -Algorithm SHA256).Hash.ToLowerInvariant();
     signature_status=$sig.Status.ToString();
     defender_status=$defender; defender_engine=$status.AMEngineVersion; defender_signatures=$status.AntivirusSignatureVersion;
     defender_scan_exit_code=$code; prepared_utc=(Get-Date).ToUniversalTime().ToString("o")
