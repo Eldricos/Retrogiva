@@ -20,6 +20,10 @@ void falling(){
     std::vector<Triangle> t;floor(t);auto b=tree(t);auto p=player({0,3,0});
     run(p,b,{},240);check(p.state().grounded&&near(p.state().feet[1],.002)&&p.state().verticalVelocity==0,"land");
     auto y=p.state().feet[1];run(p,b,{},600);check(near(p.state().feet[1],y,1e-5)&&p.state().grounded,"stable rest");
+    check(near(p.state().feet[1],.002,1e-5),"preserve skin clearance at rest");
+    auto supported=player({0,.002f,0});
+    run(supported,b,{},240);
+    check(near(supported.state().feet[1],.002,1e-5)&&supported.state().verticalVelocity==0,"no grounded gravity drift");
 }
 void walking(){
     std::vector<Triangle> t;floor(t);auto b=tree(t);auto p=player({0,.002f,0});

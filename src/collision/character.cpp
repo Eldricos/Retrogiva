@@ -137,7 +137,11 @@ bool tick(const Bvh& b,const CharacterConfig& c,CharacterState& state,CharacterI
     }
     if(!probe(b,c,s,r))return false;
     double x=input.x,z=input.z,l=std::max(1.,std::hypot(x,z));
-    s.verticalVelocity=std::max(-c.terminalSpeed,s.verticalVelocity-c.gravity*characterTick);
+    // The pre-movement probe already established support and zeroed falling
+    // velocity. Do not consume the skin gap with another gravity increment.
+    // A post-movement probe clears support when walking off a ledge; gravity
+    // resumes on the next fixed tick.
+    if(!s.grounded)s.verticalVelocity=std::max(-c.terminalSpeed,s.verticalVelocity-c.gravity*characterTick);
     D delta{x/l*c.speed*characterTick,s.verticalVelocity*characterTick,z/l*c.speed*characterTick};
     if(!slide(b,c,s,delta,r))return false;
     // Reject any accumulated penetration beyond query tolerance; retain

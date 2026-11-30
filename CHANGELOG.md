@@ -191,3 +191,6 @@
 
 ## 0.1.0-dev — M5.4
 - CPU upright character controller, gravity, grounding, slide/corner constraints, ceiling contact, penetration recovery, fixed-timestep accumulator and native simulation diagnostic. Nine regression tests. M5.3 CI passed; M5.4 pending.
+
+## 0.1.0-dev — M5.4.1
+- Preserve grounded collision clearance by suppressing gravity while support is confirmed; resume falling after leaving support. Strengthen stationary regression; retain Blender assertion. Retry CI pending.

@@ -145,3 +145,6 @@ M5.2 CI 46352357621 all 11 jobs passed, 132/133 tests, 500 analytical ray and 50
 
 ## M5.4
 M5.3 CI 46353990983 all 11 jobs passed, 140/141 tests, seven Python tests, exported sphere/capsule fraction .5 and overlap -.2m, 19 files scanned zero detections. M5.4 adds nine collision_character tests (149/150 expected, 1196 executions), actual Blender floor simulation. No local build or hardware run; CI pending.
+
+## M5.4.1
+CI 46356070423 failed Blender integration before matrix builds: grounded=1, vertical=0, feet Y=-0.79936 instead of -0.79800 (floor -0.8). Shader job passed; matrix and security skipped. Grounded gravity increment consumes skin clearance. Skip gravity while pre-move probe confirms support, strengthen falling test; retain original native assertion and 149/150 expected counts. Retry pending; no local execution.

@@ -47,3 +47,5 @@
 - 026: Sphere/capsule continuous translation via segment-triangle closest features and conservative supporting-plane advancement, bounded iterations with explicit conservative stop, static BVH candidates. No rotating sweeps, exact TOI claims or depenetration. Resting tangent/separating contact ignored; initial penetration reported.
 
 - 027: Kinematic upright capsule with feet anchor, 120Hz fixed simulation, bounded sweep/slide and penetration recovery, feasible contact cone, ground face classification, no external physics dependency. World-space input; camera-relative input and stairs deferred.
+
+- 028: Confirmed ground support suppresses gravity for that tick; post-movement probe clears support on ledges. Maintain skin clearance rather than relaxing the exported floor regression.
