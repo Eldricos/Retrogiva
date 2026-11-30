@@ -188,3 +188,6 @@
 
 ## 0.1.0-dev — M5.3
 - Static overlap and continuous sphere/capsule sweeps, closest contact witnesses, conservative advancement, native queries and eight regression tests. M5.2 CI passed; M5.3 pending.
+
+## 0.1.0-dev — M5.4
+- CPU upright character controller, gravity, grounding, slide/corner constraints, ceiling contact, penetration recovery, fixed-timestep accumulator and native simulation diagnostic. Nine regression tests. M5.3 CI passed; M5.4 pending.

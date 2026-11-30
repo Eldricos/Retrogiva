@@ -142,3 +142,6 @@ M5.1 CI 46350270351 all 11 jobs passed, 126/127 tests, 7 Python tests, 2 collisi
 
 ## M5.3
 M5.2 CI 46352357621 all 11 jobs passed, 132/133 tests, 500 analytical ray and 500 brute-force box checks, mirrored Blender collision distance 1.8m, 19 scanned files zero detections. M5.3 adds eight collision_sweep tests, expected 140/141 (1124 executions), real Blender sphere/capsule hit and initial overlap/miss checks. No local compile or Blender execution; CI pending.
+
+## M5.4
+M5.3 CI 46353990983 all 11 jobs passed, 140/141 tests, seven Python tests, exported sphere/capsule fraction .5 and overlap -.2m, 19 files scanned zero detections. M5.4 adds nine collision_character tests (149/150 expected, 1196 executions), actual Blender floor simulation. No local build or hardware run; CI pending.

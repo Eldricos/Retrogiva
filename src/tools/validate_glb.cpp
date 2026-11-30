@@ -5,6 +5,7 @@
 #include "collision/collision_world.h"
 #include "collision/bvh.h"
 #include "collision/sweep.h"
+#include "collision/character.h"
 #include <iomanip>
 #include <filesystem>
 #include <fstream>
@@ -13,8 +14,8 @@
 #include <cmath>
 int main(int argc,char **argv){
     const std::string_view cmd=argc>1?argv[1]:"";
-    if(!((argc==3&&(cmd=="--validate-glb"||cmd=="--inspect-world"||cmd=="--inspect-lightmaps"||cmd=="--inspect-lights"||cmd=="--inspect-spawn"||cmd=="--inspect-collision"))||(argc==6&&cmd=="--locate-room")||(argc==4&&cmd=="--connected-rooms")||(argc==9&&(cmd=="--visible-rooms"||cmd=="--collision-box"||cmd=="--collision-segment"))||(argc==10&&cmd=="--collision-ray")||(argc==10&&cmd=="--sweep-sphere")||(argc==13&&cmd=="--sweep-capsule"))){
-        std::cerr<<"Usage: retrogiva-tool [--validate-glb|--inspect-world|--inspect-lightmaps|--inspect-lights|--inspect-spawn|--inspect-collision] file.glb or --locate-room file.glb x y z or --connected-rooms file.glb room_id or --visible-rooms file.glb x y z dx dy dz or --collision-box file.glb minx miny minz maxx maxy maxz or --collision-segment file.glb ax ay az bx by bz or --collision-ray file.glb x y z dx dy dz distance or --sweep-sphere file.glb x y z radius dx dy dz or --sweep-capsule file.glb ax ay az bx by bz radius dx dy dz\n";return 2;
+    if(!((argc==3&&(cmd=="--validate-glb"||cmd=="--inspect-world"||cmd=="--inspect-lightmaps"||cmd=="--inspect-lights"||cmd=="--inspect-spawn"||cmd=="--inspect-collision"))||(argc==6&&cmd=="--locate-room")||(argc==4&&cmd=="--connected-rooms")||(argc==9&&(cmd=="--visible-rooms"||cmd=="--collision-box"||cmd=="--collision-segment"))||(argc==10&&cmd=="--collision-ray")||(argc==10&&cmd=="--sweep-sphere")||(argc==13&&cmd=="--sweep-capsule")||(argc==9&&cmd=="--simulate-character"))){
+        std::cerr<<"Usage: retrogiva-tool [--validate-glb|--inspect-world|--inspect-lightmaps|--inspect-lights|--inspect-spawn|--inspect-collision] file.glb or --locate-room file.glb x y z or --connected-rooms file.glb room_id or --visible-rooms file.glb x y z dx dy dz or --collision-box file.glb minx miny minz maxx maxy maxz or --collision-segment file.glb ax ay az bx by bz or --collision-ray file.glb x y z dx dy dz distance or --sweep-sphere file.glb x y z radius dx dy dz or --sweep-capsule file.glb ax ay az bx by bz radius dx dy dz or --simulate-character file.glb x y z inputX inputZ ticks\n";return 2;
     }
     std::ifstream in(std::filesystem::path(argv[2]),std::ios::binary|std::ios::ate);
     if(!in){std::cerr<<"Cannot open asset\n";return 1;}
@@ -24,6 +25,25 @@ int main(int argc,char **argv){
     in.seekg(0);if(!in.read(reinterpret_cast<char*>(bytes.data()),static_cast<std::streamsize>(bytes.size()))){std::cerr<<"Read failed\n";return 1;}
     retrogiva::assets::StaticAsset asset;std::string error;
     if(!retrogiva::assets::importStaticAsset(bytes,asset,error)){std::cerr<<error<<'\n';return 1;}
+    if(cmd=="--simulate-character"){
+        using namespace retrogiva::collision;
+        CollisionWorld world;Bvh bvh;
+        if(!build(asset.scene,world,error)||!bvh.build(world,error)){std::cerr<<error<<'\n';return 1;}
+        float v[5]{};
+        for(int i=0;i<5;++i){
+            std::string_view s=argv[i+3];auto [end,ec]=std::from_chars(s.data(),s.data()+s.size(),v[i]);
+            if(ec!=std::errc{}||end!=s.data()+s.size()||!std::isfinite(v[i])){std::cerr<<"Invalid character input\n";return 2;}
+        }
+        unsigned ticks=0;std::string_view str=argv[8];auto [end,ec]=std::from_chars(str.data(),str.data()+str.size(),ticks);
+        if(ec!=std::errc{}||end!=str.data()+str.size()||ticks>3600){std::cerr<<"Invalid tick count\n";return 2;}
+        CharacterController player;if(!player.reset({}, {v[0],v[1],v[2]})){std::cerr<<"Invalid spawn\n";return 2;}
+        for(unsigned i=0;i<ticks;++i){
+            CharacterReport report;if(!player.advance(bvh,{v[3],v[4]},characterTick,&report)||report.stuck){std::cerr<<"Character simulation blocked by unresolved penetration\n";return 1;}
+        }
+        const auto& s=player.state();
+        std::cout<<std::fixed<<std::setprecision(5)<<"CHARACTER PASS ticks="<<ticks<<" grounded="<<s.grounded
+            <<" feet="<<s.feet[0]<<","<<s.feet[1]<<","<<s.feet[2]<<" vertical="<<s.verticalVelocity<<'\n';return 0;
+    }
     if(cmd=="--sweep-sphere"||cmd=="--sweep-capsule"){
         using namespace retrogiva::collision;
         CollisionWorld world;Bvh bvh;

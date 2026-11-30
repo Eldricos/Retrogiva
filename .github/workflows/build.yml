@@ -130,6 +130,8 @@ jobs:
           grep -Fx 'COLLISION PASS sources=2 triangles=4' generated/collision-report.txt
           grep -Fx 'COLLIDER id=floor_collision room=room_a triangles=2' generated/collision-report.txt
           grep -Fx 'COLLIDER id=floor_collision_b room=room_b triangles=2' generated/collision-report.txt
+          exporter-build/retrogiva-tool --simulate-character generated/collision-smoke.glb 0 1 0 0 0 240 | tee generated/character-report.txt
+          grep -E '^CHARACTER PASS ticks=240 grounded=1 feet=0\.00000,-0\.79800,0\.00000 vertical=0\.00000$' generated/character-report.txt
           exporter-build/retrogiva-tool --sweep-sphere generated/collision-smoke.glb 0 1 0 0.3 0 -3 0 | grep -E '^SWEEP HIT source=floor_collision triangle=[0-9]+ fraction=0\.50000 initial=0 '
           exporter-build/retrogiva-tool --sweep-capsule generated/collision-smoke.glb 2 1 0 2 2 0 0.3 0 -3 0 | grep -E '^SWEEP HIT source=floor_collision_b triangle=[0-9]+ fraction=0\.50000 initial=0 '
           exporter-build/retrogiva-tool --sweep-sphere generated/collision-smoke.glb 0 -0.7 0 0.3 0 1 0 | grep -E '^SWEEP HIT source=floor_collision triangle=[0-9]+ fraction=0\.00000 initial=1 '
