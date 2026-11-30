@@ -40,9 +40,12 @@ int main(){try{
     check(!importEntities(s,out,e)&&out.get()==original&&out->registry.alive(door),"rollback inactive");
     s.nodes[1].metadata.targetNode=2;s.nodes[1].metadata.key="blue";
     check(!importEntities(s,out,e)&&out.get()==original,"rollback conflicting key");
-    s.nodes[1].metadata.key="red";s.nodes[2].world[4]=1;
+    s.nodes[1].metadata.key="red";
+    // Add a component parallel to the first basis column to the second.
+    // Changing world[4] alone merely changes signed scale in this fixture.
+    s.nodes[2].world[5]=1;
     check(!importEntities(s,out,e)&&out.get()==original,"reject shear");
-    s.nodes[2].world=m=reluva::gfx::identity();
+    s.nodes[2].world=reluva::gfx::identity();
     s.nodes[5].metadata.id="door";
     check(!importEntities(s,out,e)&&out.get()==original,"duplicate name");
     s.nodes[5].metadata.id="lift";
