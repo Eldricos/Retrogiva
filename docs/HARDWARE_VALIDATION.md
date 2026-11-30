@@ -47,3 +47,6 @@ Use final scanned retrogiva-m6-windows-x64. Run `./retrogiva.exe --gpu-skin-veri
 
 ## M6.7 focused camera retest
 Use final scanned retrogiva-m6-windows-x64; launch --character walk-diagnostic.glb avatar.glb. T timing on. Under low ceiling, angle high then low; avatar must not fill view from inside, expect CAMERA ADJUSTED and a useful lower viewpoint. Move in/out while holding requested pitch, verify prompt smooth restoration. Back against wall/pillar, orbit, check AUTO FIRST PERSON only when necessary and avatar hidden, restore outside. B manual first/third, R reset. Provide WALK lines with pitch/effectivePitch/adjusted/fallback/boom/limit and ANIM visible. Verify no static/character regression. No need to repeat passed GPU skin check unless renderer changed.
+
+## M6.8 Blender rig diagnostic
+Use final scanned retrogiva-m6-windows-x64, run `./retrogiva-tool.exe --validate-weighted-avatar blender-avatar.glb`, then `./retrogiva.exe --character walk-diagnostic.glb blender-avatar.glb`. Check elbows/knees/ankles bend without disconnected segments, materials appear, idle/walk/air and interrupted transitions work, camera under low ceiling remains usable, B/R work. Compare original avatar.glb if needed. T logs WALK/ANIM. Source Blender file is in separate retrogiva-m6-blender-avatar artifact. No need to repeat prior GPU check unless regression appears.

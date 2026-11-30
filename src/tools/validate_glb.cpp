@@ -16,8 +16,8 @@
 #include <cmath>
 int main(int argc,char **argv){
     const std::string_view cmd=argc>1?argv[1]:"";
-    if(!((argc==3&&(cmd=="--validate-avatar"||cmd=="--inspect-skin"||cmd=="--validate-glb"||cmd=="--inspect-world"||cmd=="--inspect-lightmaps"||cmd=="--inspect-lights"||cmd=="--inspect-spawn"||cmd=="--inspect-collision"))||(argc==6&&cmd=="--locate-room")||(argc==4&&cmd=="--connected-rooms")||(argc==9&&(cmd=="--visible-rooms"||cmd=="--collision-box"||cmd=="--collision-segment"))||(argc==10&&cmd=="--collision-ray")||(argc==10&&cmd=="--sweep-sphere")||(argc==13&&cmd=="--sweep-capsule")||(argc==9&&cmd=="--simulate-character"))){
-        std::cerr<<"Usage: retrogiva-tool [--validate-avatar|--inspect-skin|--validate-glb|--inspect-world|--inspect-lightmaps|--inspect-lights|--inspect-spawn|--inspect-collision] file.glb or --locate-room file.glb x y z or --connected-rooms file.glb room_id or --visible-rooms file.glb x y z dx dy dz or --collision-box file.glb minx miny minz maxx maxy maxz or --collision-segment file.glb ax ay az bx by bz or --collision-ray file.glb x y z dx dy dz distance or --sweep-sphere file.glb x y z radius dx dy dz or --sweep-capsule file.glb ax ay az bx by bz radius dx dy dz or --simulate-character file.glb x y z inputX inputZ ticks\n";return 2;
+    if(!((argc==3&&(cmd=="--validate-weighted-avatar"||cmd=="--validate-avatar"||cmd=="--inspect-skin"||cmd=="--validate-glb"||cmd=="--inspect-world"||cmd=="--inspect-lightmaps"||cmd=="--inspect-lights"||cmd=="--inspect-spawn"||cmd=="--inspect-collision"))||(argc==6&&cmd=="--locate-room")||(argc==4&&cmd=="--connected-rooms")||(argc==9&&(cmd=="--visible-rooms"||cmd=="--collision-box"||cmd=="--collision-segment"))||(argc==10&&cmd=="--collision-ray")||(argc==10&&cmd=="--sweep-sphere")||(argc==13&&cmd=="--sweep-capsule")||(argc==9&&cmd=="--simulate-character"))){
+        std::cerr<<"Usage: retrogiva-tool [--validate-weighted-avatar|--validate-avatar|--inspect-skin|--validate-glb|--inspect-world|--inspect-lightmaps|--inspect-lights|--inspect-spawn|--inspect-collision] file.glb or --locate-room file.glb x y z or --connected-rooms file.glb room_id or --visible-rooms file.glb x y z dx dy dz or --collision-box file.glb minx miny minz maxx maxy maxz or --collision-segment file.glb ax ay az bx by bz or --collision-ray file.glb x y z dx dy dz distance or --sweep-sphere file.glb x y z radius dx dy dz or --sweep-capsule file.glb ax ay az bx by bz radius dx dy dz or --simulate-character file.glb x y z inputX inputZ ticks\n";return 2;
     }
     std::ifstream in(std::filesystem::path(argv[2]),std::ios::binary|std::ios::ate);
     if(!in){std::cerr<<"Cannot open asset\n";return 1;}
@@ -26,6 +26,45 @@ int main(int argc,char **argv){
     std::vector<uint8_t> bytes(static_cast<size_t>(size));
     in.seekg(0);if(!in.read(reinterpret_cast<char*>(bytes.data()),static_cast<std::streamsize>(bytes.size()))){std::cerr<<"Read failed\n";return 1;}
     retrogiva::assets::StaticAsset asset;std::string error;
+    if(cmd=="--validate-weighted-avatar"){
+        using namespace retrogiva::viewer;
+        using namespace retrogiva::assets;
+        using namespace reluva::gfx;
+        AvatarAsset a;
+        if(!loadAvatar(argv[2],a,error)){std::cerr<<error<<'\n';return 1;}
+        size_t meshNode=0;
+        for(size_t k=0;k<a.rig.nodes.size();++k)if(a.rig.nodes[k].skin>=0)meshNode=k;
+        const auto& n=a.rig.nodes[meshNode];
+        const auto& mesh=a.rig.geometry.meshes[size_t(n.mesh)];
+        size_t mixed=0,moved=0,vertices=0;
+        std::vector<LocalPose> local;EvaluatedPose pose;JointPalette bind,animated;
+        defaultLocalPose(a.rig,local);
+        if(!evaluatePose(a.rig,local,pose,error)||!buildJointPalette(a.rig,pose,meshNode,bind,error)){
+            std::cerr<<error<<'\n';return 1;
+        }
+        for(const auto& m:bind.matrices)for(size_t j=0;j<16;++j)
+            if(std::abs(m[j]-identity()[j])>.002f){std::cerr<<"Nonidentity rest palette\n";return 1;}
+        if(!sampleClip(a.rig,a.walk,a.rig.clips[a.walk].duration*.25,Playback::clamp,local,error)||
+           !evaluatePose(a.rig,local,pose,error)||!buildJointPalette(a.rig,pose,meshNode,animated,error)){
+            std::cerr<<error<<'\n';return 1;
+        }
+        for(size_t p=0;p<mesh.primitives.size();++p){
+            const auto& prim=mesh.primitives[p];const auto& influences=a.rig.influences[size_t(n.mesh)][p];
+            if(!validSkinMesh(prim.vertices,prim.indices,influences,animated.matrices.size()))return 1;
+            for(size_t i=0;i<prim.vertices.size();++i){
+                ++vertices;const auto& inf=influences[i];unsigned count=0;
+                Vec3 src{prim.vertices[i].pos[0],prim.vertices[i].pos[1],prim.vertices[i].pos[2]},dst{};
+                for(size_t j=0;j<4;++j)if(inf.weights[j]>1e-5f){
+                    ++count;auto q=transformPoint(animated.matrices[inf.joints[j]],src);
+                    for(size_t k=0;k<3;++k)dst[k]+=q[k]*inf.weights[j];
+                }
+                if(count>1){++mixed;if(std::hypot(dst[0]-src[0],dst[1]-src[1],dst[2]-src[2])>.005f)++moved;}
+            }
+        }
+        if(!mixed||!moved){std::cerr<<"Missing animated multi-joint vertices\n";return 1;}
+        std::cout<<"WEIGHTED AVATAR PASS vertices="<<vertices<<" mixed="<<mixed<<" moved="<<moved<<" joints="<<animated.matrices.size()<<'\n';
+        return 0;
+    }
     if(cmd=="--validate-avatar"){
         using namespace retrogiva::viewer;
         AvatarAsset a;AvatarMotion m;

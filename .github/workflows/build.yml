@@ -65,6 +65,11 @@ jobs:
         with:
           name: retrogiva-m6-avatar
           path: generated
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: runner.os == 'Windows' && matrix.config == 'Release' && matrix.headless == 'OFF' && github.event_name != 'pull_request'
+        with:
+          name: retrogiva-m6-blender-avatar
+          path: generated
       - name: Prepare Windows candidate and check Defender if available
         if: runner.os == 'Windows' && matrix.config == 'Release' && matrix.headless == 'OFF' && github.event_name != 'pull_request'
         shell: pwsh
@@ -146,6 +151,23 @@ jobs:
         with:
           name: retrogiva-m6-avatar
           path: generated/avatar.glb
+          if-no-files-found: error
+      - name: Generate and validate Blender animated diagnostic
+        shell: bash
+        run: |
+          set -euo pipefail
+          blender --background --factory-startup --python-exit-code 1 --python tools/blender/generate_animated_avatar.py -- generated/blender-avatar.glb
+          exporter-build/retrogiva-tool --inspect-skin generated/blender-avatar.glb | tee generated/blender-avatar-report.txt
+          exporter-build/retrogiva-tool --validate-avatar generated/blender-avatar.glb | grep -Fx 'AVATAR PASS frames=180 clips=3'
+          exporter-build/retrogiva-tool --validate-weighted-avatar generated/blender-avatar.glb
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: github.event_name != 'pull_request'
+        with:
+          name: retrogiva-m6-blender-avatar
+          path: |
+            generated/blender-avatar.glb
+            generated/blender-avatar.blend
+            generated/blender-avatar-report.txt
           if-no-files-found: error
       - name: Verify tessellated diagnostic surfaces
         run: |
