@@ -41,3 +41,5 @@
 - 023: Accept M4 indoor world functionality on owner checklist and corrected M4.8.1 lighting/benchmark evidence; GPU_VERIFY output not supplied, carry into next hardware session. Keep optimization opt-in; M5 next. See M4_ACCEPTANCE.md.
 
 - 024: Explicit static collision helpers expanded into CPU world-space two-sided triangles with source provenance and AABBs; no automatic render mesh collision or legacy BSP dependency. Empty world valid, strict transactional validation. Spatial queries and movement deferred.
+
+- 025: Static owning BVH snapshot, median centroid split, eight-triangle leaves, broad-phase AABB candidates and finite two-sided nearest ray/segment queries with stable source IDs. No external physics library or dynamic refitting. Coplanar and zero-length policy explicit; sweeps next.

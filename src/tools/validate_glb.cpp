@@ -3,6 +3,7 @@
 #include "world/scene_lights.h"
 #include "viewer/scene_viewer.h"
 #include "collision/collision_world.h"
+#include "collision/bvh.h"
 #include <iomanip>
 #include <filesystem>
 #include <fstream>
@@ -11,8 +12,8 @@
 #include <cmath>
 int main(int argc,char **argv){
     const std::string_view cmd=argc>1?argv[1]:"";
-    if(!((argc==3&&(cmd=="--validate-glb"||cmd=="--inspect-world"||cmd=="--inspect-lightmaps"||cmd=="--inspect-lights"||cmd=="--inspect-spawn"||cmd=="--inspect-collision"))||(argc==6&&cmd=="--locate-room")||(argc==4&&cmd=="--connected-rooms")||(argc==9&&cmd=="--visible-rooms"))){
-        std::cerr<<"Usage: retrogiva-tool [--validate-glb|--inspect-world|--inspect-lightmaps|--inspect-lights|--inspect-spawn|--inspect-collision] file.glb or --locate-room file.glb x y z or --connected-rooms file.glb room_id or --visible-rooms file.glb x y z dx dy dz\n";return 2;
+    if(!((argc==3&&(cmd=="--validate-glb"||cmd=="--inspect-world"||cmd=="--inspect-lightmaps"||cmd=="--inspect-lights"||cmd=="--inspect-spawn"||cmd=="--inspect-collision"))||(argc==6&&cmd=="--locate-room")||(argc==4&&cmd=="--connected-rooms")||(argc==9&&(cmd=="--visible-rooms"||cmd=="--collision-box"||cmd=="--collision-segment"))||(argc==10&&cmd=="--collision-ray"))){
+        std::cerr<<"Usage: retrogiva-tool [--validate-glb|--inspect-world|--inspect-lightmaps|--inspect-lights|--inspect-spawn|--inspect-collision] file.glb or --locate-room file.glb x y z or --connected-rooms file.glb room_id or --visible-rooms file.glb x y z dx dy dz or --collision-box file.glb minx miny minz maxx maxy maxz or --collision-segment file.glb ax ay az bx by bz or --collision-ray file.glb x y z dx dy dz distance\n";return 2;
     }
     std::ifstream in(std::filesystem::path(argv[2]),std::ios::binary|std::ios::ate);
     if(!in){std::cerr<<"Cannot open asset\n";return 1;}
@@ -22,6 +23,35 @@ int main(int argc,char **argv){
     in.seekg(0);if(!in.read(reinterpret_cast<char*>(bytes.data()),static_cast<std::streamsize>(bytes.size()))){std::cerr<<"Read failed\n";return 1;}
     retrogiva::assets::StaticAsset asset;std::string error;
     if(!retrogiva::assets::importStaticAsset(bytes,asset,error)){std::cerr<<error<<'\n';return 1;}
+    if(cmd=="--collision-box"||cmd=="--collision-segment"||cmd=="--collision-ray"){
+        using namespace retrogiva::collision;
+        CollisionWorld world;Bvh bvh;
+        if(!build(asset.scene,world,error)||!bvh.build(world,error)){std::cerr<<error<<'\n';return 1;}
+        Vec3 a{},b{};double limit=0;
+        for(int i=0;i<6;++i){
+            std::string_view s=argv[i+3];float& v=i<3?a[i]:b[i-3];
+            auto [end,ec]=std::from_chars(s.data(),s.data()+s.size(),v);
+            if(ec!=std::errc{}||end!=s.data()+s.size()||!std::isfinite(v)){std::cerr<<"Invalid query coordinate\n";return 2;}
+        }
+        if(cmd=="--collision-ray"){
+            std::string_view s=argv[9];auto [end,ec]=std::from_chars(s.data(),s.data()+s.size(),limit);
+            if(ec!=std::errc{}||end!=s.data()+s.size()||!std::isfinite(limit)){std::cerr<<"Invalid ray distance\n";return 2;}
+        }
+        QueryStats stats;
+        if(cmd=="--collision-box"){
+            std::vector<size_t> ids;if(!bvh.overlap({a,b},ids,&stats)){std::cerr<<"Invalid box\n";return 2;}
+            std::cout<<"BOX PASS candidates="<<ids.size()<<'\n';
+            for(auto id:ids)std::cout<<"CANDIDATE triangle="<<id<<" source="<<world.sources[bvh.triangle(id)->source].id<<'\n';
+        }else{
+            std::optional<RayHit> h;
+            bool ok=cmd=="--collision-ray"?bvh.raycast(a,b,limit,h,&stats):bvh.segment(a,b,h,&stats);
+            if(!ok){std::cerr<<"Invalid ray or segment\n";return 2;}
+            if(h)std::cout<<std::fixed<<std::setprecision(5)<<"HIT source="<<world.sources[h->source].id<<" triangle="<<h->triangle<<" distance="<<h->distance
+                <<" position="<<h->position[0]<<","<<h->position[1]<<","<<h->position[2]<<" normal="<<h->normal[0]<<","<<h->normal[1]<<","<<h->normal[2]<<'\n';
+            else std::cout<<"MISS\n";
+        }
+        std::cout<<"BVH nodes="<<bvh.nodeCount()<<" visited="<<stats.visitedNodes<<" tested="<<stats.testedTriangles<<'\n';return 0;
+    }
     if(cmd=="--inspect-collision"){
         retrogiva::collision::CollisionWorld world;
         if(!retrogiva::collision::build(asset.scene,world,error)){std::cerr<<error<<'\n';return 1;}

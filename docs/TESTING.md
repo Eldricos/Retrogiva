@@ -136,3 +136,6 @@ CI 46348434491 all eleven jobs passed; 121/122 tests, seven Python tests, 19 sca
 
 ## M5.1
 Add collision_world extraction/transforms/empty/invalid/budget tests, expected 126 headless/127 full (1012 executions), seven Python tests. Blender shared mirrored plane fixture expects 2 sources/4 triangles; M4 diagnostic remains empty. Existing package/security gates retained. No local build or Blender run; CI pending.
+
+## M5.2
+M5.1 CI 46350270351 all 11 jobs passed, 126/127 tests, 7 Python tests, 2 collision sources/4 triangles; M4 empty collision world; 19 files scanned zero detections. M5.2 adds six collision_bvh tests (132/133 expected, 1060 executions), 500 analytical ray and brute-force AABB comparisons and actual Blender native ray/segment/box assertions. No local build yet; CI pending.

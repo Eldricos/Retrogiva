@@ -130,6 +130,11 @@ jobs:
           grep -Fx 'COLLISION PASS sources=2 triangles=4' generated/collision-report.txt
           grep -Fx 'COLLIDER id=floor_collision room=room_a triangles=2' generated/collision-report.txt
           grep -Fx 'COLLIDER id=floor_collision_b room=room_b triangles=2' generated/collision-report.txt
+          exporter-build/retrogiva-tool --collision-ray generated/collision-smoke.glb 0 1 0 0 -1 0 3 | tee generated/collision-ray.txt
+          grep -E '^HIT source=floor_collision triangle=[0-9]+ distance=1\.80000 ' generated/collision-ray.txt
+          exporter-build/retrogiva-tool --collision-segment generated/collision-smoke.glb 2 1 0 2 -1 0 | grep -E '^HIT source=floor_collision_b triangle=[0-9]+ distance=1\.80000 '
+          exporter-build/retrogiva-tool --collision-ray generated/collision-smoke.glb 0 1 0 0 1 0 3 | grep -Fx MISS
+          exporter-build/retrogiva-tool --collision-box generated/collision-smoke.glb -0.6 -0.9 -0.6 0.6 -0.7 0.6 | grep -Fx 'BOX PASS candidates=2'
           exporter-build/retrogiva-tool --inspect-collision generated/steampunk-diagnostic.glb | grep -Fx 'COLLISION PASS sources=0 triangles=0'
       - name: Inspect exported indoor world
         shell: bash

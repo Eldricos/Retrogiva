@@ -182,3 +182,6 @@
 
 ## 0.1.0-dev — M5.1
 - Add explicit static collision extraction, source/triangle bounds, mirrored transforms, native inspection, five C++ regression tests and Blender collision fixture. CI pending.
+
+## 0.1.0-dev — M5.2
+- Static collision BVH, AABB candidates and nearest finite ray/segment queries, native diagnostics and six regression tests. M5.1 CI passed; M5.2 pending.
