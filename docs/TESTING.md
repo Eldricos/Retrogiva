@@ -109,3 +109,6 @@ Run 46325747044 failed before jobs started. Workflow insertion used a JavaScript
 
 ## M4.2
 M4.1.1 run 46325923204 verified 11/11 jobs, Windows full 103 and Linux headless 102 tests, Blender exact room report, 18 files scanned zero detections. Four new indoor_world tests containment, transformed, overlap, invalidVolume; 106 headless/107 full, 852 planned executions. Blender fixture origin/distant point asserts. No local compile or new hardware validation; CI pending.
+
+## M4.3
+M4.2 run 46330724689 verified 11 jobs, headless 106/full 107, Blender inside/outside queries, 18 scanned files zero detections. Three new tests portals/connectivity/invalidPortal, expected 109 headless/110 full (876 executions). Separate Blender two-room portal fixture asserts native geometry and connectivity. No local compilation or GPU test claimed; CI pending.

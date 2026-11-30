@@ -81,5 +81,21 @@ try:
     dest = Path(sys.argv[sys.argv.index("--")+1]).resolve()
     assert "FINISHED" in bpy.ops.retrogiva.export_glb(filepath=str(dest))
     assert dest.is_file()
+    # Independent minimal two-room fixture, retaining the original M3 smoke.
+    bpy.ops.object.select_all(action="SELECT")
+    bpy.ops.object.delete(use_global=False)
+    for name,x in (("room_a",0),("room_b",2)):
+        bpy.ops.mesh.primitive_cube_add(location=(x,0,0))
+        obj=bpy.context.object
+        assert "FINISHED" in bpy.ops.retrogiva.tag(kind="room")
+        obj["rg_id"]=name
+    import math
+    bpy.ops.mesh.primitive_plane_add(size=1,location=(1,0,0),rotation=(0,math.pi/2,0))
+    obj=bpy.context.object
+    assert "FINISHED" in bpy.ops.retrogiva.tag(kind="portal")
+    obj["rg_id"]="portal_ab"
+    obj["rg_room"]="room_a"
+    obj["rg_room_to"]="room_b"
+    assert "FINISHED" in bpy.ops.retrogiva.export_glb(filepath=str(dest.with_name("portal-smoke.glb")))
 finally:
     rg.unregister()

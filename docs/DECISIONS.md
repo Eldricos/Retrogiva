@@ -25,3 +25,5 @@
 - 015: SDL-independent indoor world index on resolved scene nodes, explicit primary room membership, dense runtime IDs and persistent authored IDs; unassigned render geometry stays global. Defer spatial inference and connectivity.
 
 - 016: Room boundary is transformed mesh-local box, full affine inverse, 1 mm minimum face separation, 2 cm previous-room exit hysteresis, smallest volume then dense ID overlap tie break. Invalid world disables room diagnostics, never hides geometry. Arbitrary concave volumes deferred.
+
+- 017: Portal helper is a small convex planar triangulated disk on common room boundary, oriented source to destination, bidirectional runtime graph with open/closed state. Geometry and connectivity only; no rendering restrictions until M4.4.

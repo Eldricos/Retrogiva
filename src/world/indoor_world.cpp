@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <limits>
 namespace retrogiva::world {
+bool makePortal(const assets::StaticMesh&,const assets::SceneNode&,const Room&,const Room&,Portal&,std::string&);
 namespace {
 bool volumeFor(const assets::StaticMesh &mesh,const reluva::gfx::Mat4 &m,RoomVolume &out){
     RoomVolume v;
@@ -116,6 +117,19 @@ bool build(const assets::StaticScene &s,IndoorWorld &out,std::string &error){
         if(visible[k]){
             if(id)w.rooms[id-1].renderNodes.push_back(k);else w.unassignedRenderNodes.push_back(k);
         }
+    }
+    for(size_t k:w.portalNodes){
+        const auto &n=s.nodes[k];const auto &m=n.metadata;
+        auto from=w.nodeRooms[k];
+        auto to=w.find(m.roomTo);
+        const auto *a=w.find(from),*b=w.find(to);
+        if(!a||!b||from==to||m.roomToNode<0||b->node!=size_t(m.roomToNode))return fail(k,"Invalid portal endpoints");
+        if(n.mesh<0||size_t(n.mesh)>=s.geometry.meshes.size()||m.id.empty())return fail(k,"Portal requires mesh and ID");
+        Portal p;p.id=PortalId(w.portals.size()+1);p.node=k;p.name=m.id;p.from=from;p.to=to;
+        if(!makePortal(s.geometry.meshes[size_t(n.mesh)],n,*a,*b,p,error)){error="Node "+std::to_string(k)+": "+error;return false;}
+        if(!w.portalIds.emplace(p.name,p.id).second)return fail(k,"Duplicate portal ID");
+        w.rooms[from-1].portals.push_back(p.id);w.rooms[to-1].portals.push_back(p.id);
+        w.portals.push_back(std::move(p));
     }
     out=std::move(w);return true;
 }

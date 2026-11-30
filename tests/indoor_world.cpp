@@ -3,6 +3,7 @@
 #include <iostream>
 #include <limits>
 #include <cmath>
+#include <algorithm>
 #include <stdexcept>
 using namespace retrogiva;
 using K=assets::ObjectKind;
@@ -20,7 +21,12 @@ assets::StaticScene fixture(){
     tag(2,K::render,"wall",0,true,"a",0);
     tag(3,K::door,"door",0,true,"b",1);
     tag(4,K::player_spawn,"spawn",-1,false,"a",0);
-    tag(5,K::portal,"portal",0,false,"a",0);s.nodes[5].metadata.roomTo="b";s.nodes[5].metadata.roomToNode=1;
+    tag(5,K::portal,"portal",1,false,"a",0);s.nodes[5].metadata.roomTo="b";s.nodes[5].metadata.roomToNode=1;
+    s.nodes[5].world=reluva::gfx::identity();
+    assets::StaticPrimitive face;face.vertices.resize(4);
+    float coords[4][3]={{1,.2f,.2f},{1,1.8f,.2f},{1,1.8f,2.8f},{1,.2f,2.8f}};
+    for(int i=0;i<4;++i)for(int j=0;j<3;++j)face.vertices[i].pos[j]=coords[i][j];
+    face.indices={0,1,2,0,2,3};s.geometry.meshes.push_back({"portal",{face}});
     s.nodes[6].active=true;s.nodes[6].mesh=0;s.renderInstances.push_back(6);
     s.nodes[7].metadata.version=1;s.nodes[7].metadata.kind=K::room;s.nodes[7].metadata.id="a"; // inactive
     return s;
@@ -60,8 +66,9 @@ void containment(){
     check(w.locate({std::numeric_limits<float>::quiet_NaN(),0,0})==0,"nonfinite point");
     check(w.locate({.5f,1,1},0,-1)==0,"invalid tolerance");
 }
+void removePortal(assets::StaticScene &s){s.nodes[5].active=false;s.objects.erase(std::remove(s.objects.begin(),s.objects.end(),5),s.objects.end());}
 void transformed(){
-    auto s=fixture();auto &n=s.nodes[0];auto &m=n.world;
+    auto s=fixture();removePortal(s);auto &n=s.nodes[0];auto &m=n.world;
     // Rotate about Y by 45 degrees with reflection, nonuniform scaling.
     float q=std::sqrt(.5f);
     m[0]=-2*q;m[2]=2*q;m[8]=q;m[10]=q;m[12]=10;m[13]=2;m[14]=5;
@@ -76,7 +83,7 @@ void transformed(){
     check(w.locate(p)==1,"shear");
 }
 void overlap(){
-    auto s=fixture();s.nodes[1].world=reluva::gfx::identity();auto w=load(s);
+    auto s=fixture();removePortal(s);s.nodes[1].world=reluva::gfx::identity();auto w=load(s);
     check(w.locate({.5f,1,1})==1&&w.locate({.5f,1,1},2)==2,"tie and previous");
     s.nodes[1].world[0]=.5f;w=load(s);
     check(w.locate({.25f,1,1})==2&&w.locate({.25f,1,1},1)==1,"smallest volume");
@@ -92,4 +99,29 @@ void invalidVolume(){
     s=fixture();s.nodes[0].world[0]=.0001f;reject(s);
     s=fixture();s.nodes[0].world[3]=1;reject(s);
 }
-int main(int argc,char **argv){try{if(argc!=2)return 2;std::string_view t=argv[1];if(t=="indexing")indexing();else if(t=="fallback")fallback();else if(t=="rejected")rejected();else if(t=="containment")containment();else if(t=="transformed")transformed();else if(t=="overlap")overlap();else if(t=="invalidVolume")invalidVolume();else return 2;return 0;}catch(const std::exception &e){std::cerr<<e.what()<<'\n';return 1;}}
+void portals(){
+    auto w=load(fixture());auto p=w.portal(world::PortalId(1));
+    check(p&&p->polygon.size()==4&&p->from==1&&p->to==2&&p->normal[0]>.99&&std::abs(p->distance-1)<.001,"portal geometry");
+    check(w.portal("portal")==1&&w.portal("missing")==0&&p->other(2)==1&&p->other(0)==0,"portal IDs");
+    check(w.rooms[0].portals==std::vector<world::PortalId>{1}&&w.rooms[1].portals==w.rooms[0].portals,"adjacency");
+    auto s=fixture();auto &face=s.geometry.meshes[1].primitives[0];
+    face.indices={2,1,0,3,2,0};w=load(s);check(w.portals[0].normal[0]>.99,"reversed winding");
+    face.vertices.push_back(face.vertices[0]);face.indices[3]=4;w=load(s);check(w.portals[0].polygon.size()==4,"seam weld");
+}
+void connectivity(){
+    auto w=load(fixture());check(w.connected(1)==std::vector<world::RoomId>{1,2}&&w.connected(2)==w.connected(1),"bidirectional");
+    check(w.setOpen(1,false)&&w.connected(1)==std::vector<world::RoomId>{1}&&w.connected(2)==std::vector<world::RoomId>{2},"closed");
+    check(w.setOpen(1,true)&&w.connected(1).size()==2&&!w.setOpen(99,false)&&w.connected(0).empty(),"reopen");
+    auto s=fixture();auto n=s.nodes[5];n.metadata.id="parallel";s.nodes.push_back(n);s.objects.push_back(s.nodes.size()-1);
+    w=load(s);w.setOpen(1,false);check(w.connected(1).size()==2,"parallel portal");
+}
+void invalidPortal(){
+    auto reject=[](assets::StaticScene s){world::IndoorWorld w;std::string e;check(!world::build(s,w,e)&&w.rooms.empty()&&!e.empty(),"invalid portal accepted");};
+    auto s=fixture();s.nodes[5].metadata.roomToNode=0;reject(s);
+    s=fixture();s.geometry.meshes[1].primitives[0].vertices[3].pos[0]+=.1f;reject(s);
+    s=fixture();s.geometry.meshes[1].primitives[0].indices={0,0,2};reject(s);
+    s=fixture();s.geometry.meshes[1].primitives[0].indices={0,1,2,0,1,2};reject(s);
+    s=fixture();s.nodes[5].world[12]=.1f;reject(s);
+    s=fixture();auto &p=s.geometry.meshes[1].primitives[0];p.vertices[2].pos[1]=.5f;p.vertices[2].pos[2]=.5f;reject(s);
+}
+int main(int argc,char **argv){try{if(argc!=2)return 2;std::string_view t=argv[1];if(t=="indexing")indexing();else if(t=="fallback")fallback();else if(t=="rejected")rejected();else if(t=="containment")containment();else if(t=="transformed")transformed();else if(t=="overlap")overlap();else if(t=="invalidVolume")invalidVolume();else if(t=="portals")portals();else if(t=="connectivity")connectivity();else if(t=="invalidPortal")invalidPortal();else return 2;return 0;}catch(const std::exception &e){std::cerr<<e.what()<<'\n';return 1;}}

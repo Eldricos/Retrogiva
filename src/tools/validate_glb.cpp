@@ -7,8 +7,8 @@
 #include <cmath>
 int main(int argc,char **argv){
     const std::string_view cmd=argc>1?argv[1]:"";
-    if(!((argc==3&&(cmd=="--validate-glb"||cmd=="--inspect-world"))||(argc==6&&cmd=="--locate-room"))){
-        std::cerr<<"Usage: retrogiva-tool [--validate-glb|--inspect-world] file.glb or --locate-room file.glb x y z\n";return 2;
+    if(!((argc==3&&(cmd=="--validate-glb"||cmd=="--inspect-world"))||(argc==6&&cmd=="--locate-room")||(argc==4&&cmd=="--connected-rooms"))){
+        std::cerr<<"Usage: retrogiva-tool [--validate-glb|--inspect-world] file.glb or --locate-room file.glb x y z or --connected-rooms file.glb room_id\n";return 2;
     }
     std::ifstream in(std::filesystem::path(argv[2]),std::ios::binary|std::ios::ate);
     if(!in){std::cerr<<"Cannot open asset\n";return 1;}
@@ -18,9 +18,14 @@ int main(int argc,char **argv){
     in.seekg(0);if(!in.read(reinterpret_cast<char*>(bytes.data()),static_cast<std::streamsize>(bytes.size()))){std::cerr<<"Read failed\n";return 1;}
     retrogiva::assets::StaticAsset asset;std::string error;
     if(!retrogiva::assets::importStaticAsset(bytes,asset,error)){std::cerr<<error<<'\n';return 1;}
-    if(cmd=="--inspect-world"||cmd=="--locate-room"){
+    if(cmd=="--inspect-world"||cmd=="--locate-room"||cmd=="--connected-rooms"){
         retrogiva::world::IndoorWorld world;
         if(!retrogiva::world::build(asset.scene,world,error)){std::cerr<<error<<'\n';return 1;}
+        if(cmd=="--connected-rooms"){
+            auto start=world.find(argv[3]);if(!start){std::cerr<<"Unknown room\n";return 2;}
+            std::cout<<"CONNECTED";for(auto id:world.connected(start))std::cout<<" "<<world.find(id)->name;
+            std::cout<<'\n';return 0;
+        }
         if(cmd=="--locate-room"){
             reluva::gfx::Vec3 p{};
             for(int i=0;i<3;++i){
@@ -33,6 +38,7 @@ int main(int argc,char **argv){
         }
         std::cout<<"WORLD PASS rooms="<<world.rooms.size()<<" portals="<<world.portalNodes.size()
                  <<" unassignedObjects="<<world.unassignedObjects.size()<<" unassignedRender="<<world.unassignedRenderNodes.size()<<'\n';
+        for(const auto &p:world.portals)std::cout<<"PORTAL "<<p.id<<" id="<<p.name<<" from="<<world.find(p.from)->name<<" to="<<world.find(p.to)->name<<" vertices="<<p.polygon.size()<<" open="<<p.open<<'\n';
         for(const auto &r:world.rooms)std::cout<<"ROOM "<<r.id<<" id="<<r.name<<" node="<<r.node<<" objects="<<r.objects.size()<<" render="<<r.renderNodes.size()<<'\n';
         return 0;
     }
