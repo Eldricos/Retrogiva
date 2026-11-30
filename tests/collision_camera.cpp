@@ -4,6 +4,7 @@
 #include <iostream>
 #include <stdexcept>
 #include <limits>
+#include <string_view>
 using namespace retrogiva::collision;
 void check(bool b,const char* m){if(!b)throw std::runtime_error(m);}
 bool near(double a,double b){return std::abs(a-b)<1e-4;}
@@ -11,7 +12,38 @@ Triangle tri(Vec3 a,Vec3 b,Vec3 c){Triangle t;t.vertices={a,b,c};return t;}
 Bvh wall(){CollisionWorld w;w.sources.resize(1);w.triangles={
  tri({-5,-5,2},{5,-5,2},{5,5,2}),tri({-5,-5,2},{5,5,2},{-5,5,2})};
  Bvh b;std::string e;check(b.build(w,e),"build");return b;}
-int main(){try{
+
+void followTests(){
+    Bvh empty;FollowCameraState s;FollowCameraResult r;Vec3 feet{0,0,0};
+    check(resolveFollowCamera(empty,feet,0,-.5,0,s,r)&&!r.fallback&&!r.adjusted&&near(r.camera.distance,3),"free follow");
+    check(near(r.target[1],1.25)&&near(r.camera.position[1],1.25+3*std::sin(.5)),"torso target");
+    check(resolveFollowCamera(empty,feet,0,-.7,0,s,r)&&near(r.pitch,-.7),"manual pitch immediate");
+    CollisionWorld room;room.sources.resize(1);room.triangles={
+       tri({-5,1.85f,-5},{5,1.85f,-5},{5,1.85f,5}),
+       tri({-5,1.85f,-5},{5,1.85f,5},{-5,1.85f,5})};
+    Bvh ceiling;std::string e;check(ceiling.build(room,e),"ceiling");
+    check(resolveFollowCamera(ceiling,feet,0,-.8,.01,s,r)&&r.adjusted&&!r.fallback,"ceiling adjusts");
+    check(r.camera.distance*std::cos(r.pitch)>=.84999,"self clearance");
+    check(r.camera.position[1]<=1.65f,"ceiling clearance");
+    std::vector<Contact> hits;check(contacts(ceiling,sphere(r.camera.position,r.camera.radiusUsed),hits),"contacts");
+    for(auto& hit:hits)check(hit.separation>=-1e-5,"no penetration");
+    double last=r.pitch;
+    check(resolveFollowCamera(empty,feet,0,-.8,.01,s,r)&&r.pitch<last&&r.pitch>-.8,"smooth pitch return");
+    for(int i=0;i<30;++i)check(resolveFollowCamera(empty,feet,0,-.8,.01,s,r),"recover");
+    check(!r.adjusted&&near(r.pitch,-.8)&&near(r.camera.distance,3),"full recovery");
+    CollisionWorld tight;tight.sources.resize(1);
+    tight.triangles={tri({-5,-5,.45f},{5,-5,.45f},{5,5,.45f}),tri({-5,-5,.45f},{5,5,.45f},{-5,5,.45f})};
+    Bvh wall;check(wall.build(tight,e),"tight wall");
+    check(resolveFollowCamera(wall,feet,0,0,.01,s,r)&&r.fallback&&r.camera.distance==0,"close fallback");
+    check(near(r.camera.position[1],1.6),"eye height");
+    check(resolveFollowCamera(empty,feet,0,0,.01,s,r)&&!r.fallback&&near(r.camera.distance,3),"restore without self intersection");
+    // Extreme pitch cannot bring visible camera through the body.
+    check(resolveFollowCamera(empty,feet,0,-1.45,.01,s,r)&&r.adjusted&&!r.fallback&&r.camera.distance*std::cos(r.pitch)>=.84999,"steep pitch");
+    auto previous=s;auto result=r;
+    check(!resolveFollowCamera(empty,feet,0,0,-1,s,r)&&s.pitch==previous.pitch&&r.camera.position==result.camera.position,"transaction");
+}
+int main(int argc,char** argv){try{
+ if(argc==2&&std::string_view(argv[1])=="follow"){followTests();return 0;}
  Bvh empty;auto b=wall();CameraConfig cfg;CameraState s;CameraResult r;
  check(resolveCamera(empty,{0,0,0},{0,0,4},0,cfg,s,r)&&near(r.distance,4)&&!r.obstructed,"free");
  check(resolveCamera(b,{0,0,0},{0,0,4},0,cfg,s,r)&&near(r.distance,1.78)&&r.obstructed,"instant retract");

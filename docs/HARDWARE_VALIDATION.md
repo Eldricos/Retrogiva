@@ -44,3 +44,6 @@ Use only the final scanned Windows artifact from successful package-security. Ru
 
 ## M6.6 animated character
 Use final scanned retrogiva-m6-windows-x64. Run `./retrogiva.exe --gpu-skin-verify` and `./retrogiva.exe --character walk-diagnostic.glb avatar.glb`. WASD walk, B first/third, R reset, T logs ANIM and WALK. Check visible explorer, idle/walk transitions, facing travel, blocked movement returns idle, falling Air, return to idle, no model visible in first person. Camera framing remains M6.7. Report glitches and logs; no need for full M5 retest. No bypass of warnings.
+
+## M6.7 focused camera retest
+Use final scanned retrogiva-m6-windows-x64; launch --character walk-diagnostic.glb avatar.glb. T timing on. Under low ceiling, angle high then low; avatar must not fill view from inside, expect CAMERA ADJUSTED and a useful lower viewpoint. Move in/out while holding requested pitch, verify prompt smooth restoration. Back against wall/pillar, orbit, check AUTO FIRST PERSON only when necessary and avatar hidden, restore outside. B manual first/third, R reset. Provide WALK lines with pitch/effectivePitch/adjusted/fallback/boom/limit and ANIM visible. Verify no static/character regression. No need to repeat passed GPU skin check unless renderer changed.
