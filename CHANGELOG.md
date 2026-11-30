@@ -176,3 +176,6 @@
 
 ## 0.1.0-dev — M4.8.1
 - Fix diagnostic spawn axes, share native viewer visibility inspection, improve animated lighting contrast/tessellation and synchronize diagnostic indicators, extend timing metadata. M4.7 CI passed; focused retest pending.
+
+## M4 acceptance
+- Record successful CI and Windows functional acceptance, corrected spawn and visible animated lights; 70% draw reduction at stationary horizontal spawn. Standalone GPU regression result not supplied; carry forward. M5 next.

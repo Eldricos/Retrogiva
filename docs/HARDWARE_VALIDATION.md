@@ -33,3 +33,5 @@ Use only final retrogiva-m4-windows-x64 from successful package-security job. Th
 
 ## M4.8.1 focused retest
 Use new successful scanned retrogiva-m4-windows-x64 only. Run retrogiva-tool.exe --inspect-spawn steampunk-diagnostic.glb: expected eye approximately 0,1.6,8 and dir 0,0,-1, restricted visibility includes lower_corridor/hall/upper_corridor with more than one retained node. Launch --scene, verify initial and R reset horizontal, no unexpected geometry disappearance with V, record T timing at stationary reset for V off/on with M and H on, then H off and M off. Timing now labels maps, camera, resolution. Inspect engineering/boiler flicker and security pulse including indicator synchronization; H off returns steady indicator emission. Provide --gpu-verify result if not already supplied. No need to repeat other previously passed checks. Do not bypass security warnings.
+
+M4 functional acceptance recorded in M4_ACCEPTANCE.md. Carry standalone --gpu-verify output into next hardware session; no repeat of full M4 checklist necessary. Latest owner timing and visible animation verified by report, not independent GPU execution.

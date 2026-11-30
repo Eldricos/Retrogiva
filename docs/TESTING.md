@@ -130,3 +130,6 @@ M4.6 CI 46341522113 all 11 jobs, 120/121 tests, seven Python tests, shader and B
 
 ## M4.8.1
 M4.7 CI 46344225335 all eleven jobs passed, 120/121 tests, seven Python tests, 9 rooms/10 portals/10 lights, 205 meshes/251 nodes/221 visible, 19 scanned files zero detections. Owner M4.8 checklist passed except reported subtle animation and unexpected upward spawn view. At upward spawn: unrestricted 220 nodes/543 draws, optimized 1/3; 143–144 FPS; queue approximately .73/.010 ms. Not representative horizontal benchmark. GPU_VERIFY output not supplied separately. Add scene_viewer.indicators, 121/122 expected (972 executions), real Blender spawn/visibility and tessellation assertions. CI and focused hardware retest pending.
+
+## M4 acceptance
+CI 46348434491 all eleven jobs passed; 121/122 tests, seven Python tests, 19 scanned files zero detections. Owner confirms visible light animation and corrected horizontal timing: 220/530 nodes/draws unrestricted, 63/159 optimized; 143–144 FPS. See M4_ACCEPTANCE.md for sample means and evidence limitations. No separate GPU_VERIFY output received.

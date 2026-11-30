@@ -37,3 +37,5 @@
 - 021: Original procedural nine-room diagnostic, synthetic RGB atlas, named diagnostic shutter with portal toggle, CPU timing telemetry. Bundle GLB into scanned Windows package; no gameplay door binding or GPU timing claims.
 
 - 022: Retain general glTF local -Z camera convention; fix diagnostic Blender Empty identity orientation and test actual imported camera. Diagnostic-only exact indicator/light ID pairing, not general gameplay binding. Shared selection and timing metadata improve acceptance reproducibility.
+
+- 023: Accept M4 indoor world functionality on owner checklist and corrected M4.8.1 lighting/benchmark evidence; GPU_VERIFY output not supplied, carry into next hardware session. Keep optimization opt-in; M5 next. See M4_ACCEPTANCE.md.

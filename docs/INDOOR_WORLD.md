@@ -22,3 +22,5 @@ Original reproducible tools/blender/generate_diagnostic.py, nine 8x8x4 metre roo
 
 ## M4.8.1 refinement
 Owner reported all M4.8 checklist items passed, but camera started looking up and flicker/pulse were subtle. Correct diagnostic Empty rotation to identity (Blender +Y to glTF -Z), do not change generic camera interpretation. Shared CPU node selection now used by runtime and --inspect-spawn; Blender CI asserts actual imported direction, visible hall and upper corridor, nontrivial reduced node count. Darken synthetic atlas in engineering/boiler/security, subdivide their lightmapped surfaces seven cuts with UV interpolation, increase animated light reach/intensity, reposition indicators and lights. Exact diagnostic indicator IDs use matching lightFactor for emissive pass (H off restores steady emission); no general gameplay binding or new schema. Timing reports include position, direction, resolution and maps state, reset on relevant toggles. No hardware retest yet.
+
+M4.8.1 CI and owner focused results recorded in M4_ACCEPTANCE.md. M4 functionally accepted; M5 next. Standalone exact GPU regression output not supplied.
