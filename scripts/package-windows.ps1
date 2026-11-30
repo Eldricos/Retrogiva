@@ -23,6 +23,9 @@ if ($LASTEXITCODE -ne 0) { throw "Packaged avatar failed" }
 Copy-Item "generated/blender-avatar.glb" "$dest/blender-avatar.glb"
 & "$dest/retrogiva-tool.exe" --validate-weighted-avatar "$dest/blender-avatar.glb"
 if ($LASTEXITCODE -ne 0) { throw "Packaged Blender avatar failed" }
+& "$dest/retrogiva-tool.exe" --validate-avatar "$dest/blender-avatar.glb"
+if ($LASTEXITCODE -ne 0) { throw "Packaged Blender animation playback failed" }
+Copy-Item docs/M6_ACCEPTANCE.md "$dest/M6_ACCEPTANCE.md"
 Copy-Item docs/ANIMATION.md "$dest/ANIMATION.md"
 Copy-Item LICENSE "$dest/LICENSE"
 Copy-Item docs/HARDWARE_VALIDATION.md "$dest/README.md"

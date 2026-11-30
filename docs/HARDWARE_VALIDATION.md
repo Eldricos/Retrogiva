@@ -50,3 +50,6 @@ Use final scanned retrogiva-m6-windows-x64; launch --character walk-diagnostic.g
 
 ## M6.8 Blender rig diagnostic
 Use final scanned retrogiva-m6-windows-x64, run `./retrogiva-tool.exe --validate-weighted-avatar blender-avatar.glb`, then `./retrogiva.exe --character walk-diagnostic.glb blender-avatar.glb`. Check elbows/knees/ankles bend without disconnected segments, materials appear, idle/walk/air and interrupted transitions work, camera under low ceiling remains usable, B/R work. Compare original avatar.glb if needed. T logs WALK/ANIM. Source Blender file is in separate retrogiva-m6-blender-avatar artifact. No need to repeat prior GPU check unless regression appears.
+
+## M6.9 final hardware acceptance
+Follow bundled M6_ACCEPTANCE.md using only the successful final scanned retrogiva-m6-windows-x64 package. Prior owner results recorded; focused final regression includes both GPU verifiers, weighted rig, movement/camera, timing and legacy mode smoke. Do not bypass security warnings.
