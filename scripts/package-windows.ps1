@@ -9,6 +9,9 @@ New-Item -ItemType Directory -Path $Output | Out-Null
 $dest = (Resolve-Path $Output).Path
 Copy-Item $exe "$dest/retrogiva.exe"
 Copy-Item "$Build/Release/retrogiva-tool.exe" "$dest/retrogiva-tool.exe"
+Copy-Item "generated/steampunk-diagnostic.glb" "$dest/steampunk-diagnostic.glb"
+& "$dest/retrogiva-tool.exe" --validate-glb "$dest/steampunk-diagnostic.glb"
+if ($LASTEXITCODE -ne 0) { throw "Packaged diagnostic asset failed" }
 Copy-Item LICENSE "$dest/LICENSE"
 Copy-Item docs/HARDWARE_VALIDATION.md "$dest/README.md"
 foreach ($dep in @("stb","minimp3","dr_flac","cgltf")) {
@@ -71,6 +74,7 @@ if (-not (Test-Path $binary) -or (Get-FileHash $binary -Algorithm SHA256).Hash.T
     run_attempt=$env:GITHUB_RUN_ATTEMPT; runner_image=$env:ImageVersion;
     sdl_commit=$sdlCommit; executable_sha256=$hash;
     tool_sha256=(Get-FileHash "$dest/retrogiva-tool.exe" -Algorithm SHA256).Hash.ToLowerInvariant();
+    scene_sha256=(Get-FileHash "$dest/steampunk-diagnostic.glb" -Algorithm SHA256).Hash.ToLowerInvariant();
     signature_status=$sig.Status.ToString();
     defender_status=$defender; defender_engine=$status.AMEngineVersion; defender_signatures=$status.AntivirusSignatureVersion;
     defender_scan_exit_code=$code; prepared_utc=(Get-Date).ToUniversalTime().ToString("o")

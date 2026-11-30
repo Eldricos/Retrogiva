@@ -124,3 +124,6 @@ M4.4 CI 46337816917 all 11 jobs successful. M4.5 two new C++ tests rgbAtlas/rgbR
 
 ## M4.6
 M4.5 CI 46338719793 all 11 jobs passed, 116/117 tests, exact 12 RGB bytes, six Python tests, 18 files scanned zero detections. Four new scene_lights tests metadata/animation/selection/composition; 120 headless/121 full (964 planned executions), seven Python tests. Blender explicit light fixture and native report. No local compile or GPU validation; CI pending.
+
+## M4.7
+M4.6 CI 46341522113 all 11 jobs, 120/121 tests, seven Python tests, shader and Blender light fixture, 18 files scanned zero detections. M4.7 retains 120/121 tests (964 executions); adds combined diagnostic Blender/native assertions and package GLB validation/hash/scan. No local compile or Blender run; CI pending.

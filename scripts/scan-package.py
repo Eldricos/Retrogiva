@@ -39,6 +39,8 @@ def verify(root):
         raise ValueError("Executable provenance mismatch")
     if meta["tool_sha256"] != actual["retrogiva-tool.exe"]:
         raise ValueError("Tool provenance mismatch")
+    if meta["scene_sha256"] != actual.get("steampunk-diagnostic.glb"):
+        raise ValueError("Diagnostic scene provenance mismatch")
     if meta["commit"] != os.environ["GITHUB_SHA"] or meta["run_id"] != os.environ["GITHUB_RUN_ID"]:
         raise ValueError("Candidate is from a different build")
     if meta["defender_status"] not in ("clean", "unavailable"):
@@ -72,6 +74,7 @@ def main():
     meta["clamav_scan_utc"] = datetime.now(timezone.utc).isoformat()
     meta["clamav_scanned_executable_sha256"] = before["retrogiva.exe"]
     meta["clamav_scanned_tool_sha256"] = before["retrogiva-tool.exe"]
+    meta["clamav_scanned_scene_sha256"] = before["steampunk-diagnostic.glb"]
     (root / "BUILD-PROVENANCE.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
     final = inventory(root)
     final.pop("SHA256SUMS.txt")

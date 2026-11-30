@@ -170,3 +170,6 @@
 
 ## 0.1.0-dev — M4.6
 - Authored point lights, deterministic flicker/pulse, room/radius selection, additive local lighting, normal transform correction, viewer diagnostics and native Blender fixture. Four C++ tests and one Python test. M4.5 CI passed; M4.6 pending.
+
+## 0.1.0-dev — M4.7
+- Nine-room steampunk diagnostic generator, shutter/portal toggle, CPU timing and combined CI integration; include diagnostic GLB in scanned Windows package. M4.6 CI passed; M4.7 pending.

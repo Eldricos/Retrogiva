@@ -6,6 +6,8 @@
 #include "graphics/font.h"
 #include <algorithm>
 #include <iostream>
+#include <chrono>
+#include <iomanip>
 namespace retrogiva::viewer {
 int run(const std::filesystem::path &path){
     assets::StaticAsset a;std::string error;
@@ -15,6 +17,10 @@ int run(const std::filesystem::path &path){
     bool worldValid=world::build(a.scene,indoor,error);
     if(!worldValid)std::cerr<<"WORLD WARNING "<<error<<" (unrestricted rendering)\n";
     auto authoredLights=world::sceneLights(a.scene,indoor);
+    const auto shutterPortal=indoor.portal("portal_hall_security");
+    size_t shutterNode=a.scene.nodes.size();
+    for(auto k:a.scene.renderInstances)if(a.scene.nodes[k].metadata.id=="shutter_portal_hall_security")shutterNode=k;
+    const bool shutterControl=shutterPortal&&shutterNode<a.scene.nodes.size();
     world::RoomId currentRoom=world::noRoom;
     reluva::Config ini;ini.load("retrogiva.ini");auto config=retro::readConfig(ini);
     reluva::SdlSystem sys;
@@ -33,7 +39,12 @@ int run(const std::filesystem::path &path){
     sys.setRelativeMouse(true);
     reluva::Surface overlay;overlay.create(config.width,config.height,reluva::PixelFormat::kRGBA32);
     auto start=sys.getMillis(),last=start,report=start;
+    using Clock=std::chrono::steady_clock;
+    double frameSum=0,queueSum=0,presentSum=0,frameMs=0,queueMs=0,presentMs=0;
+    size_t sampleCount=0;
+    bool reportTiming=false;
     while(!quit&&!sys.quitRequested()){
+        auto frameStart=Clock::now();
         reluva::Event e;
         while(sys.pollEvent(e)){
             if(e.type==reluva::EventType::kQuit||e.type==reluva::EventType::kReturnToLauncher)quit=true;
@@ -49,6 +60,9 @@ int run(const std::filesystem::path &path){
                     case 'm':lightmaps=!lightmaps;break;
                     case 'v':optimize=!optimize;break;
                     case 'h':dynamicLights=!dynamicLights;break;
+                    case 'o':if(shutterControl){auto p=indoor.portal(shutterPortal);indoor.setOpen(shutterPortal,!p->open);
+                        std::cout<<"SHUTTER "<<(indoor.portal(shutterPortal)->open?"OPEN":"CLOSED")<<'\n';}break;
+                    case 't':reportTiming=!reportTiming;break;
                     case 'c':cull=!cull;break;
                     case 'g':fog=!fog;break;
                     case 'p':color=(color+1)%3;r->setFrameColorMode(static_cast<FrameColorMode>(color));break;
@@ -91,30 +105,49 @@ int run(const std::filesystem::path &path){
                 }
             }
         }
+        if(shutterControl&&indoor.portal(shutterPortal)->open){
+            if(mask.empty())mask.assign(a.scene.nodes.size(),1);
+            if(mask[shutterNode]){mask[shutterNode]=0;--visibleNodes;}
+        }
         size_t activeLights=0;
+        auto queueStart=Clock::now();
         auto draws=res.draws(cam.eye,cam.forward(),float(now-start)/1000,f,lightmaps,cull,mask,
             dynamicLights?std::span<const world::SceneLight>(authoredLights):std::span<const world::SceneLight>{},&indoor,&activeLights);
+        auto queueEnd=Clock::now();
         r->beginFrame(vp,cam.eye,{24,29,35});
         for(const auto &draw:draws)r->draw(draw);
-        ++frames;if(now-report>=1000){fps=unsigned(frames*1000ull/(now-report));frames=0;report=now;}
+        ++frames;if(now-report>=1000){
+            fps=unsigned(frames*1000ull/(now-report));frames=0;report=now;
+            if(sampleCount){frameMs=frameSum/sampleCount;queueMs=queueSum/sampleCount;presentMs=presentSum/sampleCount;}
+            frameSum=queueSum=presentSum=0;sampleCount=0;
+            if(reportTiming)std::cout<<std::fixed<<std::setprecision(3)<<"SCENE_TIMING fps="<<fps<<" frameMs="<<frameMs<<" queueMs="<<queueMs
+                <<" endFrameMs="<<presentMs<<" nodes="<<visibleNodes<<" draws="<<draws.size()<<" rooms="<<(vis.unrestricted?indoor.rooms.size():vis.rooms.size())
+                <<" vis="<<(optimize?"on":"off")<<" lights="<<(dynamicLights?"on":"off")<<'\n';
+        }
         std::fill(overlay.pixels.begin(),overlay.pixels.end(),uint8_t(0));
-        reluva::font::drawText(overlay,8,8,"RETROGIVA M4.6 | "+std::to_string(fps)+" FPS | DRAWS "+std::to_string(draws.size()),{255,255,255});
+        reluva::font::drawText(overlay,8,8,"RETROGIVA M4.7 | "+std::to_string(fps)+" FPS | DRAWS "+std::to_string(draws.size()),{255,255,255});
         reluva::font::drawText(overlay,8,21,std::string("M LIGHTMAPS ")+(lightmaps?"ON":"OFF")+" | G FOG "+(fog?"ON":"OFF")+" | C CULL "+(cull?"ON":"OFF"),{255,220,160});
         const auto *room=indoor.find(currentRoom);
         reluva::font::drawText(overlay,8,34,std::string("ROOM ")+(worldValid?(room?room->name:"OUTSIDE"):"INVALID WORLD") ,{255,220,160});
         reluva::font::drawText(overlay,8,47,std::string("V VIS ")+(optimize?(vis.unrestricted?"FALLBACK":"ON"):"OFF")+" | ROOMS "+std::to_string(vis.unrestricted?indoor.rooms.size():vis.rooms.size())+"/"+std::to_string(indoor.rooms.size()),{255,220,160});
         reluva::font::drawText(overlay,8,60,"NODES "+std::to_string(visibleNodes)+"/"+std::to_string(a.scene.renderInstances.size()),{255,220,160});
         reluva::font::drawText(overlay,8,73,std::string("H LIGHTS ")+(dynamicLights?"ON":"OFF")+" | SOURCES "+std::to_string(authoredLights.size())+" | MAX/DRAW "+std::to_string(activeLights),{255,220,160});
+        reluva::font::drawText(overlay,8,86,std::string("O SHUTTER ")+(shutterControl?(indoor.portal(shutterPortal)->open?"OPEN":"CLOSED"):"N/A")+" | T TIMING "+(reportTiming?"ON":"OFF"),{255,220,160});
         reluva::font::drawText(overlay,8,config.height-28,"WASD FLY / Q E DOWN UP / MOUSE LOOK / R RESET",{255,255,255});
         reluva::font::drawText(overlay,8,config.height-15,"P COLOR / K CAPTURE / U FULLSCREEN / TAB / ESC",{255,255,255});
         if(capture)r->captureNextFrame();
-        r->endFrame(&overlay);
+        auto presentStart=Clock::now();r->endFrame(&overlay);auto presentEnd=Clock::now();
         if(capture){
             capture=false;std::vector<uint8_t> pixels;std::filesystem::path p;
             do{p="scene-capture-"+std::to_string(++captures)+".ppm";}while(std::filesystem::exists(p));
             if(r->takeCapture(pixels)&&retro::writePpm(p,config.width,config.height,pixels))std::cout<<"Captured "<<p.string()<<'\n';else std::cerr<<"Capture failed\n";
         }
         if(display.vsync)sys.delayMillis(1);
+        // CPU timings include capture overhead when capture is requested.
+        auto frameEnd=Clock::now();
+        using Millis=std::chrono::duration<double,std::milli>;
+        frameSum+=Millis(frameEnd-frameStart).count();queueSum+=Millis(queueEnd-queueStart).count();
+        presentSum+=Millis(presentEnd-presentStart).count();++sampleCount;
     }
     sys.setRelativeMouse(false);return 0;
 }

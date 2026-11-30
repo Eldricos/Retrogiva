@@ -33,3 +33,5 @@
 - 019: Explicit material extras.rg_lightmap_texture points to embedded 8-bit RGB/RGBA PNG on UV2. Blender exporter embeds source bytes from rg_lightmap_png, removes local path, shares file path atlas; legacy AO convention still supported. No automatic baking or packing.
 
 - 020: Point lights are explicit Empty node extras, room-filtered six-light budget per object, additive diffuse layer after baked lightmap before emission and fog. No HDR, shadows or Blender watt conversion. Authored emissive animation deferred.
+
+- 021: Original procedural nine-room diagnostic, synthetic RGB atlas, named diagnostic shutter with portal toggle, CPU timing telemetry. Bundle GLB into scanned Windows package; no gameplay door binding or GPU timing claims.

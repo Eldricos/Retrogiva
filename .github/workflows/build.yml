@@ -17,7 +17,7 @@ jobs:
           path: generated/retrogiva_generated_shaders.h
           if-no-files-found: error
   build:
-    needs: shaders
+    needs: [shaders, blender-exporter]
     strategy:
       fail-fast: false
       matrix:
@@ -50,6 +50,11 @@ jobs:
           cmake -S . -B build "-DCMAKE_BUILD_TYPE=${{ matrix.config }}" "-DRETROGIVA_HEADLESS=OFF" "-DRETROGIVA_SHADER_HEADER:FILEPATH=${PWD}/generated/retrogiva_generated_shaders.h"
       - run: cmake --build build --config ${{ matrix.config }} --parallel 2
       - run: ctest --test-dir build -C ${{ matrix.config }} --output-on-failure
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: runner.os == 'Windows' && matrix.config == 'Release' && matrix.headless == 'OFF' && github.event_name != 'pull_request'
+        with:
+          name: retrogiva-m4-scene
+          path: generated
       - name: Prepare Windows candidate and check Defender if available
         if: runner.os == 'Windows' && matrix.config == 'Release' && matrix.headless == 'OFF' && github.event_name != 'pull_request'
         shell: pwsh
@@ -78,6 +83,27 @@ jobs:
       - run: cmake --build exporter-build --target retrogiva-tool --parallel 2
       - run: blender --background --factory-startup --python-exit-code 1 --python tests/blender_export_smoke.py -- generated/blender-smoke.glb
       - run: exporter-build/retrogiva-tool --validate-glb generated/blender-smoke.glb
+      - run: blender --background --factory-startup --python-exit-code 1 --python tools/blender/generate_diagnostic.py -- generated/steampunk-diagnostic.glb
+      - name: Validate combined diagnostic environment
+        shell: bash
+        run: |
+          set -euo pipefail
+          scene=generated/steampunk-diagnostic.glb
+          exporter-build/retrogiva-tool --validate-glb "$scene"
+          exporter-build/retrogiva-tool --inspect-world "$scene" | tee generated/diagnostic-world.txt
+          grep -Fx 'WORLD PASS rooms=9 portals=10 unassignedObjects=1 unassignedRender=0' generated/diagnostic-world.txt
+          exporter-build/retrogiva-tool --inspect-lights "$scene" | tee generated/diagnostic-lights.txt
+          grep -Fx 'LIGHTS PASS count=10' generated/diagnostic-lights.txt
+          exporter-build/retrogiva-tool --inspect-lightmaps "$scene" | tee generated/diagnostic-lightmaps.txt
+          test "$(grep -c 'width=96 height=96' generated/diagnostic-lightmaps.txt)" = 2
+          exporter-build/retrogiva-tool --locate-room "$scene" 0 1.6 8 | grep -Fx 'ROOM AT lower_corridor'
+          exporter-build/retrogiva-tool --connected-rooms "$scene" lower_corridor | python3 -c 'import sys; assert set(sys.stdin.read().split()) == set("CONNECTED engineering upper_corridor control boiler hall security storage lower_corridor maintenance".split())'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: github.event_name != 'pull_request'
+        with:
+          name: retrogiva-m4-scene
+          path: generated/steampunk-diagnostic.glb
+          if-no-files-found: error
       - name: Verify exact RGB atlas through Blender and native importer
         shell: bash
         run: |
@@ -148,6 +174,6 @@ jobs:
           python3 scripts/scan-package.py candidate "$db"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: retrogiva-m3-windows-x64
+          name: retrogiva-m4-windows-x64
           path: candidate/
           if-no-files-found: error
