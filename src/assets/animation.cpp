@@ -64,8 +64,7 @@ bool sampleClip(const SkinnedAsset& asset,size_t index,double seconds,Playback p
     if(playback==Playback::loop&&duration>0){
         time=std::fmod(seconds,duration);if(time<0)time+=duration;
     }
-    std::vector<LocalPose> pose;pose.reserve(asset.nodes.size());
-    for(const auto& n:asset.nodes)pose.push_back({n.translation,n.scale,n.rotation,n.local,n.matrixAuthored});
+    std::vector<LocalPose> pose;defaultLocalPose(asset,pose);
     for(const auto& c:clip.channels){
         if(c.node>=pose.size()||pose[c.node].matrixAuthored)return fail("Invalid channel target");
         Value v{};if(!evaluate(c,time,v))return fail("Animation evaluation failed");

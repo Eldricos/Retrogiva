@@ -60,7 +60,59 @@ void animationTests(){
     y=x;edit(y,"\"type\":\"VEC3\"}]","\"type\":\"VEC4\"}]");reject(y);
     y=x;edit(y,"\"interpolation\":\"LINEAR\"","\"interpolation\":\"CUBICSPLINE\"");reject(y);
 }
+void poseTests(){
+    using namespace reluva::gfx;
+    auto x=fixture();SkinnedAsset a;std::string e;
+    if(!importSkinnedGlb(glb(x),a,e))throw std::runtime_error(e);
+    std::vector<LocalPose> p;defaultLocalPose(a,p);
+    EvaluatedPose evaluated;JointPalette palette;
+    auto eval=[&](){if(!evaluatePose(a,p,evaluated,e))throw std::runtime_error(e);};
+    auto pal=[&](size_t k){if(!buildJointPalette(a,evaluated,k,palette,e))throw std::runtime_error(e);};
+    auto near=[](float x,float y){return std::abs(x-y)<1e-4f;};
+    auto same=[&](const Mat4& m,const Mat4& n){for(size_t i=0;i<16;++i)check(near(m[i],n[i]),"matrix mismatch");};
+    // Establish a known bind pose; fixture joints are tip then root.
+    a.skins[0].inverseBind[0][13]=-1;
+    eval();pal(0);
+    same(palette.matrices[0],identity());same(palette.matrices[1],identity());
+    // Non-joint helper, rotated/scaled root, mesh instance independent.
+    p[1].translation={10,0,0};p[1].rotation={0,0,.70710678f,.70710678f};p[1].scale={2,3,4};
+    p[2].translation={2,0,0};p[0].translation={5,0,0};
+    eval();pal(0);
+    auto tip=transformPoint(evaluated.world[3],{0,0,0});
+    check(near(tip[0],7)&&near(tip[1],4),"parent rotation/scale and helper");
+    auto local=transformPoint(palette.matrices[0],{0,1,0});
+    auto world=transformPoint(evaluated.world[0],local);
+    check(near(world[0],7)&&near(world[1],4),"mesh-relative palette");
+    check(near(palette.matrices[1][12],5),"palette source order");
+    // Nontrivial mesh inverse (rotation, nonuniform scale, reflection).
+    p[0].rotation={0,0,.70710678f,.70710678f};p[0].scale={-2,3,4};
+    eval();pal(0);
+    same(multiply(evaluated.world[0],palette.matrices[0]),multiply(evaluated.world[3],a.skins[0].inverseBind[0]));
+    // A second mesh node sharing the same skin needs its own palette.
+    a.nodes.push_back(a.nodes[0]);a.parentFirst.push_back(4);
+    p.push_back(p[0]);p[4].translation={-2,0,0};
+    eval();pal(4);
+    same(multiply(evaluated.world[4],palette.matrices[0]),multiply(evaluated.world[3],a.skins[0].inverseBind[0]));
+    // Matrix-authored ancestor: preserve shear, do not recompose as TRS.
+    a.nodes[2].matrixAuthored=true;p[2].matrixAuthored=true;p[2].matrix=identity();p[2].matrix[4]=.5f;
+    eval();same(evaluated.local[2],p[2].matrix);
+    // Sampled animation drives the same evaluation path.
+    AnimationClip clip;clip.duration=2;AnimationChannel ch;ch.node=3;ch.times={0,2};
+    ch.values={{0,1,0,0},{0,3,0,0}};clip.channels.push_back(ch);a.clips.push_back(clip);
+    a.nodes[2].local=p[2].matrix;
+    check(sampleClip(a,0,1,Playback::clamp,p,e),"sample");
+    eval();check(near(evaluated.local[3][13],2),"sampled local");
+    auto good=p;
+    p[3].scale[0]=0;check(!evaluatePose(a,p,evaluated,e)&&evaluated.world.empty(),"zero scale");
+    p=good;p[3].rotation={0,0,0,0};check(!evaluatePose(a,p,evaluated,e),"bad quaternion");
+    p=good;p[2].matrix[3]=1;check(!evaluatePose(a,p,evaluated,e),"projective matrix");
+    p=good;eval();check(!buildJointPalette(a,evaluated,3,palette,e)&&palette.matrices.empty(),"unbound node");
+    a.skins[0].joints[0]=99;check(!buildJointPalette(a,evaluated,0,palette,e),"bad joint");
+    a.skins[0].joints[0]=3;
+    a.parentFirst={3,0,1,2,4};check(!evaluatePose(a,p,evaluated,e),"parent order");
+}
 int main(int argc,char** argv){try{
+    if(argc==2&&std::string_view(argv[1])=="pose"){poseTests();return 0;}
     if(argc==2&&std::string_view(argv[1])=="animation"){animationTests();return 0;}
 
     auto x=fixture();SkinnedAsset a;std::string e;

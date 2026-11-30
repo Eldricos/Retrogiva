@@ -43,6 +43,14 @@ struct LocalPose {
     reluva::gfx::Mat4 matrix{};
     bool matrixAuthored=false;
 };
+struct EvaluatedPose {
+    std::vector<reluva::gfx::Mat4> local,world;
+};
+struct JointPalette {
+    size_t meshNode=0,skin=0;
+    // glTF joint order; mesh-local deformation matrices.
+    std::vector<reluva::gfx::Mat4> matrices;
+};
 struct SkinnedAsset {
     StaticGeometry geometry;
     std::vector<SkeletonNode> nodes;
@@ -59,6 +67,14 @@ bool importSkinnedGlb(std::span<const uint8_t>,SkinnedAsset&,std::string&);
 // Invalid input clears output. No world transforms or deformation yet.
 bool sampleClip(const SkinnedAsset&,size_t clip,double seconds,Playback,
                 std::vector<LocalPose>&,std::string&);
+// Authored defaults, not necessarily the original bind pose.
+void defaultLocalPose(const SkinnedAsset&,std::vector<LocalPose>&);
+// Column-major T*R*S, parent world * local. Clears output on failure.
+bool evaluatePose(const SkinnedAsset&,std::span<const LocalPose>,EvaluatedPose&,std::string&);
+// Per instance: inverse(meshWorld) * jointWorld * inverseBind.
+// Use the evaluated mesh world matrix for the subsequent model transform.
+bool buildJointPalette(const SkinnedAsset&,const EvaluatedPose&,size_t meshNode,
+                       JointPalette&,std::string&);
 // Shared internal geometry decoder; not a public static-scene entry point.
 bool importGeometry(std::span<const uint8_t>,StaticGeometry&,std::string&,bool allowSkin);
 }
