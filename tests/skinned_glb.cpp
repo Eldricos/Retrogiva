@@ -25,7 +25,44 @@ std::vector<uint8_t> glb(Fixture x){
     word(b,uint32_t(x.b.size()));word(b,0x004e4942);b.insert(b.end(),x.b.begin(),x.b.end());return b;
 }
 void edit(Fixture& x,std::string_view a,std::string_view b){auto i=x.j.find(a);check(i!=std::string::npos,"fixture edit");x.j.replace(i,a.size(),b);}
-int main(){try{
+void animationTests(){
+    auto x=fixture();SkinnedAsset a;std::string e;
+    // Two timestamps and two translation keys appended to the skin fixture.
+    for(float v:{1.f,3.f,0.f,2.f,0.f,4.f,6.f,0.f})f(x.b,v);
+    edit(x,"\"byteLength\":188","\"byteLength\":220");
+    edit(x,"\"byteLength\":128}]","\"byteLength\":128},{\"buffer\":0,\"byteOffset\":188,\"byteLength\":8},{\"buffer\":0,\"byteOffset\":196,\"byteLength\":24}]");
+    edit(x,"\"type\":\"MAT4\"}]","\"type\":\"MAT4\"},{\"bufferView\":4,\"componentType\":5126,\"count\":2,\"type\":\"SCALAR\"},{\"bufferView\":5,\"componentType\":5126,\"count\":2,\"type\":\"VEC3\"}]");
+    edit(x,"\"scene\":0",R"("animations":[{"name":"Walk","samplers":[{"input":4,"output":5,"interpolation":"LINEAR"}],"channels":[{"sampler":0,"target":{"node":3,"path":"translation"}}]}],"scene":0)");
+    if(!importSkinnedGlb(glb(x),a,e))throw std::runtime_error(e);
+    check(a.clips.size()==1&&a.clips[0].duration==3&&a.clips[0].name=="Walk","clip import");
+    std::vector<LocalPose> p;
+    auto sample=[&](double time,Playback mode){check(sampleClip(a,0,time,mode,p,e),"sample");};
+    sample(2,Playback::clamp);check(p[3].translation[0]==2&&p[3].translation[1]==4&&p[2].scale[0]==1,"linear/default");
+    sample(0,Playback::clamp);check(p[3].translation[1]==2,"before first");
+    sample(9,Playback::clamp);check(p[3].translation[0]==4,"clamp end");
+    sample(5,Playback::loop);check(p[3].translation[0]==2,"loop");
+    sample(-1,Playback::loop);check(p[3].translation[0]==2,"negative loop");
+    sample(3,Playback::loop);check(p[3].translation[0]==0,"loop boundary");
+    auto& ch=a.clips[0].channels[0];
+    ch.interpolation=Interpolation::step;sample(2.9,Playback::clamp);check(p[3].translation[0]==0,"step");
+    ch.path=ChannelPath::rotation;ch.interpolation=Interpolation::linear;
+    ch.values={{0,0,0,1},{0,0,-1,0}};
+    sample(2,Playback::clamp);check(std::abs(p[3].rotation[2]+.70710678f)<1e-5,"slerp");
+    ch.values={{0,0,0,1},{0,0,0,-1}};
+    sample(2,Playback::clamp);check(std::abs(p[3].rotation[3]-1)<1e-6,"shortest arc");
+    ch.path=ChannelPath::translation;ch.interpolation=Interpolation::cubicSpline;
+    ch.values={{0,0,0,0},{0,0,0,0},{2,0,0,0},{0,0,0,0},{0,0,0,0},{0,0,0,0}};
+    sample(2,Playback::clamp);check(std::abs(p[3].translation[0]-.5f)<1e-6,"cubic tangent scaled by interval");
+    check(!sampleClip(a,99,0,Playback::clamp,p,e)&&p.empty(),"invalid sample");
+    auto reject=[&](Fixture y){check(!importSkinnedGlb(glb(y),a,e)&&a.clips.empty(),"invalid animation");};
+    auto y=x;for(int i=0;i<4;++i)y.b[192+i]=y.b[188+i];reject(y);
+    y=x;edit(y,"\"path\":\"translation\"","\"path\":\"weights\"");reject(y);
+    y=x;edit(y,"\"type\":\"VEC3\"}]","\"type\":\"VEC4\"}]");reject(y);
+    y=x;edit(y,"\"interpolation\":\"LINEAR\"","\"interpolation\":\"CUBICSPLINE\"");reject(y);
+}
+int main(int argc,char** argv){try{
+    if(argc==2&&std::string_view(argv[1])=="animation"){animationTests();return 0;}
+
     auto x=fixture();SkinnedAsset a;std::string e;
     if(!importSkinnedGlb(glb(x),a,e))throw std::runtime_error(e);
     check(a.nodes.size()==4&&a.nodes[3].parent==2&&a.nodes[3].translation[1]==1,"hierarchy");

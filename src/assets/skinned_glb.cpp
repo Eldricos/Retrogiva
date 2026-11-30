@@ -157,6 +157,68 @@ bool importSkinnedGlb(std::span<const uint8_t> bytes,SkinnedAsset& out,std::stri
             }
         }
     }
+    if(d->animations_count>1024)return fail("Animation count outside limits");
+    size_t totalKeys=0,totalChannels=0;
+    for(size_t k=0;k<d->animations_count;++k){
+        const auto& src=d->animations[k];AnimationClip clip;clip.name=src.name?src.name:"";
+        if(!src.channels_count||src.channels_count>65536-totalChannels)return fail("Animation channel budget");
+        totalChannels+=src.channels_count;
+        std::vector<unsigned> paths(d->nodes_count,0);
+        for(size_t i=0;i<src.channels_count;++i){
+            const auto& ch=src.channels[i];AnimationChannel channel;
+            if(!ch.target_node||!ch.sampler)return fail("Missing animation target or sampler");
+            channel.node=size_t(ch.target_node-d->nodes);
+            if(channel.node>=result.nodes.size()||result.nodes[channel.node].matrixAuthored)return fail("Invalid animation target");
+            switch(ch.target_path){
+            case cgltf_animation_path_type_translation:channel.path=ChannelPath::translation;break;
+            case cgltf_animation_path_type_rotation:channel.path=ChannelPath::rotation;break;
+            case cgltf_animation_path_type_scale:channel.path=ChannelPath::scale;break;
+            default:return fail("Unsupported animation target path");
+            }
+            unsigned bit=1u<<unsigned(channel.path);
+            if(paths[channel.node]&bit)return fail("Duplicate animation target");
+            paths[channel.node]|=bit;
+            const auto& sampler=*ch.sampler;
+            size_t multiplier=1;
+            switch(sampler.interpolation){
+            case cgltf_interpolation_type_step:channel.interpolation=Interpolation::step;break;
+            case cgltf_interpolation_type_linear:channel.interpolation=Interpolation::linear;break;
+            case cgltf_interpolation_type_cubic_spline:channel.interpolation=Interpolation::cubicSpline;multiplier=3;break;
+            default:return fail("Unsupported interpolation");
+            }
+            const auto* input=sampler.input;const auto* output=sampler.output;
+            Access tr,vr;
+            bool rotation=channel.path==ChannelPath::rotation;
+            if(!input||input->component_type!=cgltf_component_type_r_32f||input->normalized||
+               !access(*d,input,cgltf_type_scalar,tr)||input->count>1000000-totalKeys||
+               (multiplier==3&&input->count<2))return fail("Invalid animation time accessor");
+            totalKeys+=input->count;
+            if(!output||output->component_type!=cgltf_component_type_r_32f||output->normalized||
+               output->count!=input->count*multiplier||
+               !access(*d,output,rotation?cgltf_type_vec4:cgltf_type_vec3,vr))return fail("Invalid animation value accessor");
+            channel.times.resize(input->count);channel.values.resize(output->count);
+            for(size_t j=0;j<input->count;++j){
+                float time=std::bit_cast<float>(tr.word(j,0));
+                if(!std::isfinite(time)||time<0||(j&&time<=channel.times[j-1]))return fail("Invalid animation timestamp");
+                channel.times[j]=time;
+            }
+            for(size_t j=0;j<output->count;++j){
+                auto& value=channel.values[j];double norm=0;
+                for(size_t q=0;q<(rotation?4u:3u);++q){
+                    value[q]=std::bit_cast<float>(vr.word(j,q));
+                    if(!std::isfinite(value[q]))return fail("Nonfinite animation value");
+                    norm+=double(value[q])*value[q];
+                }
+                if(rotation&&(multiplier==1||j%3==1)){
+                    if(std::abs(norm-1)>.002)return fail("Invalid animation quaternion");
+                    for(float& v:value)v=float(v/std::sqrt(norm));
+                }
+            }
+            clip.duration=std::max(clip.duration,channel.times.back());
+            clip.channels.push_back(std::move(channel));
+        }
+        result.clips.push_back(std::move(clip));
+    }
     out=std::move(result);return true;
 }
 }

@@ -30,6 +30,7 @@ int main(int argc,char **argv){
         if(!retrogiva::assets::importSkinnedGlb(bytes,skin,error)){std::cerr<<error<<'\n';return 1;}
         std::cout<<"SKIN PASS skins="<<skin.skins.size()<<" nodes="<<skin.nodes.size()<<" meshes="<<skin.geometry.meshes.size()<<'\n';
         for(size_t i=0;i<skin.skins.size();++i)std::cout<<"SKIN index="<<i<<" joints="<<skin.skins[i].joints.size()<<'\n';
+        for(size_t i=0;i<skin.clips.size();++i)std::cout<<"CLIP index="<<i<<" name="<<skin.clips[i].name<<" duration="<<skin.clips[i].duration<<" channels="<<skin.clips[i].channels.size()<<'\n';
         return 0;
     }
     if(!retrogiva::assets::importStaticAsset(bytes,asset,error)){std::cerr<<error<<'\n';return 1;}
