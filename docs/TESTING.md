@@ -106,3 +106,6 @@ Three indoor_world tests: indexing, fallback, rejected. 102 headless/103 full ex
 
 ### M4.1.1
 Run 46325747044 failed before jobs started. Workflow insertion used a JavaScript replacement string containing dollar-apostrophe (regex end anchor followed by shell quote), which expanded to the original suffix and duplicated/truncated YAML. Reconstruct from accepted M3 workflow, use literal replacement callback and grep -Ex for whole-line check. Preserve both world assertions and all existing gates. Retry pending.
+
+## M4.2
+M4.1.1 run 46325923204 verified 11/11 jobs, Windows full 103 and Linux headless 102 tests, Blender exact room report, 18 files scanned zero detections. Four new indoor_world tests containment, transformed, overlap, invalidVolume; 106 headless/107 full, 852 planned executions. Blender fixture origin/distant point asserts. No local compile or new hardware validation; CI pending.

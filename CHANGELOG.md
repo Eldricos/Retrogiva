@@ -152,3 +152,6 @@
 
 ## 0.1.0-dev — M4.1.1
 - Repair corrupted CI workflow insertion; retain exact world report assertions and all prior jobs. No C++ changes.
+
+## 0.1.0-dev — M4.2
+- Room volume validation, transformed box containment, overlap handling and camera membership HUD; native room point query and Blender integration assertions. Four tests added. M4.1 CI passed; M4.2 pending.

@@ -2,14 +2,17 @@
 #include "world/indoor_world.h"
 #include <iostream>
 #include <limits>
+#include <cmath>
 #include <stdexcept>
 using namespace retrogiva;
 using K=assets::ObjectKind;
 void check(bool b,const char *m){if(!b)throw std::runtime_error(m);}
 assets::StaticScene fixture(){
     assets::StaticScene s;s.geometry.meshes.resize(1);s.nodes.resize(8);
+    assets::StaticPrimitive p;p.minimum={0,0,0};p.maximum={1,2,3};s.geometry.meshes[0].primitives.push_back(p);
     auto tag=[&](size_t i,K kind,const char *id,int mesh,bool visible,const char *room="",int roomNode=-1){
         auto &n=s.nodes[i];n.active=true;n.mesh=mesh;n.metadata.version=1;n.metadata.kind=kind;n.metadata.id=id;n.metadata.visible=visible;n.metadata.room=room;n.metadata.roomNode=roomNode;
+        n.world=reluva::gfx::identity();n.world[12]=float(i);
         if(mesh>=0){n.hasBounds=true;n.minimum={float(i),0,0};n.maximum={float(i)+1,2,3};}
         s.objects.push_back(i);if(mesh>=0&&visible)s.renderInstances.push_back(i);
     };
@@ -49,4 +52,44 @@ void rejected(){
     s=fixture();s.renderInstances.push_back(0);reject(s);
     s=fixture();s.renderInstances.push_back(99);reject(s);
 }
-int main(int argc,char **argv){try{if(argc!=2)return 2;std::string_view t=argv[1];if(t=="indexing")indexing();else if(t=="fallback")fallback();else if(t=="rejected")rejected();else return 2;return 0;}catch(const std::exception &e){std::cerr<<e.what()<<'\n';return 1;}}
+void containment(){
+    auto w=load(fixture());
+    check(w.locate({.5f,1,1})==1&&w.locate({1.5f,1,1})==2,"inside");
+    check(w.locate({-1,1,1})==0&&w.locate({.5f,3,1})==0,"outside");
+    check(w.locate({0,0,0})==1&&w.locate({1,1,1})==1,"inclusive boundary");
+    check(w.locate({std::numeric_limits<float>::quiet_NaN(),0,0})==0,"nonfinite point");
+    check(w.locate({.5f,1,1},0,-1)==0,"invalid tolerance");
+}
+void transformed(){
+    auto s=fixture();auto &n=s.nodes[0];auto &m=n.world;
+    // Rotate about Y by 45 degrees with reflection, nonuniform scaling.
+    float q=std::sqrt(.5f);
+    m[0]=-2*q;m[2]=2*q;m[8]=q;m[10]=q;m[12]=10;m[13]=2;m[14]=5;
+    auto w=load(s);
+    auto p=reluva::gfx::transformPoint(m,{.5f,1,1.5f});
+    check(w.locate(p)==1,"transformed interior");
+    p=reluva::gfx::transformPoint(m,{1.2f,1,1.5f});
+    check(!w.rooms[0].boundary.contains(p),"transformed exterior");
+    p=reluva::gfx::transformPoint(m,{1.005f,1,1.5f});
+    check(w.locate(p,1,.02)==1&&w.locate(p)==0,"world tolerance");
+    m[4]=.5f;w=load(s);p=reluva::gfx::transformPoint(m,{.5f,1,1.5f});
+    check(w.locate(p)==1,"shear");
+}
+void overlap(){
+    auto s=fixture();s.nodes[1].world=reluva::gfx::identity();auto w=load(s);
+    check(w.locate({.5f,1,1})==1&&w.locate({.5f,1,1},2)==2,"tie and previous");
+    s.nodes[1].world[0]=.5f;w=load(s);
+    check(w.locate({.25f,1,1})==2&&w.locate({.25f,1,1},1)==1,"smallest volume");
+    w=load(fixture());
+    check(w.locate({1.01f,1,1},1)==1&&w.locate({1.03f,1,1},1)==2,"exit hysteresis");
+    check(w.locate({1.01f,1,1})==2&&w.locate({1.01f,1,1},99)==2,"strict entry");
+}
+void invalidVolume(){
+    auto reject=[](assets::StaticScene s){world::IndoorWorld w;std::string e;check(!world::build(s,w,e)&&w.rooms.empty(),"bad volume");};
+    auto s=fixture();s.geometry.meshes[0].primitives.clear();reject(s);
+    s=fixture();s.geometry.meshes[0].primitives[0].maximum[1]=0;reject(s);
+    s=fixture();s.nodes[0].world[0]=0;reject(s);
+    s=fixture();s.nodes[0].world[0]=.0001f;reject(s);
+    s=fixture();s.nodes[0].world[3]=1;reject(s);
+}
+int main(int argc,char **argv){try{if(argc!=2)return 2;std::string_view t=argv[1];if(t=="indexing")indexing();else if(t=="fallback")fallback();else if(t=="rejected")rejected();else if(t=="containment")containment();else if(t=="transformed")transformed();else if(t=="overlap")overlap();else if(t=="invalidVolume")invalidVolume();else return 2;return 0;}catch(const std::exception &e){std::cerr<<e.what()<<'\n';return 1;}}

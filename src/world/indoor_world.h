@@ -6,11 +6,21 @@ namespace retrogiva::world {
 using RoomId = uint32_t;
 constexpr RoomId noRoom=0;
 // Dense one-based IDs, stable within one imported scene, not serialized IDs.
+// Author a box helper in mesh-local coordinates. World affine transforms
+// (including rotation, nonuniform scale, reflection and shear) are supported.
+struct RoomVolume {
+    std::array<double,3> minimum{},maximum{},origin{};
+    std::array<double,9> inverse{}; // row-major inverse linear transform
+    std::array<double,3> rowLength{};
+    double volume=0;
+    bool contains(const reluva::gfx::Vec3 &point,double tolerance=0)const;
+};
 struct Room {
     RoomId id=noRoom;
     size_t node=0;
     std::string name; // authored rg_id
     reluva::gfx::Vec3 minimum{},maximum{}; // conservative world AABB of helper
+    RoomVolume boundary;
     std::vector<size_t> objects,renderNodes;
 };
 struct IndoorWorld {
@@ -20,6 +30,9 @@ struct IndoorWorld {
     std::vector<size_t> unassignedObjects,unassignedRenderNodes,portalNodes;
     const Room *find(RoomId id)const;
     RoomId find(std::string_view name)const;
+    // Prefer previous room within exit tolerance; otherwise exact containment,
+    // smallest world volume then lowest ID. Outside/nonfinite => noRoom.
+    RoomId locate(const reluva::gfx::Vec3 &point,RoomId previous=noRoom,double exitTolerance=.02)const;
 };
 // Build from a resolved static scene. Output cleared on failure.
 // Explicit rg_room only; no spatial inference or parent inheritance.

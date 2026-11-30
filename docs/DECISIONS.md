@@ -23,3 +23,5 @@
 - 014: Accept M3 static asset pipeline and viewer on owner-reported Windows functional tests, CI 46322807196. No FPS/device log, Blender GUI or RGB lightmap fidelity claim; carry remaining checks into M4. See M3_ACCEPTANCE.md.
 
 - 015: SDL-independent indoor world index on resolved scene nodes, explicit primary room membership, dense runtime IDs and persistent authored IDs; unassigned render geometry stays global. Defer spatial inference and connectivity.
+
+- 016: Room boundary is transformed mesh-local box, full affine inverse, 1 mm minimum face separation, 2 cm previous-room exit hysteresis, smallest volume then dense ID overlap tie break. Invalid world disables room diagnostics, never hides geometry. Arbitrary concave volumes deferred.

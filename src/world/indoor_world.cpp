@@ -1,7 +1,65 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "world/indoor_world.h"
 #include <cmath>
+#include <algorithm>
+#include <limits>
 namespace retrogiva::world {
+namespace {
+bool volumeFor(const assets::StaticMesh &mesh,const reluva::gfx::Mat4 &m,RoomVolume &out){
+    RoomVolume v;
+    bool first=true;
+    for(const auto &p:mesh.primitives){
+        for(int i=0;i<3;++i){
+            if(!std::isfinite(p.minimum[i])||!std::isfinite(p.maximum[i])||p.minimum[i]>p.maximum[i])return false;
+            if(first){v.minimum[i]=p.minimum[i];v.maximum[i]=p.maximum[i];}
+            else{v.minimum[i]=std::min(v.minimum[i],double(p.minimum[i]));v.maximum[i]=std::max(v.maximum[i],double(p.maximum[i]));}
+        }
+        first=false;
+    }
+    if(first)return false;
+    for(float x:m)if(!std::isfinite(x))return false;
+    if(m[3]!=0||m[7]!=0||m[11]!=0||m[15]!=1)return false;
+    const double a=m[0],b=m[4],c=m[8],d=m[1],e=m[5],f=m[9],g=m[2],h=m[6],i=m[10];
+    // Adjugate, row-major. Use double intermediates.
+    std::array<double,9> adj{e*i-f*h,c*h-b*i,b*f-c*e,
+                             f*g-d*i,a*i-c*g,c*d-a*f,
+                             d*h-e*g,b*g-a*h,a*e-b*d};
+    const double det=a*adj[0]+b*adj[3]+c*adj[6];
+    if(!std::isfinite(det)||det==0)return false;
+    v.volume=std::abs(det);
+    for(int axis=0;axis<3;++axis){
+        v.origin[axis]=m[12+axis];
+        for(int j=0;j<3;++j){v.inverse[axis*3+j]=adj[axis*3+j]/det;if(!std::isfinite(v.inverse[axis*3+j]))return false;}
+        v.rowLength[axis]=std::hypot(v.inverse[axis*3],v.inverse[axis*3+1],v.inverse[axis*3+2]);
+        const double extent=v.maximum[axis]-v.minimum[axis];
+        // Reject thickness under 1 mm measured perpendicular to each face.
+        if(!std::isfinite(v.rowLength[axis])||v.rowLength[axis]<=0||extent/v.rowLength[axis]<.001)return false;
+        v.volume*=extent;
+    }
+    if(!std::isfinite(v.volume)||v.volume<=0)return false;
+    out=v;return true;
+}
+}
+bool RoomVolume::contains(const reluva::gfx::Vec3 &p,double tolerance)const{
+    if(!std::isfinite(tolerance)||tolerance<0||volume<=0)return false;
+    std::array<double,3> delta{};
+    for(int i=0;i<3;++i){if(!std::isfinite(p[i]))return false;delta[i]=double(p[i])-origin[i];}
+    for(int i=0;i<3;++i){
+        double x=0;for(int j=0;j<3;++j)x+=inverse[i*3+j]*delta[j];
+        // Convert world metres into local coordinate distance from a face.
+        double pad=tolerance*rowLength[i];
+        if(!std::isfinite(x)||!std::isfinite(pad)||x<minimum[i]-pad||x>maximum[i]+pad)return false;
+    }
+    return true;
+}
+RoomId IndoorWorld::locate(const reluva::gfx::Vec3 &point,RoomId previous,double exitTolerance)const{
+    if(!std::isfinite(exitTolerance)||exitTolerance<0)return noRoom;
+    if(const auto *r=find(previous);r&&r->boundary.contains(point,exitTolerance))return previous;
+    const Room *best=nullptr;
+    for(const auto &r:rooms)if(r.boundary.contains(point)&&(!best||r.boundary.volume<best->boundary.volume||
+        (r.boundary.volume==best->boundary.volume&&r.id<best->id)))best=&r;
+    return best?best->id:noRoom;
+}
 const Room *IndoorWorld::find(RoomId id)const{return id&&size_t(id)<=rooms.size()?&rooms[id-1]:nullptr;}
 RoomId IndoorWorld::find(std::string_view name)const{auto i=roomIds.find(name);return i==roomIds.end()?noRoom:i->second;}
 bool build(const assets::StaticScene &s,IndoorWorld &out,std::string &error){
@@ -32,6 +90,7 @@ bool build(const assets::StaticScene &s,IndoorWorld &out,std::string &error){
         if(n.metadata.id.empty()||!n.hasBounds||n.mesh<0||size_t(n.mesh)>=s.geometry.meshes.size())return fail(k,"Room requires mesh bounds and ID");
         for(int i=0;i<3;++i)if(!std::isfinite(n.minimum[i])||!std::isfinite(n.maximum[i])||n.minimum[i]>n.maximum[i])return fail(k,"Invalid room bounds");
         Room r;r.id=RoomId(w.rooms.size()+1);r.node=k;r.name=n.metadata.id;r.minimum=n.minimum;r.maximum=n.maximum;
+        if(!volumeFor(s.geometry.meshes[size_t(n.mesh)],n.world,r.boundary))return fail(k,"Invalid room volume: use a nondegenerate box helper");
         if(!w.roomIds.emplace(r.name,r.id).second)return fail(k,"Duplicate room ID");
         w.nodeRooms[k]=r.id;w.rooms.push_back(std::move(r));
     }

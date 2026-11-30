@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "viewer/scene_viewer.h"
+#include "world/indoor_world.h"
 #include "backends/platform/sdl3/sdl_system.h"
 #include "graphics/render_config.h"
 #include "graphics/font.h"
@@ -10,6 +11,10 @@ int run(const std::filesystem::path &path){
     assets::StaticAsset a;std::string error;
     if(!load(path,a,error)){std::cerr<<error<<'\n';return 1;}
     for(const auto &w:a.surfaces.warnings)std::cout<<"WARNING "<<w<<'\n';
+    world::IndoorWorld indoor;
+    bool worldValid=world::build(a.scene,indoor,error);
+    if(!worldValid)std::cerr<<"WORLD WARNING "<<error<<" (unrestricted rendering)\n";
+    world::RoomId currentRoom=world::noRoom;
     reluva::Config ini;ini.load("retrogiva.ini");auto config=retro::readConfig(ini);
     reluva::SdlSystem sys;
     if(auto e=sys.init()){std::cerr<<e.message<<'\n';return 1;}
@@ -39,7 +44,7 @@ int run(const std::filesystem::path &path){
                 if(pressed&&!e.repeat)switch(e.key){
                     case reluva::key::kEscape:quit=true;break;
                     case reluva::key::kTab:relative=!relative;sys.setRelativeMouse(relative);break;
-                    case 'r':cam.reset();break;
+                    case 'r':cam.reset();currentRoom=world::noRoom;break;
                     case 'm':lightmaps=!lightmaps;break;
                     case 'c':cull=!cull;break;
                     case 'g':fog=!fog;break;
@@ -52,14 +57,22 @@ int run(const std::filesystem::path &path){
         }
         if(quit||sys.quitRequested())break;
         auto now=sys.getMillis();cam.move(float(w)-float(s),float(d)-float(l),float(up)-float(down),float(now-last)/1000);last=now;
+        auto nextRoom=indoor.locate(cam.eye,currentRoom);
+        if(nextRoom!=currentRoom){
+            currentRoom=nextRoom;
+            const auto *room=indoor.find(currentRoom);
+            std::cout<<"ROOM CAMERA "<<(room?room->name:"outside")<<'\n';
+        }
         material::Fog f;if(fog)f={{.10f,.12f,.15f},2,20};
         auto draws=res.draws(cam.eye,cam.forward(),float(now-start)/1000,f,lightmaps,cull);
         r->beginFrame(cam.viewProjection(float(config.width)/config.height),cam.eye,{24,29,35});
         for(const auto &draw:draws)r->draw(draw);
         ++frames;if(now-report>=1000){fps=unsigned(frames*1000ull/(now-report));frames=0;report=now;}
         std::fill(overlay.pixels.begin(),overlay.pixels.end(),uint8_t(0));
-        reluva::font::drawText(overlay,8,8,"RETROGIVA M3.8 | "+std::to_string(fps)+" FPS | DRAWS "+std::to_string(draws.size()),{255,255,255});
+        reluva::font::drawText(overlay,8,8,"RETROGIVA M4.2 | "+std::to_string(fps)+" FPS | DRAWS "+std::to_string(draws.size()),{255,255,255});
         reluva::font::drawText(overlay,8,21,std::string("M LIGHTMAPS ")+(lightmaps?"ON":"OFF")+" | G FOG "+(fog?"ON":"OFF")+" | C CULL "+(cull?"ON":"OFF"),{255,220,160});
+        const auto *room=indoor.find(currentRoom);
+        reluva::font::drawText(overlay,8,34,std::string("ROOM ")+(worldValid?(room?room->name:"OUTSIDE"):"INVALID WORLD") ,{255,220,160});
         reluva::font::drawText(overlay,8,config.height-28,"WASD FLY / Q E DOWN UP / MOUSE LOOK / R RESET",{255,255,255});
         reluva::font::drawText(overlay,8,config.height-15,"P COLOR / K CAPTURE / U FULLSCREEN / TAB / ESC",{255,255,255});
         if(capture)r->captureNextFrame();

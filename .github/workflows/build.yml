@@ -85,6 +85,8 @@ jobs:
           exporter-build/retrogiva-tool --inspect-world generated/blender-smoke.glb | tee generated/world-report.txt
           grep -Fx 'WORLD PASS rooms=1 portals=0 unassignedObjects=0 unassignedRender=0' generated/world-report.txt
           grep -Ex 'ROOM 1 id=room_a node=[0-9]+ objects=5 render=3' generated/world-report.txt
+          exporter-build/retrogiva-tool --locate-room generated/blender-smoke.glb 0 0 0 | grep -Fx 'ROOM AT room_a'
+          exporter-build/retrogiva-tool --locate-room generated/blender-smoke.glb 10 10 10 | grep -Fx 'ROOM AT outside'
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: github.event_name != 'pull_request'
         with:
