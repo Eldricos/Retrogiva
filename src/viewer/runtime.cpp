@@ -6,6 +6,7 @@
 #include "game/inventory.h"
 #include "game/triggers.h"
 #include "game/health.h"
+#include "game/weapon.h"
 #include "collision/character.h"
 #include "collision/camera.h"
 #include <cmath>
@@ -25,18 +26,22 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
     game::EntityId actor;
     game::Inventory inventory;
     game::Health health;
+    game::PulseWeapon weapon;
     if(gameplay){
         if(!walkMode||!importEntities(a.scene,entities,error)){std::cerr<<"ENTITY ERROR "<<error<<'\n';return 1;}
         auto players=entities->registry.snapshot(game::EntityKind::player);
         if(players.size()!=1){std::cerr<<"Gameplay requires exactly one player spawn\n";return 1;}
         actor=players.front();
         if(!health.initialize(entities->registry)){std::cerr<<"Health initialization failed\n";return 1;}
+        if(!weapon.initialize(entities->registry,actor,health)){std::cerr<<"Weapon initialization failed\n";return 1;}
         if(!inventory.initialize(*entities,actor)){std::cerr<<"Inventory initialization failed\n";return 1;}
         std::cout<<"GAMEPLAY PASS entities="<<entities->registry.size()<<'\n';
     }
     bool completed=false;
     game::InteractionTarget interaction;
-    bool useRequested=false;
+    bool useRequested=false,fireRequested=false,reloadRequested=false;
+    std::string weaponFeedback;
+    uint64_t weaponFeedbackUntil=0;
     auto playerAlive=[&](){return !gameplay||health.canAct(entities->registry,actor);};
     std::string interactionFeedback;
     uint64_t feedbackUntil=0;
@@ -95,7 +100,8 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
         auto feet=cam.home;feet[1]-=1.6f;
         boom={};followState={};followResult={};movement={};cameraResult={};interaction={};useRequested=false;interactionFeedback.clear();
         completed=false;
-        if(gameplay)health.reset(entities->registry);
+        fireRequested=reloadRequested=false;weaponFeedback.clear();weaponFeedbackUntil=0;
+        if(gameplay){health.reset(entities->registry);if(!weapon.reset(entities->registry))return false;}
         if(gameplay)triggers.reset();
         if(gameplay&&!inventory.reset(*entities))return false;
         if(gameplay&&!doors.reset(collisionTree,error)){std::cerr<<error<<'\n';return false;}
@@ -120,7 +126,8 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
         reluva::Event e;
         while(sys.pollEvent(e)){
             if(e.type==reluva::EventType::kQuit||e.type==reluva::EventType::kReturnToLauncher)quit=true;
-            if(e.type==reluva::EventType::kFocusLost){w=s=l=d=up=down=false;useRequested=false;}
+            if(e.type==reluva::EventType::kFocusLost){w=s=l=d=up=down=false;useRequested=fireRequested=reloadRequested=false;}
+            if(e.type==reluva::EventType::kMouseDown&&e.button==reluva::MouseButton::kLeft&&gameplay&&relative&&playerAlive())fireRequested=true;
             if(e.type==reluva::EventType::kMouseMove&&relative)cam.turn(e.moveX*.0025f,-e.moveY*.0025f);
             if(e.type==reluva::EventType::kKeyDown||e.type==reluva::EventType::kKeyUp){
                 bool pressed=e.type==reluva::EventType::kKeyDown;
@@ -131,17 +138,18 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                     }
                     switch(e.key){
                     case reluva::key::kEscape:quit=true;break;
-                    case reluva::key::kTab:relative=!relative;useRequested=false;sys.setRelativeMouse(relative);break;
+                    case reluva::key::kTab:relative=!relative;useRequested=fireRequested=reloadRequested=false;sys.setRelativeMouse(relative);break;
                     case 'r':cam.reset();currentRoom=world::noRoom;if(walkMode&&!resetPlayer())return 1;break;
                     case 'b':if(walkMode){thirdPerson=!thirdPerson;boom={};followState={};followResult={};std::cout<<"CAMERA MODE "<<(thirdPerson?"third":"first")<<'\n';}break;
                     case 'e':if(gameplay&&relative&&playerAlive())useRequested=true;break;
+                    case 'f':if(gameplay&&relative&&playerAlive())reloadRequested=true;break;
                     // Diagnostic-only input; no weapons or enemy attacks yet.
                     case 'j':case 'n':if(gameplay&&relative){
                         auto event=e.key=='j'?health.damage(entities->registry,{actor,{},25,game::DamageKind::diagnostic}):health.heal(entities->registry,actor,20);
                         std::cout<<"HEALTH_EVENT id="<<entities->registry.get(actor)->spec.name<<" result="<<game::healthResultName(event.result)
                             <<" before="<<event.before<<" after="<<event.after<<'\n';
                         if(event.result==game::HealthResult::killed){
-                            useRequested=false;interaction={};interactionFeedback.clear();
+                            useRequested=fireRequested=reloadRequested=false;weapon.cancelReload();interaction={};interactionFeedback.clear();
                             w=s=l=d=up=down=false;
                             std::cout<<"PLAYER DEAD\n";
                         }
@@ -259,6 +267,31 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                 feedbackUntil=now+1200;
             }
         }
+        if(gameplay){
+            auto reportWeapon=[&](game::WeaponResult result){
+                weaponFeedback=game::weaponResultName(result);weaponFeedbackUntil=now+650;
+                std::cout<<"WEAPON result="<<weaponFeedback<<" loaded="<<weapon.state().loaded<<" reserve="<<weapon.state().reserve<<'\n';
+            };
+            auto tick=weapon.advance(entities->registry,health,dt);
+            if(tick==game::WeaponResult::invalid)return 1;
+            if(tick==game::WeaponResult::reloadComplete)reportWeapon(tick);
+            if(!playerAlive()||!relative){fireRequested=reloadRequested=false;}
+            if(reloadRequested){reloadRequested=false;reportWeapon(weapon.reload(entities->registry,health));}
+            if(fireRequested){
+                fireRequested=false;
+                // Aim from the player eye, never the third-person boom.
+                // Requested camera yaw/pitch are independent of obstruction adjustment.
+                auto origin=player.state().feet;origin[1]+=1.6f;
+                game::AimRay aim;if(!game::makeAimRay(origin,cam.forward(),aim))return 1;
+                auto reply=weapon.fire(entities->registry,health,aim);reportWeapon(reply.result);
+                if(reply.shot){
+                    const auto& shot=*reply.shot;
+                    std::cout<<"SHOT actor="<<entities->registry.get(actor)->spec.name<<" seq="<<shot.sequence
+                        <<" origin="<<shot.aim.origin[0]<<","<<shot.aim.origin[1]<<","<<shot.aim.origin[2]
+                        <<" dir="<<shot.aim.direction[0]<<","<<shot.aim.direction[1]<<","<<shot.aim.direction[2]<<'\n';
+                }
+            }
+        }
         Camera view=cam;
         if(animated&&thirdPerson)view.pitch=float(followResult.pitch);
         auto nextRoom=indoor.locate(view.eye,currentRoom);
@@ -305,6 +338,8 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                     <<" rebuilds="<<(rebuilds>=lastRebuilds?rebuilds-lastRebuilds:rebuilds)<<" triangles="<<collisionTree.triangleCount()<<'\n';
                 const auto* hp=health.find(entities->registry,actor);
                 std::cout<<"HEALTH id="<<entities->registry.get(actor)->spec.name<<" hp="<<hp->current<<" max="<<hp->maximum<<" dead="<<hp->dead()<<'\n';
+                std::cout<<"WEAPON_STATE loaded="<<weapon.state().loaded<<" reserve="<<weapon.state().reserve
+                    <<" cooldown="<<weapon.state().cooldownLeft<<" reload="<<weapon.state().reloadLeft<<" shots="<<weapon.state().sequence<<'\n';
                 std::cout<<"INVENTORY count="<<inventory.keys().size();
                 for(const auto& key:inventory.keys())std::cout<<" "<<key;
                 std::cout<<'\n';
@@ -320,7 +355,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                 <<" resolution="<<config.width<<"x"<<config.height<<'\n';
         }
         std::fill(overlay.pixels.begin(),overlay.pixels.end(),uint8_t(0));
-        reluva::font::drawText(overlay,8,8,std::string(gameplay?"RETROGIVA M8.1 | ":animated?"RETROGIVA M6.7 | ":walkMode?"RETROGIVA M5.8.1 | ":"RETROGIVA M4.8.1 | ")+std::to_string(fps)+" FPS | DRAWS "+std::to_string(draws.size()),{255,255,255});
+        reluva::font::drawText(overlay,8,8,std::string(gameplay?"RETROGIVA M8.2 | ":animated?"RETROGIVA M6.7 | ":walkMode?"RETROGIVA M5.8.1 | ":"RETROGIVA M4.8.1 | ")+std::to_string(fps)+" FPS | DRAWS "+std::to_string(draws.size()),{255,255,255});
         reluva::font::drawText(overlay,8,21,std::string("M LIGHTMAPS ")+(lightmaps?"ON":"OFF")+" | G FOG "+(fog?"ON":"OFF")+" | C CULL "+(cull?"ON":"OFF"),{255,220,160});
         const auto *room=indoor.find(currentRoom);
         reluva::font::drawText(overlay,8,34,std::string("ROOM ")+(worldValid?(room?room->name:"OUTSIDE"):"INVALID WORLD") ,{255,220,160});
@@ -334,12 +369,35 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
         }
         if(animated)reluva::font::drawText(overlay,8,125,std::string("ANIM ")+motionName(avatarMotion.motion())+" | "+(showAvatar?"VISIBLE":"HIDDEN")+(followResult.adjusted?" | CAMERA ADJUSTED":""),{255,220,160});
         if(gameplay){
+            // Aim indicator projects a point along the requested player-eye ray.
+            // It is a direction reference, not a hit marker; no raycast in M8.2.
+            if(playerAlive()&&relative){
+                auto dir=cam.forward();auto point=player.state().feet;point[1]+=1.6f;
+                for(int j=0;j<3;++j)point[j]+=dir[j]*12.f;
+                float x=vp[0]*point[0]+vp[4]*point[1]+vp[8]*point[2]+vp[12];
+                float y=vp[1]*point[0]+vp[5]*point[1]+vp[9]*point[2]+vp[13];
+                float wclip=vp[3]*point[0]+vp[7]*point[1]+vp[11]*point[2]+vp[15];
+                if(wclip>0&&std::abs(x/wclip)<.95f&&std::abs(y/wclip)<.95f){
+                    int cx=int((x/wclip*.5f+.5f)*config.width),cy=int((.5f-y/wclip*.5f)*config.height);
+                    auto pixel=[&](int px,int py){
+                        if(px<0||py<0||px>=overlay.w||py>=overlay.h)return;
+                        auto i=size_t(py)*overlay.pitch+size_t(px)*4;
+                        overlay.pixels[i]=230;overlay.pixels[i+1]=245;overlay.pixels[i+2]=210;overlay.pixels[i+3]=255;
+                    };
+                    for(int k=3;k<=6;++k){pixel(cx-k,cy);pixel(cx+k,cy);pixel(cx,cy-k);pixel(cx,cy+k);}
+                    pixel(cx,cy);
+                }
+            }
             if(interaction.entity){
                 auto* target=entities->registry.get(interaction.entity);
                 reluva::font::drawText(overlay,8,138,std::string("E: ")+(doors.find(interaction.entity)?(doors.find(interaction.entity)->elevator?(doors.find(interaction.entity)->openRequested?"LOWER":"RAISE"):doors.find(interaction.entity)->locked?"LOCKED":doors.find(interaction.entity)->openRequested?"CLOSE":"OPEN"):game::interactionVerb(target->spec.kind))+" "+target->spec.name,{160,255,180});
             }
             const auto* hp=health.find(entities->registry,actor);
             reluva::font::drawText(overlay,8,203,"HP "+std::to_string(hp->current)+"/"+std::to_string(hp->maximum)+" | J DAMAGE / N HEAL",{255,220,160});
+            std::string ammo="PULSE "+std::to_string(weapon.state().loaded)+"/"+std::to_string(weapon.state().reserve)+" | LMB FIRE / F RELOAD";
+            if(weapon.state().reloadLeft>0)ammo+=" RELOADING";
+            reluva::font::drawText(overlay,8,216,ammo,{255,220,160});
+            if(now<weaponFeedbackUntil&&playerAlive())reluva::font::drawText(overlay,8,229,weaponFeedback,{160,255,180});
             if(hp->dead())reluva::font::drawText(overlay,8,190,"PLAYER DEAD - R RESTART",{255,100,100});
             else if(completed)reluva::font::drawText(overlay,8,190,"OBJECTIVE COMPLETE - EXIT REACHED",{160,255,180});
             std::string keys="KEYCARDS "+std::to_string(inventory.keys().size())+":";
