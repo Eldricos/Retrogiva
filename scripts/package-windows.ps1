@@ -51,6 +51,7 @@ Copy-Item "generated/integrated-diagnostic.glb" "$dest/integrated-diagnostic.glb
 & "$dest/retrogiva-tool.exe" --validate-integrated "$dest/integrated-diagnostic.glb"
 if ($LASTEXITCODE -ne 0) { throw "Packaged integrated diagnostic failed" }
 Copy-Item docs/COMBAT.md "$dest/COMBAT.md"
+Copy-Item docs/M8_ACCEPTANCE.md "$dest/M8_ACCEPTANCE.md"
 Copy-Item docs/ENTITIES.md "$dest/ENTITIES.md"
 Copy-Item docs/M7_ACCEPTANCE.md "$dest/M7_ACCEPTANCE.md"
 Copy-Item docs/M6_ACCEPTANCE.md "$dest/M6_ACCEPTANCE.md"
