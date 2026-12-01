@@ -10,7 +10,7 @@ int main(){try{
     assets::StaticScene s;
     auto add=[&](std::initializer_list<Vec3> points,std::initializer_list<uint32_t> indices,const char* id,float x=0){
         assets::StaticPrimitive p;
-        for(auto point:points){reluva::gfx::Vertex v{};v.pos=point;p.vertices.push_back(v);}
+        for(auto point:points){reluva::gfx::Vertex v{};for(int j=0;j<3;++j)v.pos[j]=point[j];p.vertices.push_back(v);}
         p.indices=indices;assets::StaticMesh m;m.primitives.push_back(p);
         assets::SceneNode n;n.active=true;n.mesh=int(s.geometry.meshes.size());n.world=reluva::gfx::identity();n.world[12]=x;
         n.metadata.kind=assets::ObjectKind::navigation;n.metadata.version=1;n.metadata.id=id;
