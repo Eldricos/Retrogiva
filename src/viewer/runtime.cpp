@@ -4,6 +4,7 @@
 #include "game/interaction.h"
 #include "game/doors.h"
 #include "game/inventory.h"
+#include "game/triggers.h"
 #include "collision/character.h"
 #include "collision/camera.h"
 #include <cmath>
@@ -43,6 +44,8 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
     if(!worldValid)std::cerr<<"WORLD WARNING "<<error<<" (unrestricted rendering)\n";
     collision::Bvh collisionTree;
     game::Doors doors;
+    game::Triggers triggers;
+    std::vector<game::TriggerEvent> triggerEvents;
     game::InteractionConfig interactionConfig;
     if(walkMode){
         collision::CollisionWorld geometry;
@@ -52,6 +55,8 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
         if(gameplay){
             if(!doors.initialize(a.scene,*entities,collisionTree,error)){std::cerr<<"DOOR ERROR "<<error<<'\n';return 1;}
             interactionConfig.sources=doors.sources();
+            if(!triggers.initialize(a.scene,*entities,error)){std::cerr<<"TRIGGER ERROR "<<error<<'\n';return 1;}
+            std::cout<<"TRIGGERS PASS count="<<triggers.states().size()<<'\n';
         }
         std::cout<<"COLLISION triangles="<<collisionTree.triangleCount()<<'\n';
     }
@@ -84,6 +89,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
     auto resetPlayer=[&](){
         auto feet=cam.home;feet[1]-=1.6f;
         boom={};followState={};followResult={};movement={};cameraResult={};interaction={};useRequested=false;interactionFeedback.clear();
+        if(gameplay)triggers.reset();
         if(gameplay&&!inventory.reset(*entities))return false;
         if(gameplay&&!doors.reset(collisionTree,error)){std::cerr<<error<<'\n';return false;}
         return player.reset({},feet)&&(!animated||avatarMotion.reset(avatar,cam.homeYaw,error));
@@ -207,6 +213,16 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                 }else{std::cout<<"INTERACT MISS\n";interactionFeedback="NO TARGET";}
                 feedbackUntil=now+1200;
             }
+            if(!triggers.update(entities->registry,player.state().feet,doors,triggerEvents))return 1;
+            for(const auto& event:triggerEvents){
+                const auto* source=entities->registry.get(event.source);
+                const auto* target=entities->registry.get(event.target);
+                const char* result=game::triggerResult(event.result);
+                std::cout<<"TRIGGER id="<<(source?source->spec.name:"missing")<<" edge="<<(event.entering?"enter":"exit")
+                    <<" target="<<(target?target->spec.name:"missing")<<" result="<<result<<'\n';
+                interactionFeedback=std::string("TRIGGER ")+result+": "+(target?target->spec.name:"missing");
+                feedbackUntil=now+1200;
+            }
         }
         Camera view=cam;
         if(animated&&thirdPerson)view.pitch=float(followResult.pitch);
@@ -248,6 +264,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
             frameSum=queueSum=presentSum=0;sampleCount=0;
             if(reportTiming&&walkMode)std::cout<<"WALK mode="<<(thirdPerson?"third":"first")<<" feet="<<player.state().feet[0]<<","<<player.state().feet[1]<<","<<player.state().feet[2]<<" grounded="<<player.state().grounded<<" blocked="<<movement.blocked<<" stuck="<<movement.stuck<<" boom="<<cameraResult.distance<<" anchorBlocked="<<cameraResult.anchorBlocked<<" obstructed="<<cameraResult.obstructed<<" limit="<<cameraResult.limit<<" radius="<<cameraResult.radiusUsed<<" reducedRadius="<<cameraResult.reducedRadius<<" pitch="<<cam.pitch<<" effectivePitch="<<view.pitch<<" adjusted="<<followResult.adjusted<<" fallback="<<followResult.fallback<<'\n';
             if(reportTiming&&gameplay){
+                for(const auto& trigger:triggers.states())std::cout<<"TRIGGER_STATE id="<<entities->registry.get(trigger.entity)->spec.name<<" inside="<<trigger.inside<<" fired="<<trigger.fired<<'\n';
                 std::cout<<"INVENTORY count="<<inventory.keys().size();
                 for(const auto& key:inventory.keys())std::cout<<" "<<key;
                 std::cout<<'\n';
@@ -262,7 +279,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                 <<" resolution="<<config.width<<"x"<<config.height<<'\n';
         }
         std::fill(overlay.pixels.begin(),overlay.pixels.end(),uint8_t(0));
-        reluva::font::drawText(overlay,8,8,std::string(gameplay?"RETROGIVA M7.6 | ":animated?"RETROGIVA M6.7 | ":walkMode?"RETROGIVA M5.8.1 | ":"RETROGIVA M4.8.1 | ")+std::to_string(fps)+" FPS | DRAWS "+std::to_string(draws.size()),{255,255,255});
+        reluva::font::drawText(overlay,8,8,std::string(gameplay?"RETROGIVA M7.7 | ":animated?"RETROGIVA M6.7 | ":walkMode?"RETROGIVA M5.8.1 | ":"RETROGIVA M4.8.1 | ")+std::to_string(fps)+" FPS | DRAWS "+std::to_string(draws.size()),{255,255,255});
         reluva::font::drawText(overlay,8,21,std::string("M LIGHTMAPS ")+(lightmaps?"ON":"OFF")+" | G FOG "+(fog?"ON":"OFF")+" | C CULL "+(cull?"ON":"OFF"),{255,220,160});
         const auto *room=indoor.find(currentRoom);
         reluva::font::drawText(overlay,8,34,std::string("ROOM ")+(worldValid?(room?room->name:"OUTSIDE"):"INVALID WORLD") ,{255,220,160});

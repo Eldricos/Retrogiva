@@ -20,6 +20,8 @@ public:
     DoorResult request(const InteractionEvent&,const Registry&);
     // Authorized access controller only: idempotently unlock and request open.
     bool unlockAndOpen(EntityId,const Registry&);
+    // Environmental event never changes lock state. Explicit requests are idempotent.
+    DoorResult signal(EntityId,assets::TriggerAction,const Registry&);
     bool advance(double dt,const collision::Capsule& player,collision::Bvh&,std::string&);
     bool advanceWithPlayer(double dt,collision::CharacterController&,collision::Bvh&,std::string&);
     bool reset(collision::Bvh&,std::string&);

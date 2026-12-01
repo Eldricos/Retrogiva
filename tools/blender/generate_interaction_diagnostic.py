@@ -37,6 +37,22 @@ def generate(dest):
     cube("service_door",(-3,-1,1.2),(1.6,.25,2.4),gold,room,kind="door")
     solid("service_wall_left",(-5,-1,1.5),(2.4,.25,3),gold)
     solid("service_wall_right",(-1.5,-1,1.5),(1.4,.25,3),gold)
+    green=mat("TriggerGreen",(.12,.75,.25),emission=True)
+    purple=mat("TriggerPurple",(.65,.2,.8),emission=True)
+    cube("automatic_door",(3,-3,1.2),(1.6,.25,2.4),gold,room,kind="door")
+    solid("auto_wall_left",(1.6,-3,1.5),(1.2,.25,3),gold)
+    solid("auto_wall_right",(4.8,-3,1.5),(2,.25,3),gold)
+    cube("pressure_plate_visual",(3,-3,.009),(1.6,3,.016),green,room)
+    plate=cube("pressure_plate",(3,-3,.75),(1.6,3,1.6),None,room,kind="trigger")
+    plate["rg_target"]="automatic_door";plate["rg_trigger_mode"]="hold";plate["rg_trigger_action"]="open"
+    # One-shot remote lift call well away from the original lift approach.
+    cube("lift_call_visual",(-4,-5,.009),(1.2,1.2,.016),purple,room)
+    call=cube("lift_call",(-4,-5,.75),(1.2,1.2,1.6),None,room,kind="trigger")
+    call["rg_target"]="lift";call["rg_trigger_mode"]="once";call["rg_trigger_action"]="open"
+    # A trigger targeting a locked door must not grant access.
+    cube("security_test_visual",(0,-.5,.009),(1.2,1.2,.016),red,room)
+    guard=cube("security_test",(0,-.5,.75),(1.2,1.2,1.6),None,room,kind="trigger")
+    guard["rg_target"]="security_door";guard["rg_trigger_mode"]="enter";guard["rg_trigger_action"]="open"
     bpy.ops.object.empty_add(location=(0,-3,1.602));tag(bpy.context.object,"player_spawn","spawn",room)
     errors=rg.preflight(bpy.context)
     if errors:raise RuntimeError("; ".join(errors))

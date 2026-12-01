@@ -36,6 +36,8 @@ struct StaticGeometry { std::vector<StaticMesh> meshes; };
 // No external IO, scene traversal, texture decoding or GPU calls.
 bool importStaticGlb(std::span<const uint8_t> bytes,StaticGeometry &out,std::string &error);
 enum class ObjectKind { render,room,portal,collision,player_spawn,enemy_spawn,door,keycard_reader,trigger,pickup,navigation,audio_emitter,point_light,elevator };
+enum class TriggerMode { enter, exit, hold, once };
+enum class TriggerAction { open, close, toggle };
 enum class LightMotion { steady,flicker,pulse };
 struct LightProperties {
     reluva::gfx::Vec3 color{1,1,1};
@@ -49,6 +51,8 @@ struct ObjectMetadata {
     int roomNode=-1,roomToNode=-1,targetNode=-1;
     bool visible=true;
     LightProperties light;
+    TriggerMode triggerMode=TriggerMode::enter;
+    TriggerAction triggerAction=TriggerAction::open;
 };
 // Parse a node extras JSON value; unrelated custom properties are ignored.
 bool parseObjectMetadata(std::string_view json,ObjectMetadata &out,std::string &error);

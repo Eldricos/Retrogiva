@@ -180,7 +180,7 @@ jobs:
           set -euo pipefail
           blender --background --factory-startup --python-exit-code 1 --python tools/blender/generate_interaction_diagnostic.py -- generated/interaction-diagnostic.glb
           exporter-build/retrogiva-tool --inspect-entities generated/interaction-diagnostic.glb | tee generated/interaction-report.txt
-          grep -Fx 'ENTITIES PASS count=6' generated/interaction-report.txt
+          grep -Fx 'ENTITIES PASS count=10' generated/interaction-report.txt
           exporter-build/retrogiva-tool --inspect-collision generated/interaction-diagnostic.glb
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: github.event_name != 'pull_request'

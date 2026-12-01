@@ -52,6 +52,22 @@ DoorResult Doors::request(const InteractionEvent& e,const Registry& registry){
     }
     return DoorResult::ignored;
 }
+DoorResult Doors::signal(EntityId id,assets::TriggerAction action,const Registry& registry){
+    const auto* e=registry.get(id);
+    if(!e||!e->spec.enabled||(e->spec.kind!=EntityKind::door&&e->spec.kind!=EntityKind::elevator))return DoorResult::ignored;
+    for(auto& d:states_)if(d.entity==id){
+        if(d.locked)return DoorResult::locked;
+        switch(action){
+        case assets::TriggerAction::open:d.openRequested=true;break;
+        case assets::TriggerAction::close:d.openRequested=false;break;
+        case assets::TriggerAction::toggle:d.openRequested=!d.openRequested;break;
+        default:return DoorResult::ignored;
+        }
+        d.blocked=false;
+        return d.elevator?(d.openRequested?DoorResult::ascending:DoorResult::descending):(d.openRequested?DoorResult::opening:DoorResult::closing);
+    }
+    return DoorResult::ignored;
+}
 bool Doors::unlockAndOpen(EntityId id,const Registry& registry){
     const auto* e=registry.get(id);
     if(!e||!e->spec.enabled||e->spec.kind!=EntityKind::door)return false;

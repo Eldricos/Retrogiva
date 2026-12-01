@@ -49,9 +49,10 @@ class RG_OT_tag(bpy.types.Operator):
         if self.kind == "portal": allowed.add("rg_room_to")
         if self.kind in ("door", "keycard_reader"): allowed.add("rg_key")
         if self.kind in ("trigger", "keycard_reader"): allowed.add("rg_target")
+        if self.kind=="trigger": allowed.update(schema.TRIGGER_FIELDS)
         if self.kind in schema.RESOURCE: allowed.add("rg_resource")
         if self.kind == "point_light": allowed.update(schema.LIGHT_FIELDS)
-        for key in schema.FIELDS[3:]+schema.LIGHT_FIELDS:
+        for key in schema.FIELDS[3:]+schema.LIGHT_FIELDS+schema.TRIGGER_FIELDS:
             if key not in allowed and key in o: del o[key]
         o["rg_version"], o["rg_kind"], o["rg_id"] = 1, self.kind, ident
         o["rg_visible"] = int(self.kind in schema.VISIBLE)
@@ -74,7 +75,7 @@ class RG_OT_property(bpy.types.Operator):
     def poll(cls, context):
         return context.object is not None
     def execute(self, context):
-        if self.field not in schema.FIELDS[2:]+schema.LIGHT_FIELDS:
+        if self.field not in schema.FIELDS[2:]+schema.LIGHT_FIELDS+schema.TRIGGER_FIELDS:
             return {"CANCELLED"}
         o = context.object
         if self.field in schema.LIGHT_FIELDS:
@@ -114,7 +115,7 @@ class RG_OT_clear(bpy.types.Operator):
     def poll(cls, context):
         return context.object is not None
     def execute(self, context):
-        for key in schema.FIELDS+schema.LIGHT_FIELDS:
+        for key in schema.FIELDS+schema.LIGHT_FIELDS+schema.TRIGGER_FIELDS:
             if key in context.object: del context.object[key]
         return {"FINISHED"}
 
@@ -206,6 +207,7 @@ class RG_PT_panel(bpy.types.Panel):
                 if kind == "portal": fields.append("rg_room_to")
                 if kind in ("door", "keycard_reader"): fields.append("rg_key")
                 if kind in ("keycard_reader", "trigger"): fields.append("rg_target")
+                if kind=="trigger": fields.extend(schema.TRIGGER_FIELDS)
                 if kind in schema.RESOURCE: fields.append("rg_resource")
                 if kind=="point_light": fields.extend(schema.LIGHT_FIELDS)
                 for field in fields:

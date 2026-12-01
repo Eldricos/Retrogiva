@@ -29,6 +29,13 @@ class Tests(unittest.TestCase):
         self.assertEqual(schema.validate([("lift",True,props("elevator","lift"))]),[])
         self.assertTrue(schema.validate([("lift",False,props("elevator","lift"))]))
         self.assertIn("elevator",schema.VISIBLE)
+    def test_triggers(self):
+        door=("door",True,props("door","d"))
+        trigger=props("trigger","t",rg_target="d",rg_trigger_mode="hold",rg_trigger_action="open")
+        self.assertEqual(schema.validate([door,("trigger",True,trigger)]),[])
+        self.assertTrue(schema.validate([door,("trigger",True,dict(trigger,rg_trigger_action="toggle"))]))
+        self.assertTrue(schema.validate([door,("trigger",True,dict(trigger,rg_trigger_mode="bogus"))]))
+        self.assertTrue(schema.validate([("render",True,props("render","d")),("trigger",True,trigger)]))
     def test_types(self):
         self.assertTrue(schema.validate([("bad",False,props("room","a"))]))
         self.assertTrue(schema.validate([("bad",True,props("render","a",rg_visible=2))]))

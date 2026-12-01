@@ -95,7 +95,7 @@ bool parseObjectMetadata(std::string_view json,ObjectMetadata &out,std::string &
     Json j{json};j.ws();
     if(!j.take('{')){if(!j.skip()||!j.done())return fail("Invalid extras JSON");return true;}
     ObjectMetadata m;std::set<std::string> seen;std::string kind;
-    bool visibleSet=false,lightSet=false;
+    bool visibleSet=false,lightSet=false,triggerSet=false;
     if(!j.take('}')){
         do{
             std::string key;if(!j.string(key)||!j.take(':'))return fail("Invalid extras property");
@@ -107,6 +107,21 @@ bool parseObjectMetadata(std::string_view json,ObjectMetadata &out,std::string &
                 if(j.literal("true")||j.literal("1"))m.visible=true;
                 else if(j.literal("false")||j.literal("0"))m.visible=false;
                 else return fail("rg_visible must be boolean or 0/1");
+            }else if(key=="rg_trigger_mode"||key=="rg_trigger_action"){
+                triggerSet=true;std::string value;
+                if(!j.string(value))return fail("Invalid trigger property");
+                if(key=="rg_trigger_mode"){
+                    if(value=="enter")m.triggerMode=TriggerMode::enter;
+                    else if(value=="exit")m.triggerMode=TriggerMode::exit;
+                    else if(value=="hold")m.triggerMode=TriggerMode::hold;
+                    else if(value=="once")m.triggerMode=TriggerMode::once;
+                    else return fail("Unknown trigger mode");
+                }else{
+                    if(value=="open")m.triggerAction=TriggerAction::open;
+                    else if(value=="close")m.triggerAction=TriggerAction::close;
+                    else if(value=="toggle")m.triggerAction=TriggerAction::toggle;
+                    else return fail("Unknown trigger action");
+                }
             }else if(key.starts_with("rg_light_")){
                 lightSet=true;auto &l=m.light;
                 if(key=="rg_light_motion"){
@@ -140,6 +155,8 @@ bool parseObjectMetadata(std::string_view json,ObjectMetadata &out,std::string &
     bool found=false;for(auto [name,k]:kinds)if(name==kind){m.kind=k;found=true;break;}
     if(!found)return fail("Unknown object kind");
     if(!visibleSet)m.visible=defaultVisible(m.kind);
+    if(triggerSet&&(m.kind!=K::trigger||m.target.empty()))return fail("Trigger properties require trigger and target");
+    if(m.kind==K::trigger&&m.triggerMode==TriggerMode::hold&&m.triggerAction==TriggerAction::toggle)return fail("Hold trigger requires open or close action");
     if(lightSet&&m.kind!=K::point_light)return fail("Light properties require point_light");
     if(m.kind==K::point_light){
         const auto &l=m.light;
@@ -182,6 +199,10 @@ bool resolveObjectMetadata(StaticScene &s,std::string &error){
         };
         if(!resolve(m.room,m.roomNode,true,false)||!resolve(m.roomTo,m.roomToNode,true,false)||
            !resolve(m.target,m.targetNode,false,m.kind==K::keycard_reader))return fail(k,"Missing, self or wrong-kind active object reference");
+        if(m.kind==K::trigger&&!m.target.empty()){
+            auto k=s.nodes[size_t(m.targetNode)].metadata.kind;
+            if(k!=K::door&&k!=K::elevator)return fail(size_t(m.targetNode),"Trigger target must be door or elevator");
+        }
         if(m.kind==K::keycard_reader){
             const auto &door=s.nodes[size_t(m.targetNode)].metadata;
             if(!door.key.empty()&&door.key!=m.key)return fail(k,"Reader key conflicts with door key");

@@ -12,6 +12,8 @@ VISIBLE = {"render", "door", "keycard_reader", "pickup", "elevator"}
 RESOURCE = {"enemy_spawn", "pickup", "audio_emitter"}
 FIELDS = ("rg_version", "rg_kind", "rg_id", "rg_room", "rg_room_to", "rg_target",
           "rg_key", "rg_resource", "rg_visible")
+TRIGGER_FIELDS = ("rg_trigger_mode", "rg_trigger_action")
+TRIGGER_DEFAULTS = dict(zip(TRIGGER_FIELDS,("enter","open")))
 LIGHT_FIELDS = ("rg_light_r","rg_light_g","rg_light_b","rg_light_radius","rg_light_intensity","rg_light_low","rg_light_hz","rg_light_motion")
 LIGHT_DEFAULTS = dict(zip(LIGHT_FIELDS,(1.,1.,1.,4.,1.,.4,2.,"steady")))
 LIMIT = 64 * 1024 * 1024
@@ -36,7 +38,7 @@ def validate(records):
             continue
         def err(message):
             errors.append(f"{label}: {message}")
-        if set(p) - set(FIELDS) - set(LIGHT_FIELDS):
+        if set(p) - set(FIELDS) - set(LIGHT_FIELDS) - set(TRIGGER_FIELDS):
             err("unknown rg_ property")
         if type(p.get("rg_version")) is not int or p["rg_version"] != 1:
             err("rg_version must be integer 1")
@@ -57,6 +59,11 @@ def validate(records):
                 err(f"invalid {field}")
         if "rg_visible" in p and not (type(p["rg_visible"]) in (bool, int) and p["rg_visible"] in (0, 1)):
             err("rg_visible must be boolean or 0/1")
+        if set(p)&set(TRIGGER_FIELDS):
+            if kind!="trigger" or not p.get("rg_target"): err("trigger properties require trigger and target")
+            if p.get("rg_trigger_mode","enter") not in ("enter","exit","hold","once"): err("invalid trigger mode")
+            if p.get("rg_trigger_action","open") not in ("open","close","toggle"): err("invalid trigger action")
+            if p.get("rg_trigger_mode")=="hold" and p.get("rg_trigger_action")=="toggle": err("hold trigger cannot toggle")
         if kind == "point_light":
             if mesh or p.get("rg_visible",0): err("point light requires invisible nonmesh helper")
             for field in LIGHT_FIELDS[:-1]:
@@ -91,6 +98,8 @@ def validate(records):
             required = "room" if field != "rg_target" else "door" if p["rg_kind"] == "keycard_reader" else None
             if not target or p[field] == p["rg_id"] or (required and target["rg_kind"] != required):
                 errors.append(f"{label}: invalid {field} reference")
+            elif field == "rg_target" and p["rg_kind"] == "trigger" and target["rg_kind"] not in ("door","elevator"):
+                errors.append(f"{label}: trigger target must be door or elevator")
             elif field == "rg_target" and p["rg_kind"] == "keycard_reader" and target.get("rg_key", p.get("rg_key")) != p.get("rg_key"):
                 errors.append(f"{label}: reader key conflicts with door")
     return errors
