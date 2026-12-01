@@ -1,0 +1,107 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "navigation/navmesh.h"
+#include <algorithm>
+#include <cmath>
+#include <map>
+#include <set>
+namespace retrogiva::navigation {
+namespace {
+using Key=std::array<int64_t,3>;
+using Edge=std::pair<Key,Key>;
+struct HalfEdge {size_t triangle,edge;bool forward;bool paired=false;};
+bool finite(const Vec3& p){for(float x:p)if(!std::isfinite(x)||std::abs(x)>1000000.f)return false;return true;}
+bool vertex(const reluva::gfx::Mat4& m,const reluva::gfx::Vertex& v,Key& key,Vec3& p){
+    for(int i=0;i<3;++i){
+        double x=double(m[i])*v.pos[0]+double(m[i+4])*v.pos[1]+double(m[i+8])*v.pos[2]+m[i+12];
+        if(!std::isfinite(x)||std::abs(x)>1000000.)return false;
+        key[i]=std::llround(x/weldGrid);p[i]=float(key[i]*weldGrid);
+    }
+    return true;
+}
+double areaXZ(const Vec3& a,const Vec3& b,const Vec3& c){
+    return (double(b[0])-a[0])*(double(c[2])-a[2])-(double(b[2])-a[2])*(double(c[0])-a[0]);
+}
+}
+bool NavMesh::build(const assets::StaticScene& scene,std::string& error){
+    error.clear();NavMesh next;
+    std::map<Edge,HalfEdge> edges;
+    std::set<std::array<Key,3>> faces;
+    std::set<std::string> ids;
+    auto fail=[&](size_t node,const char* why){error="Navigation node "+std::to_string(node)+": "+why;return false;};
+    for(size_t n=0;n<scene.nodes.size();++n){
+        const auto& node=scene.nodes[n];const auto& m=node.metadata;
+        if(!node.active||m.kind!=assets::ObjectKind::navigation)continue;
+        if(m.version!=1||m.id.empty()||!ids.insert(m.id).second)return fail(n,"Invalid or duplicate ID");
+        if(node.mesh<0||size_t(node.mesh)>=scene.geometry.meshes.size())return fail(n,"Missing mesh");
+        for(float x:node.world)if(!std::isfinite(x))return fail(n,"Nonfinite transform");
+        const auto& a=node.world;
+        if(a[3]!=0||a[7]!=0||a[11]!=0||a[15]!=1)return fail(n,"Nonaffine transform");
+        double det=double(a[0])*(double(a[5])*a[10]-double(a[9])*a[6])-double(a[4])*(double(a[1])*a[10]-double(a[9])*a[2])+double(a[8])*(double(a[1])*a[6]-double(a[5])*a[2]);
+        if(!std::isfinite(det)||det==0)return fail(n,"Singular transform");
+        const auto& mesh=scene.geometry.meshes[size_t(node.mesh)];
+        if(mesh.primitives.empty())return fail(n,"Empty mesh");
+        ++next.sources_;
+        for(const auto& p:mesh.primitives){
+            if(p.indices.empty()||p.indices.size()%3||p.indices.size()/3>maxTriangles-next.triangles_.size())return fail(n,"Invalid triangle list or budget exceeded");
+            for(size_t i=0;i<p.indices.size();i+=3){
+                Triangle t;t.node=n;std::array<Key,3> keys;
+                for(int j=0;j<3;++j){
+                    auto index=p.indices[i+j];
+                    if(index>=p.vertices.size()||!vertex(a,p.vertices[index],keys[j],t.vertices[j]))return fail(n,"Invalid vertex");
+                }
+                auto sorted=keys;std::sort(sorted.begin(),sorted.end());
+                if(sorted[0]==sorted[1]||sorted[1]==sorted[2]||!faces.insert(sorted).second)return fail(n,"Collapsed or duplicate triangle");
+                // Normalize winding to positive Y, irrespective of source winding.
+                double crossY=-areaXZ(t.vertices[0],t.vertices[1],t.vertices[2]);
+                if(crossY<0){std::swap(t.vertices[1],t.vertices[2]);std::swap(keys[1],keys[2]);crossY=-crossY;}
+                const auto& u=t.vertices[0];const auto& b=t.vertices[1];const auto& c=t.vertices[2];
+                double ux=double(b[0])-u[0],uy=double(b[1])-u[1],uz=double(b[2])-u[2];
+                double vx=double(c[0])-u[0],vy=double(c[1])-u[1],vz=double(c[2])-u[2];
+                double len=std::hypot(uy*vz-uz*vy,crossY,ux*vy-uy*vx);
+                if(len<1e-8||crossY/len<.70710678)return fail(n,"Degenerate or slope exceeds 45 degrees");
+                for(int j=0;j<3;++j)t.center[j]=(u[j]+b[j]+c[j])/3.f;
+                size_t index=next.triangles_.size();
+                next.triangles_.push_back(t);
+                for(size_t j=0;j<3;++j){
+                    auto k=keys[j],l=keys[(j+1)%3];bool forward=k<l;
+                    Edge edge=forward?Edge{k,l}:Edge{l,k};
+                    auto [it,inserted]=edges.emplace(edge,HalfEdge{index,j,forward});
+                    if(!inserted){
+                        auto& other=it->second;
+                        if(other.paired||other.forward==forward)return fail(n,"Nonmanifold or overlapping shared edge");
+                        next.triangles_[index].neighbours[j]=other.triangle;
+                        next.triangles_[other.triangle].neighbours[other.edge]=index;
+                        other.paired=true;++next.links_;
+                    }
+                }
+            }
+        }
+    }
+    std::vector<size_t> pending;
+    for(size_t i=0;i<next.triangles_.size();++i){
+        if(next.triangles_[i].component)continue;
+        auto id=++next.components_;
+        next.triangles_[i].component=id;pending.push_back(i);
+        while(!pending.empty()){
+            auto k=pending.back();pending.pop_back();
+            for(auto j:next.triangles_[k].neighbours)if(j!=noTriangle&&!next.triangles_[j].component){
+                next.triangles_[j].component=id;pending.push_back(j);
+            }
+        }
+    }
+    *this=std::move(next);return true;
+}
+bool NavMesh::locate(const Vec3& p,double maxVertical,std::optional<Location>& out)const{
+    out.reset();if(!finite(p)||!std::isfinite(maxVertical)||maxVertical<0||maxVertical>1000000)return false;
+    for(size_t i=0;i<triangles_.size();++i){
+        const auto& t=triangles_[i];const auto& a=t.vertices[0];const auto& b=t.vertices[1];const auto& c=t.vertices[2];
+        double total=areaXZ(a,b,c);
+        double u=areaXZ(p,b,c)/total,v=areaXZ(a,p,c)/total,w=1-u-v;
+        if(u< -1e-7||v< -1e-7||w< -1e-7)continue;
+        double y=u*a[1]+v*b[1]+w*c[1],d=std::abs(y-p[1]);
+        if(d>maxVertical||(out&&d>=out->verticalDistance-1e-8))continue;
+        out=Location{i,t.component,{p[0],float(y),p[2]},d};
+    }
+    return true;
+}
+}

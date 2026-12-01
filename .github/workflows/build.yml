@@ -90,6 +90,11 @@ jobs:
         with:
           name: retrogiva-m8-enemy
           path: generated
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: runner.os == 'Windows' && matrix.config == 'Release' && matrix.headless == 'OFF' && github.event_name != 'pull_request'
+        with:
+          name: retrogiva-m8-navigation
+          path: generated
       - name: Prepare Windows candidate and check Defender if available
         if: runner.os == 'Windows' && matrix.config == 'Release' && matrix.headless == 'OFF' && github.event_name != 'pull_request'
         shell: pwsh
@@ -250,6 +255,22 @@ jobs:
             generated/automaton.blend
             generated/enemy-diagnostic.glb
             generated/enemy-report.txt
+          if-no-files-found: error
+      - name: Generate and validate authored navigation diagnostic
+        shell: bash
+        run: |
+          set -euo pipefail
+          blender --background --factory-startup --python-exit-code 1 --python tools/blender/generate_navigation_diagnostic.py -- generated/navigation-diagnostic.glb
+          exporter-build/retrogiva-tool --validate-navigation generated/navigation-diagnostic.glb | tee generated/navigation-report.txt
+          grep -Fx 'NAVIGATION VALIDATED triangles=22 components=2 ramp=1 hole=1' generated/navigation-report.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: github.event_name != 'pull_request'
+        with:
+          name: retrogiva-m8-navigation
+          path: |
+            generated/navigation-diagnostic.glb
+            generated/navigation-diagnostic.blend
+            generated/navigation-report.txt
           if-no-files-found: error
       - name: Verify tessellated diagnostic surfaces
         run: |

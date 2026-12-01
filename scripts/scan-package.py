@@ -57,6 +57,8 @@ def verify(root):
         raise ValueError("Automaton provenance mismatch")
     if "enemy-diagnostic.glb" not in actual or meta["enemy_scene_sha256"] != actual["enemy-diagnostic.glb"]:
         raise ValueError("Enemy scene provenance mismatch")
+    if "navigation-diagnostic.glb" not in actual or meta["navigation_scene_sha256"] != actual["navigation-diagnostic.glb"]:
+        raise ValueError("Navigation scene provenance mismatch")
     if meta["commit"] != os.environ["GITHUB_SHA"] or meta["run_id"] != os.environ["GITHUB_RUN_ID"]:
         raise ValueError("Candidate is from a different build")
     if meta["defender_status"] not in ("clean", "unavailable"):
@@ -95,6 +97,7 @@ def main():
     meta["clamav_scanned_avatar_sha256"] = before["avatar.glb"]
     meta["clamav_scanned_blender_avatar_sha256"] = before["blender-avatar.glb"]
     meta["clamav_scanned_interaction_scene_sha256"] = before["interaction-diagnostic.glb"]
+    meta["clamav_scanned_navigation_scene_sha256"] = before["navigation-diagnostic.glb"]
     meta["clamav_scanned_automaton_sha256"] = before["automaton.glb"]
     meta["clamav_scanned_enemy_scene_sha256"] = before["enemy-diagnostic.glb"]
     meta["clamav_scanned_combat_scene_sha256"] = before["combat-diagnostic.glb"]

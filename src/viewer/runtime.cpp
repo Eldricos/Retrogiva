@@ -2,6 +2,7 @@
 #include "viewer/scene_viewer.h"
 #include "viewer/avatar.h"
 #include "viewer/enemy.h"
+#include "navigation/navmesh.h"
 #include "game/interaction.h"
 #include "game/doors.h"
 #include "game/inventory.h"
@@ -30,7 +31,10 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
     game::Health health;
     game::PulseWeapon weapon;
     game::Combat combat;
+    navigation::NavMesh nav;
     if(gameplay){
+        if(!nav.build(a.scene,error)){std::cerr<<"NAVIGATION ERROR "<<error<<'\n';return 1;}
+        std::cout<<"NAVIGATION PASS sources="<<nav.sources()<<" triangles="<<nav.triangles().size()<<" links="<<nav.links()<<" components="<<nav.components()<<'\n';
         if(!walkMode||!importEntities(a.scene,entities,error)){std::cerr<<"ENTITY ERROR "<<error<<'\n';return 1;}
         auto players=entities->registry.snapshot(game::EntityKind::player);
         if(players.size()!=1){std::cerr<<"Gameplay requires exactly one player spawn\n";return 1;}
@@ -144,7 +148,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
     using Clock=std::chrono::steady_clock;
     double frameSum=0,queueSum=0,presentSum=0,frameMs=0,queueMs=0,presentMs=0;
     size_t sampleCount=0;
-    bool reportTiming=false;
+    bool reportTiming=false,showNavigation=false;
     double mechanismSum=0;size_t mechanismSamples=0,lastRebuilds=0;
     while(!quit&&!sys.quitRequested()){
         auto frameStart=Clock::now();
@@ -185,6 +189,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                     case 'o':if(shutterControl){auto p=indoor.portal(shutterPortal);indoor.setOpen(shutterPortal,!p->open);
                         std::cout<<"SHUTTER "<<(indoor.portal(shutterPortal)->open?"OPEN":"CLOSED")<<'\n';}break;
                     case 't':reportTiming=!reportTiming;break;
+                    case 'y':if(gameplay)showNavigation=!showNavigation;break;
                     case 'c':cull=!cull;break;
                     case 'g':fog=!fog;break;
                     case 'p':color=(color+1)%3;r->setFrameColorMode(static_cast<FrameColorMode>(color));break;
@@ -333,6 +338,8 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
             if(state&&!enemy.motion.update(state->dead(),enemy.hit,false,dt,error)){std::cerr<<"ENEMY ANIMATION "<<error<<'\n';return 1;}
             enemy.hit=false;
         }
+        std::optional<navigation::Location> navLocation;
+        if(gameplay&&!nav.triangles().empty()&&(showNavigation||reportTiming)&&!nav.locate(player.state().feet,.25,navLocation))return 1;
         Camera view=cam;
         if(animated&&thirdPerson)view.pitch=float(followResult.pitch);
         auto nextRoom=indoor.locate(view.eye,currentRoom);
@@ -399,6 +406,12 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                 }
                 for(const auto& enemy:enemies)std::cout<<"ENEMY_ANIM id="<<entities->registry.get(enemy.id)->spec.name
                     <<" state="<<enemyMotionName(enemy.motion.state())<<" time="<<enemy.motion.animation().playback().time<<'\n';
+                if(!nav.triangles().empty()){
+                    std::cout<<"NAV_LOCATION ";
+                    if(navLocation)std::cout<<"triangle="<<navLocation->triangle<<" component="<<navLocation->component<<" y="<<navLocation->point[1];
+                    else std::cout<<"OFF_MESH";
+                    std::cout<<'\n';
+                }
                 std::cout<<"WEAPON_STATE loaded="<<weapon.state().loaded<<" reserve="<<weapon.state().reserve
                     <<" cooldown="<<weapon.state().cooldownLeft<<" reload="<<weapon.state().reloadLeft<<" shots="<<weapon.state().sequence<<'\n';
                 std::cout<<"INVENTORY count="<<inventory.keys().size();
@@ -416,7 +429,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                 <<" resolution="<<config.width<<"x"<<config.height<<'\n';
         }
         std::fill(overlay.pixels.begin(),overlay.pixels.end(),uint8_t(0));
-        reluva::font::drawText(overlay,8,8,std::string(gameplay?"RETROGIVA M8.4 | ":animated?"RETROGIVA M6.7 | ":walkMode?"RETROGIVA M5.8.1 | ":"RETROGIVA M4.8.1 | ")+std::to_string(fps)+" FPS | DRAWS "+std::to_string(draws.size()),{255,255,255});
+        reluva::font::drawText(overlay,8,8,std::string(gameplay?"RETROGIVA M8.5 | ":animated?"RETROGIVA M6.7 | ":walkMode?"RETROGIVA M5.8.1 | ":"RETROGIVA M4.8.1 | ")+std::to_string(fps)+" FPS | DRAWS "+std::to_string(draws.size()),{255,255,255});
         reluva::font::drawText(overlay,8,21,std::string("M LIGHTMAPS ")+(lightmaps?"ON":"OFF")+" | G FOG "+(fog?"ON":"OFF")+" | C CULL "+(cull?"ON":"OFF"),{255,220,160});
         const auto *room=indoor.find(currentRoom);
         reluva::font::drawText(overlay,8,34,std::string("ROOM ")+(worldValid?(room?room->name:"OUTSIDE"):"INVALID WORLD") ,{255,220,160});
@@ -430,6 +443,52 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
         }
         if(animated)reluva::font::drawText(overlay,8,125,std::string("ANIM ")+motionName(avatarMotion.motion())+" | "+(showAvatar?"VISIBLE":"HIDDEN")+(followResult.adjusted?" | CAMERA ADJUSTED":""),{255,220,160});
         if(gameplay){
+            // Diagnostic overlay: homogeneous clipping before screen rasterization.
+            // Intentionally x-ray (no scene depth), never added to collision/render meshes.
+            if(showNavigation&&!nav.triangles().empty()){
+                auto project=[&](const Vec3& p){
+                    std::array<double,4> q{};
+                    for(int j=0;j<4;++j)q[j]=vp[j]*p[0]+vp[j+4]*(p[1]+.015f)+vp[j+8]*p[2]+vp[j+12];
+                    return q;
+                };
+                auto line=[&](const Vec3& a,const Vec3& b,size_t component,bool boundary){
+                    auto p=project(a),q=project(b);
+                    double lo=0,hi=1;
+                    auto clip=[&](double x,double y){
+                        if(x<0&&y<0)return false;
+                        if(x<0)lo=std::max(lo,x/(x-y));
+                        if(y<0)hi=std::min(hi,x/(x-y));
+                        return lo<=hi;
+                    };
+                    if(!clip(p[3]-.001,q[3]-.001))return;
+                    for(int j=0;j<2;++j)if(!clip(p[3]+p[j],q[3]+q[j])||!clip(p[3]-p[j],q[3]-q[j]))return;
+                    auto screen=[&](double t){
+                        double z=p[3]+t*(q[3]-p[3]);
+                        return std::array<double,2>{( .5+.5*(p[0]+t*(q[0]-p[0]))/z)*(overlay.w-1),
+                            (.5-.5*(p[1]+t*(q[1]-p[1]))/z)*(overlay.h-1)};
+                    };
+                    auto x=screen(lo),y=screen(hi);
+                    int steps=int(std::ceil(std::max(std::abs(y[0]-x[0]),std::abs(y[1]-x[1]))));
+                    for(int i=0;i<=steps;++i){
+                        double t=steps?double(i)/steps:0;
+                        int px=int(std::lround(x[0]+t*(y[0]-x[0]))),py=int(std::lround(x[1]+t*(y[1]-x[1])));
+                        if(px<0||py<0||px>=overlay.w||py>=overlay.h)continue;
+                        auto k=size_t(py)*overlay.pitch+size_t(px)*4;
+                        overlay.pixels[k]=component==1?60:255;overlay.pixels[k+1]=boundary?240:155;
+                        overlay.pixels[k+2]=component==1?110:70;overlay.pixels[k+3]=255;
+                    }
+                };
+                // Bound debug cost independently of the import budget.
+                size_t count=std::min(size_t(2000),nav.triangles().size());
+                for(size_t i=0;i<count;++i){
+                    const auto& t=nav.triangles()[i];
+                    for(size_t j=0;j<3;++j)if(t.neighbours[j]==navigation::noTriangle||t.neighbours[j]>i)
+                        line(t.vertices[j],t.vertices[(j+1)%3],t.component,t.neighbours[j]==navigation::noTriangle);
+                }
+                std::string status="NAV "+std::to_string(nav.triangles().size())+" TRI / "+std::to_string(nav.components())+" ISLANDS | ";
+                status+=navLocation?"ON MESH "+std::to_string(navLocation->component):"OFF MESH";
+                reluva::font::drawText(overlay,8,242,status,{160,255,180});
+            }
             // Aim indicator projects a point along the requested player-eye ray.
             // It is a direction reference, not a hit marker; no raycast in M8.2.
             if(playerAlive()&&relative){
