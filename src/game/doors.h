@@ -3,13 +3,14 @@
 #include "game/interaction.h"
 #include "collision/character.h"
 namespace retrogiva::game {
-enum class DoorResult { ignored,locked,opening,closing };
+enum class DoorResult { ignored,locked,opening,closing,ascending,descending };
 struct DoorState {
     EntityId entity;
     size_t node=0,source=0;
     Position travel{};
     double fraction=0;
-    bool openRequested=false,blocked=false,locked=false;
+    bool openRequested=false,blocked=false,locked=false,elevator=false;
+    bool carrying=false;
 };
 class Doors {
 public:
@@ -18,6 +19,7 @@ public:
     bool initialize(const assets::StaticScene&,const EntityScene&,collision::Bvh&,std::string&);
     DoorResult request(const InteractionEvent&,const Registry&);
     bool advance(double dt,const collision::Capsule& player,collision::Bvh&,std::string&);
+    bool advanceWithPlayer(double dt,collision::CharacterController&,collision::Bvh&,std::string&);
     bool reset(collision::Bvh&,std::string&);
     const std::vector<DoorState>& states()const{return states_;}
     const DoorState* find(EntityId)const;
@@ -27,6 +29,7 @@ private:
     collision::CollisionWorld base_;
     std::vector<DoorState> states_;
     std::vector<Position> offsets_;
+    bool advanceImpl(double,const collision::Capsule&,collision::CharacterController*,collision::Bvh&,std::string&);
     bool rebuild(const std::vector<DoorState>&,collision::Bvh&,std::vector<Position>&,std::string&)const;
 };
 }

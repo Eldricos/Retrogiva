@@ -48,7 +48,7 @@ bool build(const assets::StaticScene &s,CollisionWorld &out,std::string &error,b
     // collision helpers are deliberately invisible by default.
     for(size_t k=0;k<s.nodes.size();++k){
         const auto &n=s.nodes[k];const auto &m=n.metadata;
-        if(!n.active||(m.kind!=assets::ObjectKind::collision&&!(includeDoors&&m.kind==assets::ObjectKind::door)))continue;
+        if(!n.active||(m.kind!=assets::ObjectKind::collision&&!(includeDoors&&(m.kind==assets::ObjectKind::door||m.kind==assets::ObjectKind::elevator))))continue;
         if(m.version!=1||m.id.empty()||!ids.insert(m.id).second)return fail(k,"Invalid or duplicate collision ID");
         if(n.mesh<0||size_t(n.mesh)>=s.geometry.meshes.size())return fail(k,"Missing collision mesh");
         for(float v:n.world)if(!std::isfinite(v))return fail(k,"Nonfinite transform");

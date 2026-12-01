@@ -25,7 +25,12 @@ def generate(dest):
     reader=cube("security_reader",(-1.3,1.8,1.2),(.3,.2,.4),blue,room,kind="keycard_reader")
     reader["rg_target"]="security_door";reader["rg_key"]="red"
     card=cube("red_card",(2,2,.6),(.3,.2,.12),red,room,kind="pickup");card["rg_resource"]="red"
-    cube("lift",( -3,2,.25),(1.4,1.4,.5),blue,room,kind="elevator")
+    # Low step-on platform; upper landing flush at the high stop.
+    cube("lift",(-3,2,.075),(1.8,1.8,.15),blue,room,kind="elevator")
+    solid("lift_upper_landing",(-3,4.1,2.025),(2.6,2.4,.25),blue)
+    # Separate low overhead clearance test on the eastern edge of the lift.
+    # Passenger can stand on the west side for full travel.
+    solid("lift_clearance_bar",(-2.12,2,3.25),(.26,1.8,.2),gold)
     # Unlocked door in a barrier on west side. Open travel is upward.
     cube("service_door",(-3,-1,1.2),(1.6,.25,2.4),gold,room,kind="door")
     solid("service_wall_left",(-5,-1,1.5),(2.4,.25,3),gold)

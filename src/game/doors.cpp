@@ -23,13 +23,14 @@ bool Doors::initialize(const assets::StaticScene& scene,const EntityScene& entit
     next.offsets_.resize(scene.nodes.size());
     for(const auto& b:entities.bindings){
         auto* e=entities.registry.get(b.entity);
-        if(!e||e->spec.kind!=EntityKind::door)continue;
+        if(!e||(e->spec.kind!=EntityKind::door&&e->spec.kind!=EntityKind::elevator))continue;
         auto i=std::find_if(next.base_.sources.begin(),next.base_.sources.end(),[&](const auto& s){return s.node==b.node;});
         if(i==next.base_.sources.end()){error="Missing door collider";return false;}
         double height=double(i->bounds.maximum[1])-i->bounds.minimum[1];
         if(!std::isfinite(height)||height<.1||height>10){error="Invalid door height";return false;}
         DoorState door;door.entity=b.entity;door.node=b.node;door.source=size_t(i-next.base_.sources.begin());
-        door.travel={0,float(height+.15),0};door.locked=!b.key.empty();
+        door.elevator=e->spec.kind==EntityKind::elevator;
+        door.travel={0,door.elevator?2.f:float(height+.15),0};door.locked=!b.key.empty();
         next.states_.push_back(door);
     }
     collision::Bvh fresh;
@@ -43,11 +44,11 @@ const DoorState* Doors::find(EntityId id)const{
 DoorResult Doors::request(const InteractionEvent& e,const Registry& registry){
     auto* actor=registry.get(e.actor);auto* target=registry.get(e.target);
     if(!actor||!actor->spec.enabled||actor->spec.kind!=EntityKind::player||!target||!target->spec.enabled||
-       target->spec.kind!=EntityKind::door||e.kind!=EntityKind::door)return DoorResult::ignored;
+       (target->spec.kind!=EntityKind::door&&target->spec.kind!=EntityKind::elevator)||e.kind!=target->spec.kind)return DoorResult::ignored;
     for(auto& d:states_)if(d.entity==e.target){
         if(d.locked)return DoorResult::locked;
         d.openRequested=!d.openRequested;d.blocked=false;
-        return d.openRequested?DoorResult::opening:DoorResult::closing;
+        return d.elevator?(d.openRequested?DoorResult::ascending:DoorResult::descending):(d.openRequested?DoorResult::opening:DoorResult::closing);
     }
     return DoorResult::ignored;
 }
@@ -65,26 +66,69 @@ bool Doors::rebuild(const std::vector<DoorState>& states,collision::Bvh& tree,st
     tree=std::move(fresh);offsets=std::move(positions);return true;
 }
 bool Doors::advance(double dt,const collision::Capsule& p,collision::Bvh& tree,std::string& error){
+    return advanceImpl(dt,p,nullptr,tree,error);
+}
+bool Doors::advanceWithPlayer(double dt,collision::CharacterController& player,collision::Bvh& tree,std::string& error){
+    return advanceImpl(dt,collision::body(player.config(),player.state()),&player,tree,error);
+}
+bool Doors::advanceImpl(double dt,const collision::Capsule& initial,collision::CharacterController* player,collision::Bvh& tree,std::string& error){
+    auto p=initial;
     error.clear();
     if(!std::isfinite(dt)||dt<0||dt>.25||!finite(p.a)||!finite(p.b)||!std::isfinite(p.radius)||p.radius<=0||p.radius>10){
         error="Invalid door step";return false;
     }
-    auto next=states_;bool moved=false;
-    for(auto& d:next){
-        double goal=d.openRequested?1:0;
-        double fraction=d.fraction+std::clamp(goal-d.fraction,-dt,dt);
-        d.blocked=false;
-        if(fraction==d.fraction)continue;
-        if(intersectsSwept(base_.sources[d.source].bounds,d,fraction,p)){
-            d.blocked=true;continue;
-        }
-        d.fraction=fraction;moved=true;
+    auto next=states_;bool moved=false;float carry=0;
+    // At most one platform supports a player. Support is a downward ray
+    // against the actual current triangles, not merely the platform AABB.
+    std::optional<size_t> support;
+    if(player&&player->state().grounded){
+        std::optional<collision::RayHit> hit;
+        auto foot=player->state().feet;foot[1]+=.015f;
+        if(!tree.raycast(foot,{0,-1,0},.06,hit)){error="Support query failed";return false;}
+        if(hit&&hit->normal[1]>=player->config().groundNormalY) support=hit->source;
     }
+    // Move doors first and lifts second; for each carrying lift, test
+    // passenger translation against the current proposed positions of all
+    // other colliders, excluding only the supporting lift itself.
+    for(auto& s:next){s.blocked=false;s.carrying=false;}
+    for(int pass=0;pass<2;++pass)for(auto& s:next){
+        if(s.elevator!=(pass==1))continue;
+        double goal=s.openRequested?1:0,rate=s.elevator?.5:1.;
+        double fraction=s.fraction+std::clamp(goal-s.fraction,-dt*rate,dt*rate);
+        const bool rider=s.elevator&&support&&*support==s.source;
+        s.carrying=rider;
+        if(fraction==s.fraction)continue;
+        const float dy=float(s.travel[1]*fraction)-float(s.travel[1]*s.fraction);
+        if(rider){
+            // Rebuild a temporary clearance tree from original triangles and
+            // proposed offsets. Keep source IDs stable; omit only support.
+            auto clearance=base_;
+            for(const auto& other:next){
+                const auto& source=clearance.sources[other.source];
+                for(size_t k=source.firstTriangle;k<source.firstTriangle+source.triangleCount;++k)
+                    for(auto& vertex:clearance.triangles[k].vertices)vertex[1]+=float(other.travel[1]*other.fraction);
+            }
+            std::erase_if(clearance.triangles,[&](const auto& t){return t.source==s.source;});
+            collision::Bvh obstacles;if(!obstacles.build(clearance,error))return false;
+            std::optional<collision::SweepHit> hit;
+            if(!collision::sweep(obstacles,p,{0,dy,0},hit)){error="Passenger clearance query failed";return false;}
+            if(hit){s.blocked=true;continue;}
+            carry=dy;p.a[1]+=dy;p.b[1]+=dy;
+        }else if(intersectsSwept(base_.sources[s.source].bounds,s,fraction,p)){
+            s.blocked=true;continue;
+        }
+        s.fraction=fraction;moved=true;
+    }
+    // Stage player and tree before committing either. Preserve fixed-tick
+    // remainder, velocity and grounded flag during the support translation.
+    auto staged=player?*player:collision::CharacterController{};
+    if(carry!=0&&!staged.translateSupport(carry)){error="Passenger translation failed";return false;}
     if(moved&&!rebuild(next,tree,offsets_,error))return false;
+    if(player&&carry!=0)*player=staged;
     states_=std::move(next);return true;
 }
 bool Doors::reset(collision::Bvh& tree,std::string& error){
-    auto next=states_;for(auto& d:next){d.fraction=0;d.openRequested=false;d.blocked=false;}
+    auto next=states_;for(auto& d:next){d.fraction=0;d.openRequested=false;d.blocked=false;d.carrying=false;}
     if(!rebuild(next,tree,offsets_,error))return false;
     states_=std::move(next);return true;
 }

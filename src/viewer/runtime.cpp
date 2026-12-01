@@ -138,7 +138,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
         if(walkMode){
             const float f=float(w)-float(s),side=float(d)-float(l);
             collision::CharacterInput input{std::sin(cam.yaw)*f+std::cos(cam.yaw)*side,-std::cos(cam.yaw)*f+std::sin(cam.yaw)*side};
-            if(gameplay&&!doors.advance(dt,collision::body(player.config(),player.state()),collisionTree,error)){std::cerr<<error<<'\n';return 1;}
+            if(gameplay&&!doors.advanceWithPlayer(dt,player,collisionTree,error)){std::cerr<<error<<'\n';return 1;}
             auto before=player.state();
             movement={};
             if(!player.advance(collisionTree,input,dt,&movement)){std::cerr<<"Character simulation failed\n";return 1;}
@@ -158,6 +158,14 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
             }else {cameraResult={};followResult={};}
         }else cam.move(float(w)-float(s),float(d)-float(l),float(up)-float(down),float(dt));
         if(gameplay){
+            // Elevator interaction follows the platform; door interaction remains
+            // at the authored doorway so it can close from either side.
+            for(const auto& lift:doors.states())if(lift.elevator){
+                auto t=entities->registry.get(lift.entity)->spec.transform;
+                const auto* binding=entities->binding(lift.entity);
+                for(int j=0;j<3;++j)t.position[j]=binding->authoredWorld[12+j]+doors.offsets()[lift.node][j];
+                if(!entities->registry.setTransform(lift.entity,t))return 1;
+            }
             auto t=entities->registry.get(actor)->spec.transform;
             t.position=player.state().feet;
             if(!entities->registry.setTransform(actor,t)){std::cerr<<"Player entity transform failed\n";return 1;}
@@ -178,9 +186,9 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                     interactionFeedback="REQUEST: "+target->spec.name;
                     auto result=doors.request(*event,entities->registry);
                     if(result!=game::DoorResult::ignored){
-                        const char* status=result==game::DoorResult::locked?"LOCKED":result==game::DoorResult::opening?"OPENING":"CLOSING";
+                        const char* status=result==game::DoorResult::locked?"LOCKED":result==game::DoorResult::opening?"OPENING":result==game::DoorResult::closing?"CLOSING":result==game::DoorResult::ascending?"ASCENDING":"DESCENDING";
                         interactionFeedback=std::string(status)+": "+target->spec.name;
-                        std::cout<<"DOOR id="<<target->spec.name<<" result="<<status<<'\n';
+                        std::cout<<(event->kind==game::EntityKind::elevator?"LIFT id=":"DOOR id=")<<target->spec.name<<" result="<<status<<'\n';
                     }
                 }else{std::cout<<"INTERACT MISS\n";interactionFeedback="NO TARGET";}
                 feedbackUntil=now+1200;
@@ -221,7 +229,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
             if(sampleCount){frameMs=frameSum/sampleCount;queueMs=queueSum/sampleCount;presentMs=presentSum/sampleCount;}
             frameSum=queueSum=presentSum=0;sampleCount=0;
             if(reportTiming&&walkMode)std::cout<<"WALK mode="<<(thirdPerson?"third":"first")<<" feet="<<player.state().feet[0]<<","<<player.state().feet[1]<<","<<player.state().feet[2]<<" grounded="<<player.state().grounded<<" blocked="<<movement.blocked<<" stuck="<<movement.stuck<<" boom="<<cameraResult.distance<<" anchorBlocked="<<cameraResult.anchorBlocked<<" obstructed="<<cameraResult.obstructed<<" limit="<<cameraResult.limit<<" radius="<<cameraResult.radiusUsed<<" reducedRadius="<<cameraResult.reducedRadius<<" pitch="<<cam.pitch<<" effectivePitch="<<view.pitch<<" adjusted="<<followResult.adjusted<<" fallback="<<followResult.fallback<<'\n';
-            if(reportTiming&&gameplay)for(const auto& door:doors.states())std::cout<<"DOOR_STATE id="<<entities->registry.get(door.entity)->spec.name<<" fraction="<<door.fraction<<" requested="<<door.openRequested<<" blocked="<<door.blocked<<" locked="<<door.locked<<'\n';
+            if(reportTiming&&gameplay)for(const auto& door:doors.states())std::cout<<(door.elevator?"LIFT_STATE id=":"DOOR_STATE id=")<<entities->registry.get(door.entity)->spec.name<<" fraction="<<door.fraction<<" requested="<<door.openRequested<<" blocked="<<door.blocked<<" carrying="<<door.carrying<<" locked="<<door.locked<<'\n';
             if(reportTiming&&animated)std::cout<<"ANIM state="<<motionName(avatarMotion.motion())<<" time="<<avatarMotion.animation().playback().time<<" blend="<<avatarMotion.animation().blendWeight()<<" speed="<<avatarMotion.speed()<<" yaw="<<avatarMotion.yaw()<<" visible="<<showAvatar<<'\n';
             if(reportTiming)std::cout<<std::fixed<<std::setprecision(3)<<"SCENE_TIMING fps="<<fps<<" frameMs="<<frameMs<<" queueMs="<<queueMs
                 <<" endFrameMs="<<presentMs<<" nodes="<<visibleNodes<<" draws="<<draws.size()<<" rooms="<<(vis.unrestricted?indoor.rooms.size():vis.rooms.size())
@@ -231,7 +239,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                 <<" resolution="<<config.width<<"x"<<config.height<<'\n';
         }
         std::fill(overlay.pixels.begin(),overlay.pixels.end(),uint8_t(0));
-        reluva::font::drawText(overlay,8,8,std::string(gameplay?"RETROGIVA M7.4 | ":animated?"RETROGIVA M6.7 | ":walkMode?"RETROGIVA M5.8.1 | ":"RETROGIVA M4.8.1 | ")+std::to_string(fps)+" FPS | DRAWS "+std::to_string(draws.size()),{255,255,255});
+        reluva::font::drawText(overlay,8,8,std::string(gameplay?"RETROGIVA M7.5 | ":animated?"RETROGIVA M6.7 | ":walkMode?"RETROGIVA M5.8.1 | ":"RETROGIVA M4.8.1 | ")+std::to_string(fps)+" FPS | DRAWS "+std::to_string(draws.size()),{255,255,255});
         reluva::font::drawText(overlay,8,21,std::string("M LIGHTMAPS ")+(lightmaps?"ON":"OFF")+" | G FOG "+(fog?"ON":"OFF")+" | C CULL "+(cull?"ON":"OFF"),{255,220,160});
         const auto *room=indoor.find(currentRoom);
         reluva::font::drawText(overlay,8,34,std::string("ROOM ")+(worldValid?(room?room->name:"OUTSIDE"):"INVALID WORLD") ,{255,220,160});
@@ -247,10 +255,10 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
         if(gameplay){
             if(interaction.entity){
                 auto* target=entities->registry.get(interaction.entity);
-                reluva::font::drawText(overlay,8,138,std::string("E: ")+(doors.find(interaction.entity)?(doors.find(interaction.entity)->locked?"LOCKED":doors.find(interaction.entity)->openRequested?"CLOSE":"OPEN"):game::interactionVerb(target->spec.kind))+" "+target->spec.name,{160,255,180});
+                reluva::font::drawText(overlay,8,138,std::string("E: ")+(doors.find(interaction.entity)?(doors.find(interaction.entity)->elevator?(doors.find(interaction.entity)->openRequested?"LOWER":"RAISE"):doors.find(interaction.entity)->locked?"LOCKED":doors.find(interaction.entity)->openRequested?"CLOSE":"OPEN"):game::interactionVerb(target->spec.kind))+" "+target->spec.name,{160,255,180});
             }
             for(const auto& door:doors.states())if(door.blocked){
-                reluva::font::drawText(overlay,8,164,"DOOR BLOCKED - CLEAR PATH",{255,160,100});break;
+                reluva::font::drawText(overlay,8,164,door.elevator?"LIFT BLOCKED - CLEAR PATH":"DOOR BLOCKED - CLEAR PATH",{255,160,100});break;
             }
             if(now<feedbackUntil&&!interactionFeedback.empty())reluva::font::drawText(overlay,8,151,interactionFeedback,{255,220,160});
         }

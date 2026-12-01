@@ -232,6 +232,13 @@ bool CharacterController::reset(const CharacterConfig& c,const Vec3& feet){
     if(!valid(c)||!point(feet))return false;
     config_=c;state_={};state_.feet=feet;remainder_=0;return true;
 }
+bool CharacterController::translateSupport(float dy){
+    if(!std::isfinite(dy)||std::abs(dy)>2||!state_.grounded)return false;
+    auto next=state_;next.feet[1]+=dy;
+    if(!point(next.feet))return false;
+    if(next.stepTreadY)*next.stepTreadY+=dy;
+    state_=next;return true;
+}
 bool CharacterController::advance(const Bvh& b,CharacterInput input,double seconds,CharacterReport* report){
     if(report)*report={};if(!inputValid(input)||!finiteRange(seconds,0,.25))return false;
     auto next=state_;double pending=remainder_+seconds;CharacterReport all;

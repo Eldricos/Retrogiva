@@ -31,6 +31,8 @@ class CharacterController {
 public:
     bool reset(const CharacterConfig&,const Vec3& feet);
     const CharacterState& state()const{return state_;}
+    // Apply externally clearance-checked support translation; preserve clock and ground state.
+    bool translateSupport(float dy);
     const CharacterConfig& config()const{return config_;}
     // Holds one input over supplied frame interval. Accepts [0,.25] seconds;
     // larger intervals invalid, not silently discarded. Max 30 ticks per call.
