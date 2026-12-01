@@ -45,6 +45,9 @@ int main(){try{
     check(doors.reset(tree,error),"reset doors");triggers.reset();
     update(12.5f);check(events.size()==1&&doors.find(lift)->openRequested,"once rearmed");
     check(reg.destroy(door),"destroy target");update(9.5f);check(events.size()==1&&events[0].result==DoorResult::ignored,"stale target");
+    // Leaving the hold volume still emits an ignored exit for its destroyed
+    // target. Verify that edge separately before testing the disabled guard.
+    update(0);check(events.size()==1&&!events[0].entering&&events[0].source==reg.find("hold")&&events[0].result==DoorResult::ignored,"stale target exit");
     check(reg.setEnabled(reg.find("guard"),false),"disable");
     update(18.5f);check(events.empty(),"disabled source");
     check(!triggers.update(reg,{std::numeric_limits<float>::infinity(),0,0},doors,events),"invalid point");
