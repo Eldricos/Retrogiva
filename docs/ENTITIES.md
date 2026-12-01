@@ -45,3 +45,5 @@ Owner reports 15/15 hardware checks PASS, including tangent door opening, closin
 
 ## M7.9 final gate
 See M7_ACCEPTANCE.md for consolidated results and final package/physical regression checklist. No runtime changes in this preparation commit; closure pending final owner results.
+
+M7.9 accepted: all nine final checks passed, including local 29/29 package checksum verification and independently confirmed CI security. See M7_ACCEPTANCE.md for exact revision, GPU verification and performance baseline. M7 closed.

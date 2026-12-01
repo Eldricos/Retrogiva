@@ -76,3 +76,5 @@ Latest scanned retrogiva-m7-windows-x64: run `./retrogiva-tool.exe --validate-co
 
 ## M7.9 final hardware acceptance
 Follow bundled M7_ACCEPTANCE.md in the final scanned retrogiva-m7-windows-x64 package. Record exact commit, package checksums/security, native/GPU validators, three complete routes with resets, five-minute stability, mechanism timing by phase and legacy smoke. Prior M7.8 functional results accepted; no need to repeat all 72 earlier checks. Do not bypass security warnings.
+
+M7 final acceptance complete on tested revision 1f76e138; see M7_ACCEPTANCE.md. No repeat required for documentation-only closure. M8 follows.
