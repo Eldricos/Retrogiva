@@ -51,6 +51,8 @@ def verify(root):
         raise ValueError("Interaction scene provenance mismatch")
     if "combined-diagnostic.glb" not in actual or meta["combined_scene_sha256"] != actual["combined-diagnostic.glb"]:
         raise ValueError("Combined scene provenance mismatch")
+    if "combat-diagnostic.glb" not in actual or meta["combat_scene_sha256"] != actual["combat-diagnostic.glb"]:
+        raise ValueError("Combat scene provenance mismatch")
     if meta["commit"] != os.environ["GITHUB_SHA"] or meta["run_id"] != os.environ["GITHUB_RUN_ID"]:
         raise ValueError("Candidate is from a different build")
     if meta["defender_status"] not in ("clean", "unavailable"):
@@ -89,6 +91,7 @@ def main():
     meta["clamav_scanned_avatar_sha256"] = before["avatar.glb"]
     meta["clamav_scanned_blender_avatar_sha256"] = before["blender-avatar.glb"]
     meta["clamav_scanned_interaction_scene_sha256"] = before["interaction-diagnostic.glb"]
+    meta["clamav_scanned_combat_scene_sha256"] = before["combat-diagnostic.glb"]
     meta["clamav_scanned_combined_scene_sha256"] = before["combined-diagnostic.glb"]
     (root / "BUILD-PROVENANCE.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
     final = inventory(root)

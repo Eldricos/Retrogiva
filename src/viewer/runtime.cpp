@@ -7,6 +7,7 @@
 #include "game/triggers.h"
 #include "game/health.h"
 #include "game/weapon.h"
+#include "game/combat.h"
 #include "collision/character.h"
 #include "collision/camera.h"
 #include <cmath>
@@ -27,12 +28,14 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
     game::Inventory inventory;
     game::Health health;
     game::PulseWeapon weapon;
+    game::Combat combat;
     if(gameplay){
         if(!walkMode||!importEntities(a.scene,entities,error)){std::cerr<<"ENTITY ERROR "<<error<<'\n';return 1;}
         auto players=entities->registry.snapshot(game::EntityKind::player);
         if(players.size()!=1){std::cerr<<"Gameplay requires exactly one player spawn\n";return 1;}
         actor=players.front();
         if(!health.initialize(entities->registry)){std::cerr<<"Health initialization failed\n";return 1;}
+        if(!combat.initialize(*entities,error)){std::cerr<<error<<'\n';return 1;}
         if(!weapon.initialize(entities->registry,actor,health)){std::cerr<<"Weapon initialization failed\n";return 1;}
         if(!inventory.initialize(*entities,actor)){std::cerr<<"Inventory initialization failed\n";return 1;}
         std::cout<<"GAMEPLAY PASS entities="<<entities->registry.size()<<'\n';
@@ -101,7 +104,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
         boom={};followState={};followResult={};movement={};cameraResult={};interaction={};useRequested=false;interactionFeedback.clear();
         completed=false;
         fireRequested=reloadRequested=false;weaponFeedback.clear();weaponFeedbackUntil=0;
-        if(gameplay){health.reset(entities->registry);if(!weapon.reset(entities->registry))return false;}
+        if(gameplay){health.reset(entities->registry);combat.reset();if(!weapon.reset(entities->registry))return false;}
         if(gameplay)triggers.reset();
         if(gameplay&&!inventory.reset(*entities))return false;
         if(gameplay&&!doors.reset(collisionTree,error)){std::cerr<<error<<'\n';return false;}
@@ -289,6 +292,16 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                     std::cout<<"SHOT actor="<<entities->registry.get(actor)->spec.name<<" seq="<<shot.sequence
                         <<" origin="<<shot.aim.origin[0]<<","<<shot.aim.origin[1]<<","<<shot.aim.origin[2]
                         <<" dir="<<shot.aim.direction[0]<<","<<shot.aim.direction[1]<<","<<shot.aim.direction[2]<<'\n';
+                    game::CombatEvent hit;
+                    if(!combat.resolve(entities->registry,health,shot,hit,collisionTree))return 1;
+                    weaponFeedback=std::string("HIT ")+game::hitName(hit.hit.kind);
+                    std::cout<<"COMBAT seq="<<shot.sequence<<" result="<<game::hitName(hit.hit.kind)<<" distance="<<hit.hit.distance;
+                    if(hit.hit.kind==game::HitKind::target){
+                        const auto* target=entities->registry.get(hit.hit.target);
+                        weaponFeedback=target->spec.name+" "+game::healthResultName(hit.health.result)+" HP "+std::to_string(hit.health.after);
+                        std::cout<<" target="<<target->spec.name<<" hp="<<hit.health.before<<"->"<<hit.health.after<<" health="<<game::healthResultName(hit.health.result);
+                    }
+                    std::cout<<'\n';
                 }
             }
         }
@@ -311,6 +324,10 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
         if(gameplay&&!inventory.keys().empty()){
             if(mask.empty())mask.assign(a.scene.nodes.size(),1);
             inventory.applyVisibility(mask,visibleNodes,*entities);
+        }
+        if(gameplay&&combat.count()){
+            if(mask.empty())mask.assign(a.scene.nodes.size(),1);
+            combat.applyVisibility(*entities,health,mask,visibleNodes);
         }
         size_t activeLights=0;
         auto queueStart=Clock::now();
@@ -338,6 +355,10 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                     <<" rebuilds="<<(rebuilds>=lastRebuilds?rebuilds-lastRebuilds:rebuilds)<<" triangles="<<collisionTree.triangleCount()<<'\n';
                 const auto* hp=health.find(entities->registry,actor);
                 std::cout<<"HEALTH id="<<entities->registry.get(actor)->spec.name<<" hp="<<hp->current<<" max="<<hp->maximum<<" dead="<<hp->dead()<<'\n';
+                for(auto id:entities->registry.snapshot(game::EntityKind::enemy)){
+                    if(auto* state=health.find(entities->registry,id))
+                        std::cout<<"TARGET_STATE id="<<entities->registry.get(id)->spec.name<<" hp="<<state->current<<" dead="<<state->dead()<<'\n';
+                }
                 std::cout<<"WEAPON_STATE loaded="<<weapon.state().loaded<<" reserve="<<weapon.state().reserve
                     <<" cooldown="<<weapon.state().cooldownLeft<<" reload="<<weapon.state().reloadLeft<<" shots="<<weapon.state().sequence<<'\n';
                 std::cout<<"INVENTORY count="<<inventory.keys().size();
@@ -355,7 +376,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                 <<" resolution="<<config.width<<"x"<<config.height<<'\n';
         }
         std::fill(overlay.pixels.begin(),overlay.pixels.end(),uint8_t(0));
-        reluva::font::drawText(overlay,8,8,std::string(gameplay?"RETROGIVA M8.2 | ":animated?"RETROGIVA M6.7 | ":walkMode?"RETROGIVA M5.8.1 | ":"RETROGIVA M4.8.1 | ")+std::to_string(fps)+" FPS | DRAWS "+std::to_string(draws.size()),{255,255,255});
+        reluva::font::drawText(overlay,8,8,std::string(gameplay?"RETROGIVA M8.3 | ":animated?"RETROGIVA M6.7 | ":walkMode?"RETROGIVA M5.8.1 | ":"RETROGIVA M4.8.1 | ")+std::to_string(fps)+" FPS | DRAWS "+std::to_string(draws.size()),{255,255,255});
         reluva::font::drawText(overlay,8,21,std::string("M LIGHTMAPS ")+(lightmaps?"ON":"OFF")+" | G FOG "+(fog?"ON":"OFF")+" | C CULL "+(cull?"ON":"OFF"),{255,220,160});
         const auto *room=indoor.find(currentRoom);
         reluva::font::drawText(overlay,8,34,std::string("ROOM ")+(worldValid?(room?room->name:"OUTSIDE"):"INVALID WORLD") ,{255,220,160});
