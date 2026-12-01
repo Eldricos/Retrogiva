@@ -105,6 +105,11 @@ jobs:
         with:
           name: retrogiva-m8-behaviour
           path: generated
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: runner.os == 'Windows' && matrix.config == 'Release' && matrix.headless == 'OFF' && github.event_name != 'pull_request'
+        with:
+          name: retrogiva-m8-integrated
+          path: generated
       - name: Prepare Windows candidate and check Defender if available
         if: runner.os == 'Windows' && matrix.config == 'Release' && matrix.headless == 'OFF' && github.event_name != 'pull_request'
         shell: pwsh
@@ -313,6 +318,23 @@ jobs:
             generated/behaviour-diagnostic.glb
             generated/behaviour-diagnostic.blend
             generated/behaviour-report.txt
+          if-no-files-found: error
+      - name: Generate and validate integrated combat course
+        shell: bash
+        run: |
+          set -euo pipefail
+          blender --background --factory-startup --python-exit-code 1 --python tools/blender/generate_integrated_diagnostic.py -- generated/integrated-diagnostic.glb
+          exporter-build/retrogiva-tool --validate-integrated generated/integrated-diagnostic.glb | tee generated/integrated-report.txt
+          grep -Fx 'INTEGRATED PASS rooms=6 enemies=2 encounters=2 objective=1 reset=1' generated/integrated-report.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: github.event_name != 'pull_request'
+        with:
+          name: retrogiva-m8-integrated
+          path: |
+            generated/integrated-diagnostic.glb
+            generated/integrated-diagnostic.blend
+            generated/integrated-atlas.png
+            generated/integrated-report.txt
           if-no-files-found: error
       - name: Verify tessellated diagnostic surfaces
         run: |

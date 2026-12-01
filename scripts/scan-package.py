@@ -63,6 +63,8 @@ def verify(root):
         raise ValueError("Route scene provenance mismatch")
     if "behaviour-diagnostic.glb" not in actual or meta["behaviour_scene_sha256"] != actual["behaviour-diagnostic.glb"]:
         raise ValueError("Behaviour scene provenance mismatch")
+    if "integrated-diagnostic.glb" not in actual or meta["integrated_scene_sha256"] != actual["integrated-diagnostic.glb"]:
+        raise ValueError("Integrated scene provenance mismatch")
     if meta["commit"] != os.environ["GITHUB_SHA"] or meta["run_id"] != os.environ["GITHUB_RUN_ID"]:
         raise ValueError("Candidate is from a different build")
     if meta["defender_status"] not in ("clean", "unavailable"):
@@ -101,6 +103,7 @@ def main():
     meta["clamav_scanned_avatar_sha256"] = before["avatar.glb"]
     meta["clamav_scanned_blender_avatar_sha256"] = before["blender-avatar.glb"]
     meta["clamav_scanned_interaction_scene_sha256"] = before["interaction-diagnostic.glb"]
+    meta["clamav_scanned_integrated_scene_sha256"] = before["integrated-diagnostic.glb"]
     meta["clamav_scanned_behaviour_scene_sha256"] = before["behaviour-diagnostic.glb"]
     meta["clamav_scanned_route_scene_sha256"] = before["route-diagnostic.glb"]
     meta["clamav_scanned_navigation_scene_sha256"] = before["navigation-diagnostic.glb"]

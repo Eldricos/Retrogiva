@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "game/inventory.h"
+#include "game/enemy_brain.h"
+#include "game/aim.h"
 #include "game/triggers.h"
 #include "world/indoor_world.h"
 #include "world/scene_lights.h"
@@ -8,7 +10,7 @@
 #include <cmath>
 #include <iostream>
 namespace retrogiva::tools {
-inline bool validateCombined(const assets::StaticAsset& asset,std::string& error){
+inline bool validateCombined(const assets::StaticAsset& asset,std::string& error,bool integrated=false){
     using namespace game;
     using namespace collision;
     std::unique_ptr<EntityScene> entities;
@@ -20,6 +22,18 @@ inline bool validateCombined(const assets::StaticAsset& asset,std::string& error
     auto fail=[&](const char* s){error=s;return false;};
     if(indoor.rooms.size()!=6||indoor.portals.size()!=5||world::sceneLights(asset.scene,indoor).size()!=6||
        triggers.states().size()!=2||doors.states().size()!=5)return fail("Combined scene structure");
+    Health hp;PulseWeapon weapon;Combat combat;navigation::NavMesh nav;
+    struct Agent {EntityId id;Position home;EnemyBrain brain;};
+    std::vector<Agent> agents;
+    if(integrated){
+        if(!hp.initialize(r)||!weapon.initialize(r,actor,hp)||!combat.initialize(*entities,error)||!nav.build(asset.scene,error))return false;
+        for(auto id:r.snapshot(EntityKind::enemy)){
+            Agent a{id,r.get(id)->spec.transform.position,{}};
+            if(!a.brain.reset(r,id,a.home))return fail("Integrated brain reset");
+            agents.push_back(std::move(a));
+        }
+        if(agents.size()!=2||nav.components()!=2||nav.triangles().size()!=4)return fail("Integrated navigation structure");
+    }
     CharacterController player;
     auto home=viewer::cameraFor(asset.scene).home;home[1]-=1.6f;
     if(!player.reset({},home))return fail("Spawn reset");
@@ -31,6 +45,12 @@ inline bool validateCombined(const assets::StaticAsset& asset,std::string& error
             auto t=r.get(lift.entity)->spec.transform;auto* b=entities->binding(lift.entity);
             for(int j=0;j<3;++j)t.position[j]=b->authoredWorld[12+j]+doors.offsets()[lift.node][j];
             if(!r.setTransform(lift.entity,t))return false;
+        }
+        if(integrated){
+            auto transform=r.get(actor)->spec.transform;transform.position=player.state().feet;
+            if(!r.setTransform(actor,transform)||weapon.advance(r,hp,1./60)==WeaponResult::invalid)return false;
+            for(auto& a:agents){BrainReport report;if(!a.brain.advance(r,hp,actor,nav,tree,1./60,report))return false;}
+            if(!hp.canAct(r,actor))return false;
         }
         return triggers.update(r,player.state().feet,doors,events);
     };
@@ -54,11 +74,30 @@ inline bool validateCombined(const assets::StaticAsset& asset,std::string& error
         if(!requestInteraction(r,tree,actor,origin,dir,cfg,event)||!event||event->target!=id)return false;
         return inv.request(*event,*entities,doors).result==access&&doors.request(*event,r)==motion;
     };
+    auto defeat=[&](const char* name){
+        if(!integrated)return true;
+        auto target=r.find(name);
+        for(int i=0;i<4;++i){
+            if(!wait(20))return false;
+            if(!weapon.state().loaded){
+                if(weapon.reload(r,hp)!=WeaponResult::reloadStarted||!wait(80))return false;
+            }
+            auto eye=player.state().feet;eye[1]+=1.6f;
+            auto point=r.get(target)->spec.transform.position;point[1]+=.9f;
+            Position direction{};for(int j=0;j<3;++j)direction[j]=point[j]-eye[j];
+            ScreenAim aim;if(!screenAim(combat,r,hp,actor,eye,eye,direction,tree,aim)||aim.preview.target!=target)return false;
+            auto reply=weapon.fire(r,hp,aim.ray);CombatEvent event;
+            if(!reply.shot||!combat.resolve(r,hp,*reply.shot,event,tree)||event.hit.target!=target)return false;
+        }
+        return !hp.canAct(r,target);
+    };
     // Scripted player route; use exactly the same target query and simulation
     // as interactive runtime. Deliberate stops allow mechanism travel.
     if(!wait(10)||!walk(0, -2.5f)||!use("entry_gate",AccessResult::ignored,DoorResult::opening)||!wait(70))return fail("Entry gate");
+    if(integrated&&(!walk(0,-6.2f)||!defeat("ai_automaton_engineering")))return fail("Engineering encounter");
     if(!walk(0,-10.5f)||!wait(70)||!doors.find(r.find("plate_gate"))->openRequested||
        !walk(0,-15)||!wait(70)||doors.find(r.find("plate_gate"))->fraction>.01)return fail("Pressure plate passage");
+    if(integrated&&(!walk(0,-15.5f)||!defeat("ai_automaton_storage")))return fail("Storage encounter");
     if(!walk(-2,-15)||!use("red_card",AccessResult::collected,DoorResult::ignored)||!inv.has("red"))return fail("Collect red card");
     if(!walk(0,-25.8f)||!walk(-.9f,-26.6f)||!use("reader",AccessResult::granted,DoorResult::ignored)||!wait(70))return fail("Security reader");
     if(!walk(0,-26.6f)||!walk(0,-31.8f)||!wait(10)||!player.state().grounded||
@@ -69,6 +108,16 @@ inline bool validateCombined(const assets::StaticAsset& asset,std::string& error
     for(int j=0;j<3;++j)if(feet[j]<n.minimum[j]||feet[j]>n.maximum[j])return fail("Finish bounds");
     if(!inv.reset(*entities)||!doors.reset(tree,error)||!inv.keys().empty()||!doors.find(r.find("security_gate"))->locked)return fail("Reset");
     triggers.reset();
-    std::cout<<"COMBINED PASS rooms=6 portals=5 stages=6\n";return true;
+    if(integrated){
+        for(auto& a:agents)if(hp.canAct(r,a.id))return fail("Integrated enemy clear");
+        hp.reset(r);combat.reset();if(!weapon.reset(r))return fail("Integrated weapon reset");
+        for(auto& a:agents){
+            auto t=r.get(a.id)->spec.transform;t.position=a.home;
+            if(!r.setTransform(a.id,t)||!a.brain.reset(r,a.id,a.home)||!hp.canAct(r,a.id))return fail("Integrated enemy reset");
+        }
+        if(hp.find(r,actor)->current!=100||weapon.state().loaded!=6||weapon.state().reserve!=24)return fail("Integrated player reset");
+        std::cout<<"INTEGRATED PASS rooms=6 enemies=2 encounters=2 objective=1 reset=1\n";
+    }else std::cout<<"COMBINED PASS rooms=6 portals=5 stages=6\n";
+    return true;
 }
 }

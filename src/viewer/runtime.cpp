@@ -12,6 +12,7 @@
 #include "game/weapon.h"
 #include "game/combat.h"
 #include "game/enemy_brain.h"
+#include "game/aim.h"
 #include "collision/character.h"
 #include "collision/camera.h"
 #include <cmath>
@@ -48,6 +49,11 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
         std::cout<<"GAMEPLAY PASS entities="<<entities->registry.size()<<'\n';
     }
     bool completed=false;
+    const bool integrated=gameplay&&entities->registry.find("ai_automaton_engineering")&&entities->registry.find("ai_automaton_storage");
+    bool shoulderAim=true;
+    bool shoulderClear=false;
+    game::ScreenAim currentAim;
+    bool aimValid=false;
     game::InteractionTarget interaction;
     bool useRequested=false,fireRequested=false,reloadRequested=false;
     std::string weaponFeedback;
@@ -139,7 +145,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
     auto resetPlayer=[&](){
         auto feet=cam.home;feet[1]-=1.6f;
         boom={};followState={};followResult={};movement={};cameraResult={};interaction={};useRequested=false;interactionFeedback.clear();
-        completed=false;
+        completed=false;aimValid=false;shoulderClear=false;
         fireRequested=reloadRequested=false;weaponFeedback.clear();weaponFeedbackUntil=0;
         if(gameplay){health.reset(entities->registry);combat.reset();if(!weapon.reset(entities->registry))return false;}
         for(size_t i=0;i<enemies.size();++i){
@@ -188,6 +194,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                     case reluva::key::kEscape:quit=true;break;
                     case reluva::key::kTab:relative=!relative;useRequested=fireRequested=reloadRequested=false;sys.setRelativeMouse(relative);break;
                     case 'r':routeRequest=0;cam.reset();currentRoom=world::noRoom;if(walkMode&&!resetPlayer())return 1;break;
+                    case 'x':if(gameplay)shoulderAim=!shoulderAim;break;
                     case 'b':if(walkMode){thirdPerson=!thirdPerson;boom={};followState={};followResult={};std::cout<<"CAMERA MODE "<<(thirdPerson?"third":"first")<<'\n';}break;
                     case 'e':if(gameplay&&relative&&playerAlive())useRequested=true;break;
                     case 'f':if(gameplay&&relative&&playerAlive())reloadRequested=true;break;
@@ -222,6 +229,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
         }
         if(quit||sys.quitRequested())break;
         auto now=sys.getMillis();const double dt=std::min(double(now-last)/1000.,.25);last=now;
+        shoulderClear=false;
         if(walkMode){
             const float f=playerAlive()?float(w)-float(s):0.f,side=playerAlive()?float(d)-float(l):0.f;
             collision::CharacterInput input{std::sin(cam.yaw)*f+std::cos(cam.yaw)*side,-std::cos(cam.yaw)*f+std::sin(cam.yaw)*side};
@@ -238,6 +246,17 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                     std::cerr<<"Follow camera query failed\n";return 1;
                 }
                 cameraResult=followResult.camera;cam.eye=cameraResult.position;
+                if(gameplay&&shoulderAim&&!followResult.fallback){
+                    auto desired=cam.eye;desired[0]+=.85f*std::cos(cam.yaw);desired[2]+=.85f*std::sin(cam.yaw);desired[1]+=.35f;
+                    collision::CameraState shoulder;collision::CameraResult offset;
+                    if(!collision::resolveCamera(collisionTree,cam.eye,desired,0,{},shoulder,offset))return 1;
+                    // Also check direct clearance from the character's torso:
+                    // an offset must not put the camera behind another wall.
+                    collision::CameraState direct;collision::CameraResult check;
+                    if(!collision::resolveCamera(collisionTree,followResult.target,offset.position,0,{},direct,check))return 1;
+                    if(offset.distance>=.83&&!check.obstructed){cam.eye=offset.position;shoulderClear=true;}
+                    else {cam.eye=anchor;followResult.fallback=true;followResult.pitch=cam.pitch;}
+                }
             }else if(thirdPerson){
                 auto desired=anchor;auto dir=cam.forward();
                 for(int i=0;i<3;++i)desired[i]-=dir[i]*3.f;
@@ -298,12 +317,15 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                 const auto* gate=doors.find(entities->registry.find("exit_gate"));
                 const auto* security=doors.find(entities->registry.find("security_gate"));
                 const auto finish=entities->registry.find("finish_zone");
-                if(gate&&security&&gate->fraction>=.99&&!security->locked&&inventory.has("red")&&finish){
+                bool cleared=true;
+                if(integrated)for(auto id:entities->registry.snapshot(game::EntityKind::enemy))
+                    if(health.canAct(entities->registry,id))cleared=false;
+                if(gate&&security&&gate->fraction>=.99&&!security->locked&&inventory.has("red")&&finish&&cleared){
                     const auto* binding=entities->binding(finish);
                     if(binding){
                         const auto& n=a.scene.nodes[binding->node];bool inside=n.hasBounds;
                         for(int j=0;j<3;++j)inside=inside&&player.state().feet[j]>=n.minimum[j]&&player.state().feet[j]<=n.maximum[j];
-                        if(inside){completed=true;std::cout<<"COMBINED OBJECTIVE PASS\n";}
+                        if(inside){completed=true;std::cout<<(integrated?"INTEGRATED OBJECTIVE PASS":"COMBINED OBJECTIVE PASS")<<'\n';}
                     }
                 }
             }
@@ -327,13 +349,17 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
             if(tick==game::WeaponResult::reloadComplete)reportWeapon(tick);
             if(!playerAlive()||!relative){fireRequested=reloadRequested=false;}
             if(reloadRequested){reloadRequested=false;reportWeapon(weapon.reload(entities->registry,health));}
+            aimValid=false;
+            if(playerAlive()&&relative){
+                auto eye=player.state().feet;eye[1]+=1.6f;
+                Camera aimView=cam;if(animated&&thirdPerson)aimView.pitch=float(followResult.pitch);
+                if(!game::screenAim(combat,entities->registry,health,actor,eye,aimView.eye,aimView.forward(),collisionTree,currentAim))return 1;
+                aimValid=true;
+            }
             if(fireRequested){
                 fireRequested=false;
-                // Aim from the player eye, never the third-person boom.
-                // Requested camera yaw/pitch are independent of obstruction adjustment.
-                auto origin=player.state().feet;origin[1]+=1.6f;
-                game::AimRay aim;if(!game::makeAimRay(origin,cam.forward(),aim))return 1;
-                auto reply=weapon.fire(entities->registry,health,aim);reportWeapon(reply.result);
+                if(!aimValid)return 1;
+                auto reply=weapon.fire(entities->registry,health,currentAim.ray);reportWeapon(reply.result);
                 if(reply.shot){
                     const auto& shot=*reply.shot;
                     std::cout<<"SHOT actor="<<entities->registry.get(actor)->spec.name<<" seq="<<shot.sequence
@@ -393,6 +419,14 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
             enemy.hit=false;
         }
         routeRequest=0;
+        // Refresh preview after enemy movement, keeping rendered crosshair
+        // aligned with the current frame's visible world.
+        if(gameplay&&playerAlive()&&relative){
+            auto eye=player.state().feet;eye[1]+=1.6f;
+            Camera aimView=cam;if(animated&&thirdPerson)aimView.pitch=float(followResult.pitch);
+            if(!game::screenAim(combat,entities->registry,health,actor,eye,aimView.eye,aimView.forward(),collisionTree,currentAim))return 1;
+            aimValid=true;
+        }else aimValid=false;
         std::optional<navigation::Location> navLocation;
         if(gameplay&&!nav.triangles().empty()&&(showNavigation||reportTiming)&&!nav.locate(player.state().feet,.25,navLocation))return 1;
         Camera view=cam;
@@ -496,7 +530,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                 <<" resolution="<<config.width<<"x"<<config.height<<'\n';
         }
         std::fill(overlay.pixels.begin(),overlay.pixels.end(),uint8_t(0));
-        reluva::font::drawText(overlay,8,8,std::string(gameplay?"RETROGIVA M8.7 | ":animated?"RETROGIVA M6.7 | ":walkMode?"RETROGIVA M5.8.1 | ":"RETROGIVA M4.8.1 | ")+std::to_string(fps)+" FPS | DRAWS "+std::to_string(draws.size()),{255,255,255});
+        reluva::font::drawText(overlay,8,8,std::string(gameplay?"RETROGIVA M8.8 | ":animated?"RETROGIVA M6.7 | ":walkMode?"RETROGIVA M5.8.1 | ":"RETROGIVA M4.8.1 | ")+std::to_string(fps)+" FPS | DRAWS "+std::to_string(draws.size()),{255,255,255});
         reluva::font::drawText(overlay,8,21,std::string("M LIGHTMAPS ")+(lightmaps?"ON":"OFF")+" | G FOG "+(fog?"ON":"OFF")+" | C CULL "+(cull?"ON":"OFF"),{255,220,160});
         const auto *room=indoor.find(currentRoom);
         reluva::font::drawText(overlay,8,34,std::string("ROOM ")+(worldValid?(room?room->name:"OUTSIDE"):"INVALID WORLD") ,{255,220,160});
@@ -572,29 +606,41 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                 status+=navLocation?"ON MESH "+std::to_string(navLocation->component):"OFF MESH";
                 reluva::font::drawText(overlay,8,242,status,{160,255,180});
             }
-            // Aim indicator projects a point along the requested player-eye ray.
-            // It is a direction reference, not a hit marker; no raycast in M8.2.
-            if(playerAlive()&&relative){
-                auto dir=cam.forward();auto point=player.state().feet;point[1]+=1.6f;
-                for(int j=0;j<3;++j)point[j]+=dir[j]*12.f;
-                float x=vp[0]*point[0]+vp[4]*point[1]+vp[8]*point[2]+vp[12];
-                float y=vp[1]*point[0]+vp[5]*point[1]+vp[9]*point[2]+vp[13];
-                float wclip=vp[3]*point[0]+vp[7]*point[1]+vp[11]*point[2]+vp[15];
-                if(wclip>0&&std::abs(x/wclip)<.95f&&std::abs(y/wclip)<.95f){
-                    int cx=int((x/wclip*.5f+.5f)*config.width),cy=int((.5f-y/wclip*.5f)*config.height);
-                    auto pixel=[&](int px,int py){
-                        if(px<0||py<0||px>=overlay.w||py>=overlay.h)return;
-                        auto i=size_t(py)*overlay.pitch+size_t(px)*4;
-                        overlay.pixels[i]=230;overlay.pixels[i+1]=245;overlay.pixels[i+2]=210;overlay.pixels[i+3]=255;
-                    };
-                    for(int k=3;k<=6;++k){pixel(cx-k,cy);pixel(cx+k,cy);pixel(cx,cy-k);pixel(cx,cy+k);}
-                    pixel(cx,cy);
+            // Screen-centred crosshair, with a dark outline for contrast.
+            // Green means the actual eye-origin pulse reaches a living target.
+            // Amber marks an obstructing world hit; white indicates empty space.
+            if(aimValid){
+                int cx=overlay.w/2,cy=overlay.h/2;
+                auto pixel=[&](int px,int py,int red,int green,int blue){
+                    if(px<0||py<0||px>=overlay.w||py>=overlay.h)return;
+                    auto i=size_t(py)*overlay.pitch+size_t(px)*4;
+                    overlay.pixels[i]=uint8_t(red);overlay.pixels[i+1]=uint8_t(green);overlay.pixels[i+2]=uint8_t(blue);overlay.pixels[i+3]=255;
+                };
+                int red=230,green=245,blue=230;
+                if(currentAim.preview.kind==game::HitKind::target){red=85;green=255;blue=125;}
+                else if(currentAim.preview.kind==game::HitKind::world){red=255;green=190;blue=80;}
+                for(int k=3;k<=8;++k){
+                    for(int o=-1;o<=1;++o){
+                        pixel(cx-k,cy+o,15,15,15);pixel(cx+k,cy+o,15,15,15);
+                        pixel(cx+o,cy-k,15,15,15);pixel(cx+o,cy+k,15,15,15);
+                    }
+                }
+                for(int k=3;k<=7;++k){
+                    pixel(cx-k,cy,red,green,blue);pixel(cx+k,cy,red,green,blue);
+                    pixel(cx,cy-k,red,green,blue);pixel(cx,cy+k,red,green,blue);
+                }
+                pixel(cx,cy,red,green,blue);
+                if(currentAim.preview.kind==game::HitKind::target){
+                    const auto* target=entities->registry.get(currentAim.preview.target);
+                    const auto* hp=health.find(entities->registry,currentAim.preview.target);
+                    if(target&&hp)reluva::font::drawText(overlay,8,281,target->spec.name+" HP "+std::to_string(hp->current),{160,255,180});
                 }
             }
             if(interaction.entity){
                 auto* target=entities->registry.get(interaction.entity);
                 reluva::font::drawText(overlay,8,138,std::string("E: ")+(doors.find(interaction.entity)?(doors.find(interaction.entity)->elevator?(doors.find(interaction.entity)->openRequested?"LOWER":"RAISE"):doors.find(interaction.entity)->locked?"LOCKED":doors.find(interaction.entity)->openRequested?"CLOSE":"OPEN"):game::interactionVerb(target->spec.kind))+" "+target->spec.name,{160,255,180});
             }
+            if(shoulderAim&&thirdPerson)reluva::font::drawText(overlay,8,307,shoulderClear?"SHOULDER AIM | X CAMERA":"AIM CAMERA FALLBACK | X CAMERA",{160,220,255});
             int aiRow=255;
             for(const auto& enemy:enemies)if(enemy.autonomous&&aiRow<config.height-45){
                 reluva::font::drawText(overlay,8,aiRow,entities->registry.get(enemy.id)->spec.name+" "+game::brainName(enemy.brain.state()),{160,220,255});
@@ -606,6 +652,10 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
             if(weapon.state().reloadLeft>0)ammo+=" RELOADING";
             reluva::font::drawText(overlay,8,216,ammo,{255,220,160});
             if(now<weaponFeedbackUntil&&playerAlive())reluva::font::drawText(overlay,8,229,weaponFeedback,{160,255,180});
+            if(integrated&&!completed&&playerAlive()){
+                size_t remaining=0;for(auto id:entities->registry.snapshot(game::EntityKind::enemy))if(health.canAct(entities->registry,id))++remaining;
+                reluva::font::drawText(overlay,8,294,"AUTOMATA REMAINING "+std::to_string(remaining),{255,220,160});
+            }
             if(hp->dead())reluva::font::drawText(overlay,8,190,"PLAYER DEAD - R RESTART",{255,100,100});
             else if(completed)reluva::font::drawText(overlay,8,190,"OBJECTIVE COMPLETE - EXIT REACHED",{160,255,180});
             std::string keys="KEYCARDS "+std::to_string(inventory.keys().size())+":";

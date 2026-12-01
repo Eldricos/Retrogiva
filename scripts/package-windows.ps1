@@ -47,6 +47,9 @@ if ($LASTEXITCODE -ne 0) { throw "Packaged route diagnostic failed" }
 Copy-Item "generated/behaviour-diagnostic.glb" "$dest/behaviour-diagnostic.glb"
 & "$dest/retrogiva-tool.exe" --validate-behaviour "$dest/behaviour-diagnostic.glb"
 if ($LASTEXITCODE -ne 0) { throw "Packaged behaviour diagnostic failed" }
+Copy-Item "generated/integrated-diagnostic.glb" "$dest/integrated-diagnostic.glb"
+& "$dest/retrogiva-tool.exe" --validate-integrated "$dest/integrated-diagnostic.glb"
+if ($LASTEXITCODE -ne 0) { throw "Packaged integrated diagnostic failed" }
 Copy-Item docs/COMBAT.md "$dest/COMBAT.md"
 Copy-Item docs/ENTITIES.md "$dest/ENTITIES.md"
 Copy-Item docs/M7_ACCEPTANCE.md "$dest/M7_ACCEPTANCE.md"
@@ -119,6 +122,7 @@ if (-not (Test-Path $binary) -or (Get-FileHash $binary -Algorithm SHA256).Hash.T
     walk_scene_sha256=(Get-FileHash "$dest/walk-diagnostic.glb" -Algorithm SHA256).Hash.ToLowerInvariant();
     avatar_sha256=(Get-FileHash "$dest/avatar.glb" -Algorithm SHA256).Hash.ToLowerInvariant();
     blender_avatar_sha256=(Get-FileHash "$dest/blender-avatar.glb" -Algorithm SHA256).Hash.ToLowerInvariant();
+    integrated_scene_sha256=(Get-FileHash "$dest/integrated-diagnostic.glb" -Algorithm SHA256).Hash.ToLowerInvariant();
     behaviour_scene_sha256=(Get-FileHash "$dest/behaviour-diagnostic.glb" -Algorithm SHA256).Hash.ToLowerInvariant();
     route_scene_sha256=(Get-FileHash "$dest/route-diagnostic.glb" -Algorithm SHA256).Hash.ToLowerInvariant();
     navigation_scene_sha256=(Get-FileHash "$dest/navigation-diagnostic.glb" -Algorithm SHA256).Hash.ToLowerInvariant();

@@ -4,10 +4,10 @@ import bpy,sys,math
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from generate_diagnostic import rg,tag,cube,mat,png,light
-def generate(dest):
+def generate(dest,combat=False):
     bpy.ops.object.select_all(action="SELECT");bpy.ops.object.delete(use_global=False)
     dest.parent.mkdir(parents=True,exist_ok=True)
-    atlas=dest.with_name("combined-atlas.png")
+    atlas=dest.with_name("integrated-atlas.png" if combat else "combined-atlas.png")
     # Authored synthetic baked-style RGB lightmap, independent of runtime lights.
     png(atlas,96,96,lambda x,y:(int(105+35*(x%32)/31),int(91+25*(y%32)/31),int(70+20*(x%32)/31)))
     steel=mat("RG_LM_CombinedSteel",(.6,.64,.68),atlas)
@@ -75,6 +75,17 @@ def generate(dest):
     trigger("final_plate",(0,39.8,2.85),(2,1.2,1.6),"control","exit_gate","once")
     cube("finish_marker",(0,43,2.162),(1.8,1.3,.02),blue,"control")
     cube("finish_zone",(0,43,2.85),(2,1.3,1.6),None,"control",kind="trigger")
+    if combat:
+        # Independent room-local navigation surfaces. No links through doors
+        # or onto the moving elevator; physical gate occlusion still applies.
+        for room,y,x in [("engineering",8,-1.8),("storage",16,-1.8)]:
+            name="ai_automaton_"+room
+            bpy.ops.object.empty_add(location=(x,y+.8,.002))
+            tag(bpy.context.object,"enemy_spawn",name,room)["rg_resource"]="automaton"
+            # rectangle excludes right-side machinery; use exact metre coordinates
+            verts=[(-3.3,y-3.4,0),(1.55,y-3.4,0),(1.55,y+3.4,0),(-3.3,y+3.4,0)]
+            mesh=bpy.data.meshes.new("nav_"+room);mesh.from_pydata(verts,[],[(0,1,2),(0,2,3)]);mesh.update()
+            obj=bpy.data.objects.new("nav_"+room,mesh);bpy.context.collection.objects.link(obj);tag(obj,"navigation","nav_"+room,room)
     bpy.ops.object.empty_add(location=(0,-2,1.602));tag(bpy.context.object,"player_spawn","spawn","entrance")
     errors=rg.preflight(bpy.context)
     if errors:raise RuntimeError("; ".join(errors))
