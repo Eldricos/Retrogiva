@@ -8,7 +8,7 @@
 - M5: Collision, movement, third-person camera (accepted on tested Windows hardware; further third-person camera validation deferred until visible character integration, see docs/M5_ACCEPTANCE.md).
 - M6: Skeletal animation, glTF skinning and blending (accepted on tested Windows hardware; see docs/M6_ACCEPTANCE.md and docs/ANIMATION.md).
 - M7: Entities, doors, elevators, keycards, triggers and inventory (accepted on tested Windows hardware; see docs/ENTITIES.md and docs/M7_ACCEPTANCE.md).
-- M8: Combat, navigation and enemy AI (M8.6 in progress; see docs/COMBAT.md).
+- M8: Combat, navigation and enemy AI (M8.7 in progress; see docs/COMBAT.md).
 - M9: Particles, spatial audio, HUD, save/load and vertical slice.
 - M10: Optimization, packaging, tools and production readiness.
 

@@ -11,6 +11,7 @@
 #include "game/health.h"
 #include "game/weapon.h"
 #include "game/combat.h"
+#include "game/enemy_brain.h"
 #include "collision/character.h"
 #include "collision/camera.h"
 #include <cmath>
@@ -63,7 +64,9 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
         bool hit=false;
         navigation::RouteFollower follower;
         game::Position home{};
-        bool routed=false;
+        bool routed=false,autonomous=false;
+        game::EnemyBrain brain;
+        bool seesPlayer=false;
     };
     std::vector<EnemyInstance> enemies;
     if(gameplay){
@@ -72,6 +75,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
             if(e->spec.kind==game::EntityKind::enemy&&b.resource=="automaton"){
                 EnemyInstance instance;instance.id=b.entity;instance.home=e->spec.transform.position;
                 instance.routed=e->spec.name=="route_automaton"&&!nav.triangles().empty();
+                instance.autonomous=e->spec.name.starts_with("ai_automaton_")&&!nav.triangles().empty();
                 enemies.push_back(std::move(instance));
             }
         }
@@ -139,7 +143,8 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
         fireRequested=reloadRequested=false;weaponFeedback.clear();weaponFeedbackUntil=0;
         if(gameplay){health.reset(entities->registry);combat.reset();if(!weapon.reset(entities->registry))return false;}
         for(size_t i=0;i<enemies.size();++i){
-            auto& enemy=enemies[i];enemy.hit=false;
+            auto& enemy=enemies[i];enemy.hit=false;enemy.seesPlayer=false;
+            if(enemy.autonomous&&!enemy.brain.reset(entities->registry,enemy.id,enemy.home))return false;
             if(!enemy.motion.reset(enemyAsset,double(i%5)/5,error)||!enemy.follower.reset(enemy.home))return false;
             auto transform=entities->registry.get(enemy.id)->spec.transform;transform.position=enemy.home;
             if(!entities->registry.setTransform(enemy.id,transform))return false;
@@ -367,6 +372,23 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                     walking=enemy.follower.walking()||(enemy.follower.status()==navigation::RouteStatus::following&&enemy.motion.state()==EnemyMotionState::walk&&dt<collision::characterTick);
                 }
             }
+            if(enemy.autonomous&&state){
+                auto prior=enemy.brain.state();game::BrainReport result;
+                if(!enemy.brain.advance(entities->registry,health,actor,nav,collisionTree,dt,result))return 1;
+                enemy.seesPlayer=result.visible;
+                auto name=entities->registry.get(enemy.id)->spec.name;
+                if(prior!=enemy.brain.state())std::cout<<"AI_EVENT id="<<name<<" state="<<game::brainName(enemy.brain.state())<<'\n';
+                walking=enemy.brain.follower().walking()||(enemy.brain.follower().status()==navigation::RouteStatus::following&&enemy.motion.state()==EnemyMotionState::walk&&dt<collision::characterTick);
+                if(result.attacked){
+                    std::cout<<"AI_PULSE id="<<name<<" hp="<<result.damage.before<<"->"<<result.damage.after<<" result="<<game::healthResultName(result.damage.result)<<'\n';
+                    weaponFeedback="ENEMY PULSE - HP "+std::to_string(result.damage.after);weaponFeedbackUntil=now+650;
+                    if(result.damage.result==game::HealthResult::killed){
+                        useRequested=fireRequested=reloadRequested=false;weapon.cancelReload();interaction={};interactionFeedback.clear();
+                        w=s=l=d=up=down=false;
+                        std::cout<<"PLAYER DEAD\n";
+                    }
+                }
+            }
             if(state&&!enemy.motion.update(state->dead(),enemy.hit,walking,dt,error)){std::cerr<<"ENEMY ANIMATION "<<error<<'\n';return 1;}
             enemy.hit=false;
         }
@@ -413,7 +435,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
             if(!e||!e->spec.enabled)continue;
             auto feet=e->spec.transform.position;
             auto model=identity();
-            float yaw=enemy.routed?enemy.follower.yaw():3.14159265f;
+            float yaw=enemy.autonomous?enemy.brain.yaw():enemy.routed?enemy.follower.yaw():3.14159265f;
             model[0]=model[10]=std::cos(yaw);model[2]=std::sin(yaw);model[8]=-model[2];
             for(int j=0;j<3;++j)model[12+j]=feet[j];
             if(!enemy.resources->updatePose(enemyAsset.avatar,enemy.motion.animation(),model,feet,error)){std::cerr<<"ENEMY POSE "<<error<<'\n';return 1;}
@@ -441,6 +463,11 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                 }
                 for(const auto& enemy:enemies)std::cout<<"ENEMY_ANIM id="<<entities->registry.get(enemy.id)->spec.name
                     <<" state="<<enemyMotionName(enemy.motion.state())<<" time="<<enemy.motion.animation().playback().time<<'\n';
+                for(const auto& enemy:enemies)if(enemy.autonomous){
+                    auto p=enemy.brain.follower().state().feet;
+                    std::cout<<"AI_STATE id="<<entities->registry.get(enemy.id)->spec.name<<" state="<<game::brainName(enemy.brain.state())
+                        <<" visible="<<enemy.seesPlayer<<" feet="<<p[0]<<","<<p[1]<<","<<p[2]<<'\n';
+                }
                 for(const auto& enemy:enemies)if(enemy.routed){
                     auto p=enemy.follower.state().feet;
                     std::cout<<"ROUTE_STATE id=route_automaton result="<<navigation::routeName(enemy.follower.status())
@@ -469,7 +496,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                 <<" resolution="<<config.width<<"x"<<config.height<<'\n';
         }
         std::fill(overlay.pixels.begin(),overlay.pixels.end(),uint8_t(0));
-        reluva::font::drawText(overlay,8,8,std::string(gameplay?"RETROGIVA M8.6 | ":animated?"RETROGIVA M6.7 | ":walkMode?"RETROGIVA M5.8.1 | ":"RETROGIVA M4.8.1 | ")+std::to_string(fps)+" FPS | DRAWS "+std::to_string(draws.size()),{255,255,255});
+        reluva::font::drawText(overlay,8,8,std::string(gameplay?"RETROGIVA M8.7 | ":animated?"RETROGIVA M6.7 | ":walkMode?"RETROGIVA M5.8.1 | ":"RETROGIVA M4.8.1 | ")+std::to_string(fps)+" FPS | DRAWS "+std::to_string(draws.size()),{255,255,255});
         reluva::font::drawText(overlay,8,21,std::string("M LIGHTMAPS ")+(lightmaps?"ON":"OFF")+" | G FOG "+(fog?"ON":"OFF")+" | C CULL "+(cull?"ON":"OFF"),{255,220,160});
         const auto *room=indoor.find(currentRoom);
         reluva::font::drawText(overlay,8,34,std::string("ROOM ")+(worldValid?(room?room->name:"OUTSIDE"):"INVALID WORLD") ,{255,220,160});
@@ -534,6 +561,13 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                     }
                     reluva::font::drawText(overlay,8,255,std::string("ROUTE ")+navigation::routeName(enemy.follower.status())+" | 1 LAND 2 HOME 3 ISLAND 4 RIGHT",{160,220,255});
                 }
+                for(const auto& enemy:enemies)if(enemy.autonomous){
+                    const auto& follower=enemy.brain.follower();const auto& points=follower.route().points;size_t first=follower.waypoint();
+                    if(follower.status()==navigation::RouteStatus::following&&first<points.size()){
+                        line(follower.state().feet,points[first],3,true);
+                        for(size_t j=first+1;j<points.size()&&j<first+2000;++j)line(points[j-1],points[j],3,true);
+                    }
+                }
                 std::string status="NAV "+std::to_string(nav.triangles().size())+" TRI / "+std::to_string(nav.components())+" ISLANDS | ";
                 status+=navLocation?"ON MESH "+std::to_string(navLocation->component):"OFF MESH";
                 reluva::font::drawText(overlay,8,242,status,{160,255,180});
@@ -560,6 +594,11 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
             if(interaction.entity){
                 auto* target=entities->registry.get(interaction.entity);
                 reluva::font::drawText(overlay,8,138,std::string("E: ")+(doors.find(interaction.entity)?(doors.find(interaction.entity)->elevator?(doors.find(interaction.entity)->openRequested?"LOWER":"RAISE"):doors.find(interaction.entity)->locked?"LOCKED":doors.find(interaction.entity)->openRequested?"CLOSE":"OPEN"):game::interactionVerb(target->spec.kind))+" "+target->spec.name,{160,255,180});
+            }
+            int aiRow=255;
+            for(const auto& enemy:enemies)if(enemy.autonomous&&aiRow<config.height-45){
+                reluva::font::drawText(overlay,8,aiRow,entities->registry.get(enemy.id)->spec.name+" "+game::brainName(enemy.brain.state()),{160,220,255});
+                aiRow+=13;
             }
             const auto* hp=health.find(entities->registry,actor);
             reluva::font::drawText(overlay,8,203,"HP "+std::to_string(hp->current)+"/"+std::to_string(hp->maximum)+" | J DAMAGE / N HEAL",{255,220,160});
