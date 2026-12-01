@@ -4,7 +4,7 @@ import bpy,sys
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from generate_diagnostic import rg,tag,cube,mat
-def generate(dest):
+def generate(dest,routes=False):
     bpy.ops.object.select_all(action="SELECT");bpy.ops.object.delete(use_global=False)
     dest.parent.mkdir(parents=True,exist_ok=True)
     room="navigation_room"
@@ -45,7 +45,13 @@ def generate(dest):
     surface("nav_ramp",ramp,tris,"navigation")
     surface("nav_landing",[(-1,7,1),(1,7,1),(1,9,1),(-1,9,1)],tris,"navigation")
     surface("nav_island",[(6,0,1.5),(8,0,1.5),(8,2,1.5),(6,2,1.5)],tris,"navigation")
-    bpy.ops.object.empty_add(location=(-3,-3,1.602));tag(bpy.context.object,"player_spawn","spawn",room)
+    if routes:
+        # Explicit diagnostic commands select destinations; no perception AI.
+        bpy.ops.object.empty_add(location=(-3,-3,0.002))
+        e=tag(bpy.context.object,"enemy_spawn","route_automaton",room);e["rg_resource"]="automaton"
+        # A temporary physical gate across the right-hand corridor.
+        cube("route_gate",(3,0,1.2),(4,.2,2.4),wall,room,kind="door")
+    bpy.ops.object.empty_add(location=((-3.8,-3.8,1.602) if routes else (-3,-3,1.602)));tag(bpy.context.object,"player_spawn","spawn",room)
     errors=rg.preflight(bpy.context)
     if errors:raise RuntimeError("; ".join(errors))
     if "FINISHED" not in bpy.ops.retrogiva.export_glb(filepath=str(dest)):raise RuntimeError("Navigation export failed")

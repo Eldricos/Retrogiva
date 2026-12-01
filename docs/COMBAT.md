@@ -34,3 +34,9 @@ Active rg_kind=navigation mesh helpers imported in world space independently of 
 
 ## M8.5 ramp traversal follow-up
 Owner reports 16/16 checklist passes but cannot walk onto upper landing. Navigation topology and projection are accepted; physical traversal remains pending. Suspected cause: the landing slab's vertical collision face at the ramp crest catches the capsule before reaching the top. Replace ramp and landing collision with a continuous open walkable triangle surface sharing crest vertices; visual slab and nav topology unchanged. Native validator now requires real capsule ascent to landing and descent to floor. No character controller changes. Retest on hardware before M8.6.
+
+## M8.5 final acceptance
+Owner reports 16/16 original checks and 5/5 ramp correction checks passed. Accepted ef4791e; physical ascent and descent verified, no controller changes.
+
+## M8.6 — route planning and following
+Deterministic A* triangle-centroid costs and Euclidean heuristic; shared-edge midpoint waypoints, no funnel or optimal continuous path guarantee. RouteFollower uses existing capsule controller at 1.6m/s, validates navigation component after each frame and stops after .75s without progress; no teleport, no automatic replan or dynamic graph edge removal, no agent-to-agent avoidance, no perception or attacks. Physical obstacles block traversal; authored holes route around static obstacles, closed gate can stop route and new request after opening can succeed. Single opt-in route_automaton in route-diagnostic.glb, other enemy scenes unchanged. Keys 1 landing, 2 home, 3 disconnected island, 4 right corridor; Y blue remaining route overlay, T route state. Death stops route; R restores spawn and animation. Native --validate-navigation route-diagnostic.glb validates obstacle/ramp, return, disconnected, off-mesh and gate blocked/open tests. M8.7 behavioural goals next. Third-person aim issue remains deferred.

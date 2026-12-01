@@ -3,6 +3,7 @@
 #include "viewer/avatar.h"
 #include "viewer/enemy.h"
 #include "navigation/navmesh.h"
+#include "navigation/follower.h"
 #include "game/interaction.h"
 #include "game/doors.h"
 #include "game/inventory.h"
@@ -60,12 +61,19 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
         EnemyMotion motion;
         std::unique_ptr<AvatarResources> resources;
         bool hit=false;
+        navigation::RouteFollower follower;
+        game::Position home{};
+        bool routed=false;
     };
     std::vector<EnemyInstance> enemies;
     if(gameplay){
         for(const auto& b:entities->bindings){
             const auto* e=entities->registry.get(b.entity);
-            if(e->spec.kind==game::EntityKind::enemy&&b.resource=="automaton")enemies.push_back({b.entity});
+            if(e->spec.kind==game::EntityKind::enemy&&b.resource=="automaton"){
+                EnemyInstance instance;instance.id=b.entity;instance.home=e->spec.transform.position;
+                instance.routed=e->spec.name=="route_automaton"&&!nav.triangles().empty();
+                enemies.push_back(std::move(instance));
+            }
         }
         if(enemies.size()>32){std::cerr<<"Enemy instance limit exceeded\n";return 1;}
         if(!enemies.empty()&&!loadEnemy(path.parent_path()/"automaton.glb",enemyAsset,error)){std::cerr<<"ENEMY ERROR "<<error<<'\n';return 1;}
@@ -130,7 +138,12 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
         completed=false;
         fireRequested=reloadRequested=false;weaponFeedback.clear();weaponFeedbackUntil=0;
         if(gameplay){health.reset(entities->registry);combat.reset();if(!weapon.reset(entities->registry))return false;}
-        for(size_t i=0;i<enemies.size();++i){enemies[i].hit=false;if(!enemies[i].motion.reset(enemyAsset,double(i%5)/5,error))return false;}
+        for(size_t i=0;i<enemies.size();++i){
+            auto& enemy=enemies[i];enemy.hit=false;
+            if(!enemy.motion.reset(enemyAsset,double(i%5)/5,error)||!enemy.follower.reset(enemy.home))return false;
+            auto transform=entities->registry.get(enemy.id)->spec.transform;transform.position=enemy.home;
+            if(!entities->registry.setTransform(enemy.id,transform))return false;
+        }
         if(gameplay)triggers.reset();
         if(gameplay&&!inventory.reset(*entities))return false;
         if(gameplay&&!doors.reset(collisionTree,error)){std::cerr<<error<<'\n';return false;}
@@ -149,6 +162,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
     double frameSum=0,queueSum=0,presentSum=0,frameMs=0,queueMs=0,presentMs=0;
     size_t sampleCount=0;
     bool reportTiming=false,showNavigation=false;
+    int routeRequest=0;
     double mechanismSum=0;size_t mechanismSamples=0,lastRebuilds=0;
     while(!quit&&!sys.quitRequested()){
         auto frameStart=Clock::now();
@@ -168,7 +182,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                     switch(e.key){
                     case reluva::key::kEscape:quit=true;break;
                     case reluva::key::kTab:relative=!relative;useRequested=fireRequested=reloadRequested=false;sys.setRelativeMouse(relative);break;
-                    case 'r':cam.reset();currentRoom=world::noRoom;if(walkMode&&!resetPlayer())return 1;break;
+                    case 'r':routeRequest=0;cam.reset();currentRoom=world::noRoom;if(walkMode&&!resetPlayer())return 1;break;
                     case 'b':if(walkMode){thirdPerson=!thirdPerson;boom={};followState={};followResult={};std::cout<<"CAMERA MODE "<<(thirdPerson?"third":"first")<<'\n';}break;
                     case 'e':if(gameplay&&relative&&playerAlive())useRequested=true;break;
                     case 'f':if(gameplay&&relative&&playerAlive())reloadRequested=true;break;
@@ -190,6 +204,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                         std::cout<<"SHUTTER "<<(indoor.portal(shutterPortal)->open?"OPEN":"CLOSED")<<'\n';}break;
                     case 't':reportTiming=!reportTiming;break;
                     case 'y':if(gameplay)showNavigation=!showNavigation;break;
+                    case '1':case '2':case '3':case '4':if(gameplay&&relative)routeRequest=e.key-'0';break;
                     case 'c':cull=!cull;break;
                     case 'g':fog=!fog;break;
                     case 'p':color=(color+1)%3;r->setFrameColorMode(static_cast<FrameColorMode>(color));break;
@@ -335,9 +350,27 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
         }
         for(auto& enemy:enemies){
             const auto* state=health.find(entities->registry,enemy.id);
-            if(state&&!enemy.motion.update(state->dead(),enemy.hit,false,dt,error)){std::cerr<<"ENEMY ANIMATION "<<error<<'\n';return 1;}
+            bool walking=false;
+            if(enemy.routed&&state){
+                if(state->dead())enemy.follower.stop();
+                else{
+                    if(routeRequest){
+                        const Vec3 goals[]={{0,1,-8},{-3,0,3},{7,1.5f,-1},{3,0,-3}};
+                        auto status=enemy.follower.request(nav,goals[routeRequest-1]);
+                        std::cout<<"ROUTE_REQUEST id=route_automaton result="<<navigation::routeName(status)<<" points="<<enemy.follower.route().points.size()<<'\n';
+                    }
+                    auto prior=enemy.follower.status();
+                    if(!enemy.follower.advance(nav,collisionTree,dt))return 1;
+                    if(prior!=enemy.follower.status())std::cout<<"ROUTE_EVENT id=route_automaton result="<<navigation::routeName(enemy.follower.status())<<'\n';
+                    auto t=entities->registry.get(enemy.id)->spec.transform;t.position=enemy.follower.state().feet;
+                    if(!entities->registry.setTransform(enemy.id,t))return 1;
+                    walking=enemy.follower.walking()||(enemy.follower.status()==navigation::RouteStatus::following&&enemy.motion.state()==EnemyMotionState::walk&&dt<collision::characterTick);
+                }
+            }
+            if(state&&!enemy.motion.update(state->dead(),enemy.hit,walking,dt,error)){std::cerr<<"ENEMY ANIMATION "<<error<<'\n';return 1;}
             enemy.hit=false;
         }
+        routeRequest=0;
         std::optional<navigation::Location> navLocation;
         if(gameplay&&!nav.triangles().empty()&&(showNavigation||reportTiming)&&!nav.locate(player.state().feet,.25,navLocation))return 1;
         Camera view=cam;
@@ -379,7 +412,9 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
             const auto* e=entities->registry.get(enemy.id);
             if(!e||!e->spec.enabled)continue;
             auto feet=e->spec.transform.position;
-            auto model=identity();model[0]=-1;model[10]=-1; // face south toward initial player
+            auto model=identity();
+            float yaw=enemy.routed?enemy.follower.yaw():3.14159265f;
+            model[0]=model[10]=std::cos(yaw);model[2]=std::sin(yaw);model[8]=-model[2];
             for(int j=0;j<3;++j)model[12+j]=feet[j];
             if(!enemy.resources->updatePose(enemyAsset.avatar,enemy.motion.animation(),model,feet,error)){std::cerr<<"ENEMY POSE "<<error<<'\n';return 1;}
             auto enemyDraws=enemy.resources->draws(float(now-start)/1000,f,cull);
@@ -406,6 +441,11 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                 }
                 for(const auto& enemy:enemies)std::cout<<"ENEMY_ANIM id="<<entities->registry.get(enemy.id)->spec.name
                     <<" state="<<enemyMotionName(enemy.motion.state())<<" time="<<enemy.motion.animation().playback().time<<'\n';
+                for(const auto& enemy:enemies)if(enemy.routed){
+                    auto p=enemy.follower.state().feet;
+                    std::cout<<"ROUTE_STATE id=route_automaton result="<<navigation::routeName(enemy.follower.status())
+                        <<" waypoint="<<enemy.follower.waypoint()<<" feet="<<p[0]<<","<<p[1]<<","<<p[2]<<'\n';
+                }
                 if(!nav.triangles().empty()){
                     std::cout<<"NAV_LOCATION ";
                     if(navLocation)std::cout<<"triangle="<<navLocation->triangle<<" component="<<navLocation->component<<" y="<<navLocation->point[1];
@@ -429,7 +469,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                 <<" resolution="<<config.width<<"x"<<config.height<<'\n';
         }
         std::fill(overlay.pixels.begin(),overlay.pixels.end(),uint8_t(0));
-        reluva::font::drawText(overlay,8,8,std::string(gameplay?"RETROGIVA M8.5 | ":animated?"RETROGIVA M6.7 | ":walkMode?"RETROGIVA M5.8.1 | ":"RETROGIVA M4.8.1 | ")+std::to_string(fps)+" FPS | DRAWS "+std::to_string(draws.size()),{255,255,255});
+        reluva::font::drawText(overlay,8,8,std::string(gameplay?"RETROGIVA M8.6 | ":animated?"RETROGIVA M6.7 | ":walkMode?"RETROGIVA M5.8.1 | ":"RETROGIVA M4.8.1 | ")+std::to_string(fps)+" FPS | DRAWS "+std::to_string(draws.size()),{255,255,255});
         reluva::font::drawText(overlay,8,21,std::string("M LIGHTMAPS ")+(lightmaps?"ON":"OFF")+" | G FOG "+(fog?"ON":"OFF")+" | C CULL "+(cull?"ON":"OFF"),{255,220,160});
         const auto *room=indoor.find(currentRoom);
         reluva::font::drawText(overlay,8,34,std::string("ROOM ")+(worldValid?(room?room->name:"OUTSIDE"):"INVALID WORLD") ,{255,220,160});
@@ -474,8 +514,8 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                         int px=int(std::lround(x[0]+t*(y[0]-x[0]))),py=int(std::lround(x[1]+t*(y[1]-x[1])));
                         if(px<0||py<0||px>=overlay.w||py>=overlay.h)continue;
                         auto k=size_t(py)*overlay.pitch+size_t(px)*4;
-                        overlay.pixels[k]=component==1?60:255;overlay.pixels[k+1]=boundary?240:155;
-                        overlay.pixels[k+2]=component==1?110:70;overlay.pixels[k+3]=255;
+                        overlay.pixels[k]=component==3?70:component==1?60:255;overlay.pixels[k+1]=component==3?170:boundary?240:155;
+                        overlay.pixels[k+2]=component==3?255:component==1?110:70;overlay.pixels[k+3]=255;
                     }
                 };
                 // Bound debug cost independently of the import budget.
@@ -484,6 +524,15 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                     const auto& t=nav.triangles()[i];
                     for(size_t j=0;j<3;++j)if(t.neighbours[j]==navigation::noTriangle||t.neighbours[j]>i)
                         line(t.vertices[j],t.vertices[(j+1)%3],t.component,t.neighbours[j]==navigation::noTriangle);
+                }
+                for(const auto& enemy:enemies)if(enemy.routed){
+                    const auto& points=enemy.follower.route().points;
+                    size_t first=enemy.follower.waypoint();
+                    if(enemy.follower.status()==navigation::RouteStatus::following&&first<points.size()){
+                        line(enemy.follower.state().feet,points[first],3,true);
+                        for(size_t j=first+1;j<points.size()&&j<first+2000;++j)line(points[j-1],points[j],3,true);
+                    }
+                    reluva::font::drawText(overlay,8,255,std::string("ROUTE ")+navigation::routeName(enemy.follower.status())+" | 1 LAND 2 HOME 3 ISLAND 4 RIGHT",{160,220,255});
                 }
                 std::string status="NAV "+std::to_string(nav.triangles().size())+" TRI / "+std::to_string(nav.components())+" ISLANDS | ";
                 status+=navLocation?"ON MESH "+std::to_string(navLocation->component):"OFF MESH";

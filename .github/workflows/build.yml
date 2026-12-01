@@ -95,6 +95,11 @@ jobs:
         with:
           name: retrogiva-m8-navigation
           path: generated
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: runner.os == 'Windows' && matrix.config == 'Release' && matrix.headless == 'OFF' && github.event_name != 'pull_request'
+        with:
+          name: retrogiva-m8-routes
+          path: generated
       - name: Prepare Windows candidate and check Defender if available
         if: runner.os == 'Windows' && matrix.config == 'Release' && matrix.headless == 'OFF' && github.event_name != 'pull_request'
         shell: pwsh
@@ -271,6 +276,22 @@ jobs:
             generated/navigation-diagnostic.glb
             generated/navigation-diagnostic.blend
             generated/navigation-report.txt
+          if-no-files-found: error
+      - name: Generate and validate route diagnostic
+        shell: bash
+        run: |
+          set -euo pipefail
+          blender --background --factory-startup --python-exit-code 1 --python tools/blender/generate_route_diagnostic.py -- generated/route-diagnostic.glb
+          exporter-build/retrogiva-tool --validate-navigation generated/route-diagnostic.glb | tee generated/route-report.txt
+          grep -Fx 'ROUTE PASS obstacle=1 ramp=1 unreachable=1 blocked=1 reopened=1' generated/route-report.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: github.event_name != 'pull_request'
+        with:
+          name: retrogiva-m8-routes
+          path: |
+            generated/route-diagnostic.glb
+            generated/route-diagnostic.blend
+            generated/route-report.txt
           if-no-files-found: error
       - name: Verify tessellated diagnostic surfaces
         run: |

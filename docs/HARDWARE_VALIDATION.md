@@ -96,3 +96,6 @@ Use final scanned retrogiva-m8-windows-x64. `./retrogiva-tool.exe --validate-nav
 
 ### M8.5 ramp traversal retest
 After the corrected package passes CI, run --validate-navigation; expect additional NAVIGATION TRAVERSAL PASS ascent=1 descent=1. In gameplay walk straight up the center of the ramp onto the flat platform, stop, turn and walk back down. Verify no sticking, grounded support, Y/T main component and height near 1m on landing. The platform is deliberately open-surface collision, not a solid side barrier. No full repeat of previous checks needed unless regression observed.
+
+## M8.6 route diagnostic
+Use scanned retrogiva-m8-windows-x64. Run `./retrogiva-tool.exe --validate-navigation route-diagnostic.glb` then `./retrogiva.exe --gameplay route-diagnostic.glb blender-avatar.glb`. Y overlay, T route state; 1 automaton walks to upper landing, 2 returns, 3 unreachable island, 4 right corridor (may stop at closed gate depending on route). E opens gate, repeat 4. Verify walk/idle transitions, death stops motion, R restores spawn. Native validator explicitly tests gate blocked and opened. Prior enemy/navigation/combined scenes remain unchanged. Do not bypass security warnings.
