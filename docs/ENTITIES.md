@@ -39,3 +39,9 @@ Owner reports all twelve hardware tests PASS after isolating the stale-target ex
 
 ## M7.8 — combined gameplay diagnostic
 Separate combined-diagnostic.glb and Blender source: six linear industrial rooms, five portals, four sliding gates, lift, reader/card, hold plate, one-shot final plate and finish volume. Original synthetic baked-style RGB atlas (not Cycles bake), local lights, collision helpers and existing animated avatar. Scripted native --validate-combined walks real controller from spawn to exit with validated E targeting, trigger events, inventory, dynamic collision and lift carry; checks reset. Combined objective console/HUD at finish with key and unlocked security, not a general quest system. Gameplay V room visibility enabled again, moving door/elevator nodes always retained; portal connectivity remains open independent of door state. Opening door broad phase followed by relative capsule sweep against current door triangles when near player, closing retains conservative protection. MECHANISM_TIMING meanMs CPU/frame, rebuilds since previous report, total collision triangles. Full BVH rebuild remains; no GPU timing. CI generates separate combined artifact, validates scripted route and packages GLB with provenance/scan. M7.9 final hardware acceptance next.
+
+## M7.8 acceptance
+Owner reports 15/15 hardware checks PASS, including tangent door opening, closing protection, complete objective, visibility, lighting, both cameras, reset and previous interaction course. CI run 46552876667 all jobs passed including package-security. No quantitative timing submitted.
+
+## M7.9 final gate
+See M7_ACCEPTANCE.md for consolidated results and final package/physical regression checklist. No runtime changes in this preparation commit; closure pending final owner results.

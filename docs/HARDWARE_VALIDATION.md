@@ -73,3 +73,6 @@ Use final scanned retrogiva-m7-windows-x64. Inspect interaction-diagnostic.glb e
 
 ## M7.8 combined diagnostic
 Latest scanned retrogiva-m7-windows-x64: run `./retrogiva-tool.exe --validate-combined combined-diagnostic.glb` then `./retrogiva.exe --gameplay combined-diagnostic.glb blender-avatar.glb`. Route north: E entry gate, green pressure plate, red card left in storage, reader left of security gate, step onto blue lift and E, walk forward onto raised walkway, green final plate then exit marker. Expect COMBINED OBJECTIVE PASS. R resets. V compare optimized/unrestricted, H/M lights/lightmaps, B cameras, T timing including MECHANISM_TIMING. Test opening while touching gate face, closing obstruction, repeat previous interaction scene. Do not bypass security warnings.
+
+## M7.9 final hardware acceptance
+Follow bundled M7_ACCEPTANCE.md in the final scanned retrogiva-m7-windows-x64 package. Record exact commit, package checksums/security, native/GPU validators, three complete routes with resets, five-minute stability, mechanism timing by phase and legacy smoke. Prior M7.8 functional results accepted; no need to repeat all 72 earlier checks. Do not bypass security warnings.
