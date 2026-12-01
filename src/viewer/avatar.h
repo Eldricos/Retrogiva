@@ -37,6 +37,7 @@ public:
     AvatarResources& operator=(const AvatarResources&)=delete;
     bool upload(const AvatarAsset&,std::string&);
     bool update(const AvatarAsset&,const AvatarMotion&,const collision::Vec3&,std::string&);
+    bool updatePose(const AvatarAsset&,const assets::AnimationPlayer&,const reluva::gfx::Mat4&,const collision::Vec3&,std::string&);
     std::vector<reluva::gfx::DrawCall> draws(float seconds,const material::Fog&,bool cull)const;
     void clear();
 private:

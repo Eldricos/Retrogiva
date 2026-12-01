@@ -85,6 +85,11 @@ jobs:
         with:
           name: retrogiva-m8-combat-scene
           path: generated
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: runner.os == 'Windows' && matrix.config == 'Release' && matrix.headless == 'OFF' && github.event_name != 'pull_request'
+        with:
+          name: retrogiva-m8-enemy
+          path: generated
       - name: Prepare Windows candidate and check Defender if available
         if: runner.os == 'Windows' && matrix.config == 'Release' && matrix.headless == 'OFF' && github.event_name != 'pull_request'
         shell: pwsh
@@ -228,6 +233,23 @@ jobs:
         with:
           name: retrogiva-m8-combat-scene
           path: generated/combat-diagnostic.glb
+          if-no-files-found: error
+      - name: Generate and validate animated enemy diagnostic
+        shell: bash
+        run: |
+          set -euo pipefail
+          blender --background --factory-startup --python-exit-code 1 --python tools/blender/generate_enemy_diagnostic.py -- generated
+          exporter-build/retrogiva-tool --validate-enemy generated/enemy-diagnostic.glb | tee generated/enemy-report.txt
+          grep -Fx 'ENEMY PASS instances=5 clips=5 independent=1 death=1 reset=1' generated/enemy-report.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: github.event_name != 'pull_request'
+        with:
+          name: retrogiva-m8-enemy
+          path: |
+            generated/automaton.glb
+            generated/automaton.blend
+            generated/enemy-diagnostic.glb
+            generated/enemy-report.txt
           if-no-files-found: error
       - name: Verify tessellated diagnostic surfaces
         run: |

@@ -8,7 +8,7 @@ import struct
 from pathlib import Path
 from mathutils import Quaternion
 
-def generate(dest):
+def generate(dest,automaton=False):
     bpy.ops.object.select_all(action='SELECT')
     bpy.ops.object.delete(use_global=False)
     scene=bpy.context.scene
@@ -38,7 +38,8 @@ def generate(dest):
     bpy.ops.object.mode_set(mode='OBJECT')
     vertices=[];faces=[];weights=[];slots=[]
     materials=[]
-    for name,col in [('Coat',(.16,.32,.39)),('Brass',(.65,.36,.09)),('Boot',(.07,.085,.11)),('Face',(.64,.40,.23))]:
+    palette=[('Enamel',(.24,.40,.46)),('Bronze',(.73,.39,.09)),('Iron',(.10,.13,.16)),('Optic',(.12,.80,.90))] if automaton else [('Coat',(.16,.32,.39)),('Brass',(.65,.36,.09)),('Boot',(.07,.085,.11)),('Face',(.64,.40,.23))]
+    for name,col in palette:
         m=bpy.data.materials.new(name);m.diffuse_color=(*col,1);m.use_nodes=True
         p=m.node_tree.nodes.get('Principled BSDF');p.inputs['Base Color'].default_value=(*col,1);p.inputs['Metallic'].default_value=0
         p.inputs['Roughness'].default_value=.8
@@ -76,9 +77,19 @@ def generate(dest):
                        (1.14,.072,.073,{fore:.5,upper:.5}),(1.22,.075,.078,{upper:1}),
                        (1.40,.085,.09,{upper:1})],0)
         rigid(x*2.15,0,.91,.06,.065,.11,fore,1)
-    mesh=bpy.data.meshes.new("ExplorerWeightedMesh")
+    if automaton:
+        # Distinct rigid mechanical armour over the articulated weighted frame.
+        rigid(0,0,1.22,.29,.17,.34,'Chest',1)
+        rigid(0,.18,1.23,.12,.045,.16,'Chest',3)
+        rigid(0,0,1.63,.18,.145,.24,'Head',2)
+        rigid(0,.145,1.66,.145,.04,.075,'Head',3)
+        for suffix,x in [('L',-.12),('R',.12)]:
+            rigid(x*2.15,0,1.39,.14,.13,.17,'UpperArm'+suffix,1)
+            rigid(x,0,.47,.11,.12,.13,'Shin'+suffix,1)
+            rigid(x*2.15,0,1.02,.085,.09,.18,'Forearm'+suffix,2)
+    mesh=bpy.data.meshes.new("AutomatonWeightedMesh" if automaton else "ExplorerWeightedMesh")
     mesh.from_pydata(vertices,[],faces);mesh.update()
-    obj=bpy.data.objects.new("Explorer",mesh);scene.collection.objects.link(obj)
+    obj=bpy.data.objects.new("Automaton" if automaton else "Explorer",mesh);scene.collection.objects.link(obj)
     for m in materials:mesh.materials.append(m)
     for p,slot in zip(mesh.polygons,slots):p.material_index=slot
     groups={name:obj.vertex_groups.new(name=name) for name,_,_ in specs}
@@ -115,6 +126,21 @@ def generate(dest):
         'ForearmL':[-10,-20,-10,-5,-10],'ForearmR':[-10,-5,-10,-20,-10]})
     air=action('Air',[1,7],{'ThighL':[10,20],'ThighR':[10,20],'ShinL':[-15,-35],'ShinR':[-15,-35],
         'UpperArmL':[-15,-25],'UpperArmR':[-15,-25]})
+    extra=[]
+    if automaton:
+        extra.append(action('Hit',[1,4,10],{'Chest':[0,-18,0],'Head':[0,-12,0],'UpperArmL':[0,-22,0],'UpperArmR':[0,-22,0]}))
+        # A knee-fold collapse: lower root using keyed local translation.
+        death=action('Death',[1,10,25],{'Root':[0,12,30],'Chest':[0,25,65],
+            'ThighL':[0,45,75],'ThighR':[0,45,75],'ShinL':[0,-65,-110],'ShinR':[0,-65,-110],
+            'UpperArmL':[0,20,45],'UpperArmR':[0,20,45]})
+        rig.animation_data.action=death
+        root=rig.pose.bones['Root']
+        for frame,height in [(1,0),(10,-.20),(25,-.54)]:
+            root.location=(0,height,0)
+            root.keyframe_insert(data_path='location',frame=frame,group='Root')
+        root.location=(0,0,0)
+        rig.animation_data.action=None
+        extra.append(death)
     # Export each action through Blender's stock exporter independently,
     # then merge animation accessors into the first GLB. This avoids
     # version-specific NLA action grouping/naming across Blender 3.x/4.x.
@@ -128,6 +154,7 @@ def generate(dest):
         return doc,bytearray(binary[:doc['buffers'][0]['byteLength']])
     def export(a,path):
         rig.animation_data.action=a
+        if automaton:rig.pose.bones['Root'].location=(0,0,0)
         scene.frame_set(1)
         opts=dict(filepath=str(path),export_format='GLB',use_selection=True,
                   export_yup=True,export_animations=True,export_skins=True,
@@ -151,7 +178,7 @@ def generate(dest):
     import tempfile
     with tempfile.TemporaryDirectory() as tmp:
         doc,blob=export(idle,Path(tmp)/'idle.glb')
-        for a in (walk,air):
+        for a in (walk,air,*extra):
             other,source=export(a,Path(tmp)/(a.name+'.glb'))
             node_map={n['name']:i for i,n in enumerate(doc['nodes'])}
             if len(node_map)!=len(doc['nodes']):raise RuntimeError("Duplicate node names")

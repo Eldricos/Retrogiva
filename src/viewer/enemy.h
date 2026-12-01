@@ -1,0 +1,23 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+#include "viewer/avatar.h"
+namespace retrogiva::viewer {
+enum class EnemyMotionState { idle,walk,hit,death };
+const char* enemyMotionName(EnemyMotionState);
+struct EnemyAsset {
+    AvatarAsset avatar;
+    size_t hit=0,death=0;
+};
+bool loadEnemy(const std::filesystem::path&,EnemyAsset&,std::string&);
+class EnemyMotion {
+public:
+    bool reset(const EnemyAsset&,double phase,std::string&);
+    bool update(bool dead,bool hit,bool walking,double dt,std::string&);
+    const assets::AnimationPlayer& animation()const{return animation_;}
+    EnemyMotionState state()const{return state_;}
+private:
+    const EnemyAsset* asset_=nullptr;
+    assets::AnimationPlayer animation_;
+    EnemyMotionState state_=EnemyMotionState::idle;
+};
+}

@@ -34,6 +34,10 @@ if ($LASTEXITCODE -ne 0) { throw "Packaged combined level failed" }
 Copy-Item "generated/combat-diagnostic.glb" "$dest/combat-diagnostic.glb"
 & "$dest/retrogiva-tool.exe" --validate-combat "$dest/combat-diagnostic.glb"
 if ($LASTEXITCODE -ne 0) { throw "Packaged combat diagnostic failed" }
+Copy-Item "generated/automaton.glb" "$dest/automaton.glb"
+Copy-Item "generated/enemy-diagnostic.glb" "$dest/enemy-diagnostic.glb"
+& "$dest/retrogiva-tool.exe" --validate-enemy "$dest/enemy-diagnostic.glb"
+if ($LASTEXITCODE -ne 0) { throw "Packaged enemy diagnostic failed" }
 Copy-Item docs/COMBAT.md "$dest/COMBAT.md"
 Copy-Item docs/ENTITIES.md "$dest/ENTITIES.md"
 Copy-Item docs/M7_ACCEPTANCE.md "$dest/M7_ACCEPTANCE.md"
@@ -106,6 +110,8 @@ if (-not (Test-Path $binary) -or (Get-FileHash $binary -Algorithm SHA256).Hash.T
     walk_scene_sha256=(Get-FileHash "$dest/walk-diagnostic.glb" -Algorithm SHA256).Hash.ToLowerInvariant();
     avatar_sha256=(Get-FileHash "$dest/avatar.glb" -Algorithm SHA256).Hash.ToLowerInvariant();
     blender_avatar_sha256=(Get-FileHash "$dest/blender-avatar.glb" -Algorithm SHA256).Hash.ToLowerInvariant();
+    automaton_sha256=(Get-FileHash "$dest/automaton.glb" -Algorithm SHA256).Hash.ToLowerInvariant();
+    enemy_scene_sha256=(Get-FileHash "$dest/enemy-diagnostic.glb" -Algorithm SHA256).Hash.ToLowerInvariant();
     combat_scene_sha256=(Get-FileHash "$dest/combat-diagnostic.glb" -Algorithm SHA256).Hash.ToLowerInvariant();
     combined_scene_sha256=(Get-FileHash "$dest/combined-diagnostic.glb" -Algorithm SHA256).Hash.ToLowerInvariant();
     interaction_scene_sha256=(Get-FileHash "$dest/interaction-diagnostic.glb" -Algorithm SHA256).Hash.ToLowerInvariant();

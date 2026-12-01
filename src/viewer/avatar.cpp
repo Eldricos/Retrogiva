@@ -103,9 +103,12 @@ bool AvatarResources::upload(const AvatarAsset& a,std::string& error){
     return true;
 }
 bool AvatarResources::update(const AvatarAsset& a,const AvatarMotion& motion,const collision::Vec3& feet,std::string& error){
+    return updatePose(a,motion.animation(),motion.placement(feet),feet,error);
+}
+bool AvatarResources::updatePose(const AvatarAsset& a,const assets::AnimationPlayer& motion,const Mat4& model,const collision::Vec3& feet,std::string& error){
     assets::EvaluatedPose pose;
-    if(!assets::evaluatePose(a.rig,motion.animation().pose(),pose,error))return false;
-    auto model=motion.placement(feet);assets::JointPalette palette;
+    if(!assets::evaluatePose(a.rig,motion.pose(),pose,error))return false;
+    assets::JointPalette palette;
     size_t last=size_t(-1);
     for(auto& i:items_){
         if(i.node!=last){if(!assets::buildJointPalette(a.rig,pose,i.node,palette,error))return false;last=i.node;}

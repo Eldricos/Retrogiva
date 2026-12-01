@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "viewer/scene_viewer.h"
 #include "viewer/avatar.h"
+#include "viewer/enemy.h"
 #include "game/interaction.h"
 #include "game/doors.h"
 #include "game/inventory.h"
@@ -49,6 +50,22 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
     std::string interactionFeedback;
     uint64_t feedbackUntil=0;
     AvatarAsset avatar;AvatarMotion avatarMotion;
+    EnemyAsset enemyAsset;
+    struct EnemyInstance {
+        game::EntityId id;
+        EnemyMotion motion;
+        std::unique_ptr<AvatarResources> resources;
+        bool hit=false;
+    };
+    std::vector<EnemyInstance> enemies;
+    if(gameplay){
+        for(const auto& b:entities->bindings){
+            const auto* e=entities->registry.get(b.entity);
+            if(e->spec.kind==game::EntityKind::enemy&&b.resource=="automaton")enemies.push_back({b.entity});
+        }
+        if(enemies.size()>32){std::cerr<<"Enemy instance limit exceeded\n";return 1;}
+        if(!enemies.empty()&&!loadEnemy(path.parent_path()/"automaton.glb",enemyAsset,error)){std::cerr<<"ENEMY ERROR "<<error<<'\n';return 1;}
+    }
     const bool animated=!avatarPath.empty();
     if(animated&&(!walkMode||!loadAvatar(avatarPath,avatar,error))){std::cerr<<"AVATAR ERROR "<<error<<'\n';return 1;}
     for(const auto &w:a.surfaces.warnings)std::cout<<"WARNING "<<w<<'\n';
@@ -91,6 +108,10 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
     std::cout<<"SCENE PASS GPU="<<r->deviceName()<<" meshes="<<res.meshCount()<<" textures="<<res.textureCount()<<" primitives="<<res.instances()<<" objects="<<a.scene.objects.size()<<'\n';
     AvatarResources avatarRes(*r);
     if(animated&&!avatarRes.upload(avatar,error)){std::cerr<<"AVATAR ERROR "<<error<<'\n';return 1;}
+    for(auto& enemy:enemies){
+        enemy.resources=std::make_unique<AvatarResources>(*r);
+        if(!enemy.resources->upload(enemyAsset.avatar,error)){std::cerr<<"ENEMY ERROR "<<error<<'\n';return 1;}
+    }
     auto cam=cameraFor(a.scene);auto display=config.display;sys.setDisplayOptions(display);
     collision::CharacterController player;
     collision::CameraState boom;
@@ -105,6 +126,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
         completed=false;
         fireRequested=reloadRequested=false;weaponFeedback.clear();weaponFeedbackUntil=0;
         if(gameplay){health.reset(entities->registry);combat.reset();if(!weapon.reset(entities->registry))return false;}
+        for(size_t i=0;i<enemies.size();++i){enemies[i].hit=false;if(!enemies[i].motion.reset(enemyAsset,double(i%5)/5,error))return false;}
         if(gameplay)triggers.reset();
         if(gameplay&&!inventory.reset(*entities))return false;
         if(gameplay&&!doors.reset(collisionTree,error)){std::cerr<<error<<'\n';return false;}
@@ -298,12 +320,18 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                     std::cout<<"COMBAT seq="<<shot.sequence<<" result="<<game::hitName(hit.hit.kind)<<" distance="<<hit.hit.distance;
                     if(hit.hit.kind==game::HitKind::target){
                         const auto* target=entities->registry.get(hit.hit.target);
+                        for(auto& enemy:enemies)if(enemy.id==hit.hit.target)enemy.hit=true;
                         weaponFeedback=target->spec.name+" "+game::healthResultName(hit.health.result)+" HP "+std::to_string(hit.health.after);
                         std::cout<<" target="<<target->spec.name<<" hp="<<hit.health.before<<"->"<<hit.health.after<<" health="<<game::healthResultName(hit.health.result);
                     }
                     std::cout<<'\n';
                 }
             }
+        }
+        for(auto& enemy:enemies){
+            const auto* state=health.find(entities->registry,enemy.id);
+            if(state&&!enemy.motion.update(state->dead(),enemy.hit,false,dt,error)){std::cerr<<"ENEMY ANIMATION "<<error<<'\n';return 1;}
+            enemy.hit=false;
         }
         Camera view=cam;
         if(animated&&thirdPerson)view.pitch=float(followResult.pitch);
@@ -340,6 +368,16 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
             // Course is opaque; full cross-object transparent ordering deferred.
             draws.insert(draws.end(),characterDraws.begin(),characterDraws.end());
         }
+        for(auto& enemy:enemies){
+            const auto* e=entities->registry.get(enemy.id);
+            if(!e||!e->spec.enabled)continue;
+            auto feet=e->spec.transform.position;
+            auto model=identity();model[0]=-1;model[10]=-1; // face south toward initial player
+            for(int j=0;j<3;++j)model[12+j]=feet[j];
+            if(!enemy.resources->updatePose(enemyAsset.avatar,enemy.motion.animation(),model,feet,error)){std::cerr<<"ENEMY POSE "<<error<<'\n';return 1;}
+            auto enemyDraws=enemy.resources->draws(float(now-start)/1000,f,cull);
+            draws.insert(draws.end(),enemyDraws.begin(),enemyDraws.end());
+        }
         auto queueEnd=Clock::now();
         r->beginFrame(vp,view.eye,{24,29,35});
         for(const auto &draw:draws)r->draw(draw);
@@ -359,6 +397,8 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                     if(auto* state=health.find(entities->registry,id))
                         std::cout<<"TARGET_STATE id="<<entities->registry.get(id)->spec.name<<" hp="<<state->current<<" dead="<<state->dead()<<'\n';
                 }
+                for(const auto& enemy:enemies)std::cout<<"ENEMY_ANIM id="<<entities->registry.get(enemy.id)->spec.name
+                    <<" state="<<enemyMotionName(enemy.motion.state())<<" time="<<enemy.motion.animation().playback().time<<'\n';
                 std::cout<<"WEAPON_STATE loaded="<<weapon.state().loaded<<" reserve="<<weapon.state().reserve
                     <<" cooldown="<<weapon.state().cooldownLeft<<" reload="<<weapon.state().reloadLeft<<" shots="<<weapon.state().sequence<<'\n';
                 std::cout<<"INVENTORY count="<<inventory.keys().size();
@@ -376,7 +416,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                 <<" resolution="<<config.width<<"x"<<config.height<<'\n';
         }
         std::fill(overlay.pixels.begin(),overlay.pixels.end(),uint8_t(0));
-        reluva::font::drawText(overlay,8,8,std::string(gameplay?"RETROGIVA M8.3 | ":animated?"RETROGIVA M6.7 | ":walkMode?"RETROGIVA M5.8.1 | ":"RETROGIVA M4.8.1 | ")+std::to_string(fps)+" FPS | DRAWS "+std::to_string(draws.size()),{255,255,255});
+        reluva::font::drawText(overlay,8,8,std::string(gameplay?"RETROGIVA M8.4 | ":animated?"RETROGIVA M6.7 | ":walkMode?"RETROGIVA M5.8.1 | ":"RETROGIVA M4.8.1 | ")+std::to_string(fps)+" FPS | DRAWS "+std::to_string(draws.size()),{255,255,255});
         reluva::font::drawText(overlay,8,21,std::string("M LIGHTMAPS ")+(lightmaps?"ON":"OFF")+" | G FOG "+(fog?"ON":"OFF")+" | C CULL "+(cull?"ON":"OFF"),{255,220,160});
         const auto *room=indoor.find(currentRoom);
         reluva::font::drawText(overlay,8,34,std::string("ROOM ")+(worldValid?(room?room->name:"OUTSIDE"):"INVALID WORLD") ,{255,220,160});

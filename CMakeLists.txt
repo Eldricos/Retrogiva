@@ -54,7 +54,7 @@ add_library(retrogiva_collision STATIC src/collision/collision_world.cpp src/col
 target_link_libraries(retrogiva_collision PUBLIC retrogiva_assets)
 add_library(retrogiva_game STATIC src/game/entity.cpp src/game/health.cpp src/game/weapon.cpp)
 target_include_directories(retrogiva_game PUBLIC ${PROJECT_SOURCE_DIR}/src)
-add_library(retrogiva_viewer STATIC src/viewer/scene_viewer.cpp src/viewer/avatar.cpp)
+add_library(retrogiva_viewer STATIC src/viewer/scene_viewer.cpp src/viewer/avatar.cpp src/viewer/enemy.cpp)
 target_link_libraries(retrogiva_viewer PUBLIC retrogiva_world retrogiva_collision)
 add_library(retrogiva_game_import STATIC src/game/entity_scene.cpp src/game/interaction.cpp src/game/doors.cpp src/game/inventory.cpp src/game/triggers.cpp src/game/combat.cpp)
 target_link_libraries(retrogiva_game_import PUBLIC retrogiva_game retrogiva_assets retrogiva_collision)
