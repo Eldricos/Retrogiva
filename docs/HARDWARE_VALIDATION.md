@@ -93,3 +93,6 @@ Use final scanned retrogiva-m8-windows-x64. Run `./retrogiva-tool.exe --validate
 
 ## M8.5 navigation diagnostic
 Use final scanned retrogiva-m8-windows-x64. `./retrogiva-tool.exe --validate-navigation navigation-diagnostic.glb` expects NAVIGATION VALIDATED triangles=22 components=2 ramp=1 hole=1. Launch `./retrogiva.exe --gameplay navigation-diagnostic.glb blender-avatar.glb`. Y x-ray triangulation, green main component/orange disconnected island, T NAV_LOCATION. Walk around obstacle, onto ramp and landing; component unchanged, projected height follows slope. Walk onto floor margin outside nav polygon, OFF_MESH, movement still works; Y off restores ordinary view. R resets player; check enemy and combined diagnostics. Island deliberately inaccessible by ordinary walking. No pathfinding yet. Do not bypass security warnings.
+
+### M8.5 ramp traversal retest
+After the corrected package passes CI, run --validate-navigation; expect additional NAVIGATION TRAVERSAL PASS ascent=1 descent=1. In gameplay walk straight up the center of the ramp onto the flat platform, stop, turn and walk back down. Verify no sticking, grounded support, Y/T main component and height near 1m on landing. The platform is deliberately open-surface collision, not a solid side barrier. No full repeat of previous checks needed unless regression observed.

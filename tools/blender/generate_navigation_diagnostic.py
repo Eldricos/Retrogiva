@@ -22,7 +22,7 @@ def generate(dest):
         return tag(o,kind,name,room)
     solid("floor",(0,-.5,-.15),(12,11,.3),floor)
     solid("obstacle",(0,0,1.3),(1.4,1.4,2.6),wall)
-    solid("landing",(0,8,.85),(2,2,.3),landing)
+    cube("landing",(0,8,.85),(2,2,.3),landing,room)
     solid("island",(7,1,1.35),(2,2,.3),landing)
     # 8 quads surrounding central exclusion, across two distinct authored nodes.
     grid=[-5,-1,1,5]
@@ -37,7 +37,11 @@ def generate(dest):
     ramp=[(-1,5,0),(1,5,0),(1,7,1),(-1,7,1)]
     tris=[(0,1,2),(0,2,3)]
     surface("ramp",ramp,tris,"render",landing)
-    surface("ramp_collision",ramp,tris,"collision")
+    # Continuous open walkable collision surface, without a vertical front
+    # face at the ramp crest. The visible landing remains a solid slab.
+    # The two surfaces share the exact crest vertices.
+    walkable=ramp+[ (1,9,1),(-1,9,1) ]
+    surface("ramp_landing_collision",walkable,tris+[(3,2,4),(3,4,5)],"collision")
     surface("nav_ramp",ramp,tris,"navigation")
     surface("nav_landing",[(-1,7,1),(1,7,1),(1,9,1),(-1,9,1)],tris,"navigation")
     surface("nav_island",[(6,0,1.5),(8,0,1.5),(8,2,1.5),(6,2,1.5)],tris,"navigation")
