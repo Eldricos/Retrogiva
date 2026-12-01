@@ -3,6 +3,7 @@
 #include "viewer/avatar.h"
 #include "game/interaction.h"
 #include "game/doors.h"
+#include "game/inventory.h"
 #include "collision/character.h"
 #include "collision/camera.h"
 #include <cmath>
@@ -20,11 +21,13 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
     if(!load(path,a,error)){std::cerr<<error<<'\n';return 1;}
     std::unique_ptr<game::EntityScene> entities;
     game::EntityId actor;
+    game::Inventory inventory;
     if(gameplay){
         if(!walkMode||!importEntities(a.scene,entities,error)){std::cerr<<"ENTITY ERROR "<<error<<'\n';return 1;}
         auto players=entities->registry.snapshot(game::EntityKind::player);
         if(players.size()!=1){std::cerr<<"Gameplay requires exactly one player spawn\n";return 1;}
         actor=players.front();
+        if(!inventory.initialize(*entities,actor)){std::cerr<<"Inventory initialization failed\n";return 1;}
         std::cout<<"GAMEPLAY PASS entities="<<entities->registry.size()<<'\n';
     }
     game::InteractionTarget interaction;
@@ -81,6 +84,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
     auto resetPlayer=[&](){
         auto feet=cam.home;feet[1]-=1.6f;
         boom={};followState={};followResult={};movement={};cameraResult={};interaction={};useRequested=false;interactionFeedback.clear();
+        if(gameplay&&!inventory.reset(*entities))return false;
         if(gameplay&&!doors.reset(collisionTree,error)){std::cerr<<error<<'\n';return false;}
         return player.reset({},feet)&&(!animated||avatarMotion.reset(avatar,cam.homeYaw,error));
     };
@@ -184,6 +188,16 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                     auto* target=entities->registry.get(event->target);
                     std::cout<<"INTERACT actor="<<entities->registry.get(actor)->spec.name<<" target="<<target->spec.name<<" kind="<<game::kindName(event->kind)<<'\n';
                     interactionFeedback="REQUEST: "+target->spec.name;
+                    auto access=inventory.request(*event,*entities,doors);
+                    if(access.result!=game::AccessResult::ignored){
+                        interactionFeedback=std::string(game::accessName(access.result))+" "+access.key;
+                        std::cout<<"ACCESS actor="<<entities->registry.get(actor)->spec.name<<" result="<<game::accessName(access.result)
+                            <<" key="<<access.key<<" count="<<inventory.keys().size();
+                        if(access.door&&entities->registry.alive(access.door))std::cout<<" door="<<entities->registry.get(access.door)->spec.name;
+                        std::cout<<'\n';
+                        // Re-evaluate after disabling a pickup, never show its stale prompt.
+                        if(!game::selectInteraction(entities->registry,collisionTree,origin,dir,interactionConfig,interaction))return 1;
+                    }
                     auto result=doors.request(*event,entities->registry);
                     if(result!=game::DoorResult::ignored){
                         const char* status=result==game::DoorResult::locked?"LOCKED":result==game::DoorResult::opening?"OPENING":result==game::DoorResult::closing?"CLOSING":result==game::DoorResult::ascending?"ASCENDING":"DESCENDING";
@@ -210,6 +224,10 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
             if(mask.empty())mask.assign(a.scene.nodes.size(),1);
             if(mask[shutterNode]){mask[shutterNode]=0;--visibleNodes;}
         }
+        if(gameplay&&!inventory.keys().empty()){
+            if(mask.empty())mask.assign(a.scene.nodes.size(),1);
+            inventory.applyVisibility(mask,visibleNodes,*entities);
+        }
         size_t activeLights=0;
         auto queueStart=Clock::now();
         auto draws=res.draws(view.eye,view.forward(),float(now-start)/1000,f,lightmaps,cull,mask,
@@ -229,6 +247,11 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
             if(sampleCount){frameMs=frameSum/sampleCount;queueMs=queueSum/sampleCount;presentMs=presentSum/sampleCount;}
             frameSum=queueSum=presentSum=0;sampleCount=0;
             if(reportTiming&&walkMode)std::cout<<"WALK mode="<<(thirdPerson?"third":"first")<<" feet="<<player.state().feet[0]<<","<<player.state().feet[1]<<","<<player.state().feet[2]<<" grounded="<<player.state().grounded<<" blocked="<<movement.blocked<<" stuck="<<movement.stuck<<" boom="<<cameraResult.distance<<" anchorBlocked="<<cameraResult.anchorBlocked<<" obstructed="<<cameraResult.obstructed<<" limit="<<cameraResult.limit<<" radius="<<cameraResult.radiusUsed<<" reducedRadius="<<cameraResult.reducedRadius<<" pitch="<<cam.pitch<<" effectivePitch="<<view.pitch<<" adjusted="<<followResult.adjusted<<" fallback="<<followResult.fallback<<'\n';
+            if(reportTiming&&gameplay){
+                std::cout<<"INVENTORY count="<<inventory.keys().size();
+                for(const auto& key:inventory.keys())std::cout<<" "<<key;
+                std::cout<<'\n';
+            }
             if(reportTiming&&gameplay)for(const auto& door:doors.states())std::cout<<(door.elevator?"LIFT_STATE id=":"DOOR_STATE id=")<<entities->registry.get(door.entity)->spec.name<<" fraction="<<door.fraction<<" requested="<<door.openRequested<<" blocked="<<door.blocked<<" carrying="<<door.carrying<<" locked="<<door.locked<<'\n';
             if(reportTiming&&animated)std::cout<<"ANIM state="<<motionName(avatarMotion.motion())<<" time="<<avatarMotion.animation().playback().time<<" blend="<<avatarMotion.animation().blendWeight()<<" speed="<<avatarMotion.speed()<<" yaw="<<avatarMotion.yaw()<<" visible="<<showAvatar<<'\n';
             if(reportTiming)std::cout<<std::fixed<<std::setprecision(3)<<"SCENE_TIMING fps="<<fps<<" frameMs="<<frameMs<<" queueMs="<<queueMs
@@ -239,7 +262,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                 <<" resolution="<<config.width<<"x"<<config.height<<'\n';
         }
         std::fill(overlay.pixels.begin(),overlay.pixels.end(),uint8_t(0));
-        reluva::font::drawText(overlay,8,8,std::string(gameplay?"RETROGIVA M7.5 | ":animated?"RETROGIVA M6.7 | ":walkMode?"RETROGIVA M5.8.1 | ":"RETROGIVA M4.8.1 | ")+std::to_string(fps)+" FPS | DRAWS "+std::to_string(draws.size()),{255,255,255});
+        reluva::font::drawText(overlay,8,8,std::string(gameplay?"RETROGIVA M7.6 | ":animated?"RETROGIVA M6.7 | ":walkMode?"RETROGIVA M5.8.1 | ":"RETROGIVA M4.8.1 | ")+std::to_string(fps)+" FPS | DRAWS "+std::to_string(draws.size()),{255,255,255});
         reluva::font::drawText(overlay,8,21,std::string("M LIGHTMAPS ")+(lightmaps?"ON":"OFF")+" | G FOG "+(fog?"ON":"OFF")+" | C CULL "+(cull?"ON":"OFF"),{255,220,160});
         const auto *room=indoor.find(currentRoom);
         reluva::font::drawText(overlay,8,34,std::string("ROOM ")+(worldValid?(room?room->name:"OUTSIDE"):"INVALID WORLD") ,{255,220,160});
@@ -257,6 +280,13 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                 auto* target=entities->registry.get(interaction.entity);
                 reluva::font::drawText(overlay,8,138,std::string("E: ")+(doors.find(interaction.entity)?(doors.find(interaction.entity)->elevator?(doors.find(interaction.entity)->openRequested?"LOWER":"RAISE"):doors.find(interaction.entity)->locked?"LOCKED":doors.find(interaction.entity)->openRequested?"CLOSE":"OPEN"):game::interactionVerb(target->spec.kind))+" "+target->spec.name,{160,255,180});
             }
+            std::string keys="KEYCARDS "+std::to_string(inventory.keys().size())+":";
+            for(const auto& key:inventory.keys()){
+                if(keys.size()+key.size()+1>48){keys+=" ...";break;}
+                keys+=" "+key;
+            }
+            if(inventory.keys().empty())keys+=" NONE";
+            reluva::font::drawText(overlay,8,177,keys,{255,220,160});
             for(const auto& door:doors.states())if(door.blocked){
                 reluva::font::drawText(overlay,8,164,door.elevator?"LIFT BLOCKED - CLEAR PATH":"DOOR BLOCKED - CLEAR PATH",{255,160,100});break;
             }

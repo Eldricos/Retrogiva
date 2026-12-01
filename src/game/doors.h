@@ -10,7 +10,7 @@ struct DoorState {
     Position travel{};
     double fraction=0;
     bool openRequested=false,blocked=false,locked=false,elevator=false;
-    bool carrying=false;
+    bool carrying=false,initiallyLocked=false;
 };
 class Doors {
 public:
@@ -18,6 +18,8 @@ public:
     // one second full travel. Static geometry and door meshes share BVH.
     bool initialize(const assets::StaticScene&,const EntityScene&,collision::Bvh&,std::string&);
     DoorResult request(const InteractionEvent&,const Registry&);
+    // Authorized access controller only: idempotently unlock and request open.
+    bool unlockAndOpen(EntityId,const Registry&);
     bool advance(double dt,const collision::Capsule& player,collision::Bvh&,std::string&);
     bool advanceWithPlayer(double dt,collision::CharacterController&,collision::Bvh&,std::string&);
     bool reset(collision::Bvh&,std::string&);

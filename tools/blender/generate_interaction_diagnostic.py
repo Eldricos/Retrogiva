@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Small M7.3 targeting course. No door movement or pickup collection yet."""
+"""M7 interaction course with doors, lift and reusable keycard access."""
 import bpy
 import sys
 from pathlib import Path
@@ -22,6 +22,8 @@ def generate(dest):
     solid("screen",(3,0,1.5),(3,.2,3),gold)
     door=cube("security_door",(0,2,1.2),(1.5,.25,2.4),gold,room,kind="door")
     door["rg_key"]="red"
+    solid("security_wall_left",(-1.75,2,1.5),(2,.25,3),gold)
+    solid("security_wall_right",(1.25,2,1.5),(1,.25,3),gold)
     reader=cube("security_reader",(-1.3,1.8,1.2),(.3,.2,.4),blue,room,kind="keycard_reader")
     reader["rg_target"]="security_door";reader["rg_key"]="red"
     card=cube("red_card",(2,2,.6),(.3,.2,.12),red,room,kind="pickup");card["rg_resource"]="red"

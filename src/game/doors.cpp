@@ -30,7 +30,7 @@ bool Doors::initialize(const assets::StaticScene& scene,const EntityScene& entit
         if(!std::isfinite(height)||height<.1||height>10){error="Invalid door height";return false;}
         DoorState door;door.entity=b.entity;door.node=b.node;door.source=size_t(i-next.base_.sources.begin());
         door.elevator=e->spec.kind==EntityKind::elevator;
-        door.travel={0,door.elevator?2.f:float(height+.15),0};door.locked=!b.key.empty();
+        door.travel={0,door.elevator?2.f:float(height+.15),0};door.locked=door.initiallyLocked=!b.key.empty();
         next.states_.push_back(door);
     }
     collision::Bvh fresh;
@@ -51,6 +51,14 @@ DoorResult Doors::request(const InteractionEvent& e,const Registry& registry){
         return d.elevator?(d.openRequested?DoorResult::ascending:DoorResult::descending):(d.openRequested?DoorResult::opening:DoorResult::closing);
     }
     return DoorResult::ignored;
+}
+bool Doors::unlockAndOpen(EntityId id,const Registry& registry){
+    const auto* e=registry.get(id);
+    if(!e||!e->spec.enabled||e->spec.kind!=EntityKind::door)return false;
+    for(auto& d:states_)if(d.entity==id&&!d.elevator){
+        d.locked=false;d.openRequested=true;d.blocked=false;return true;
+    }
+    return false;
 }
 bool Doors::rebuild(const std::vector<DoorState>& states,collision::Bvh& tree,std::vector<Position>& offsets,std::string& error)const{
     auto world=base_;std::vector<Position> positions(offsets_.size());
@@ -128,7 +136,7 @@ bool Doors::advanceImpl(double dt,const collision::Capsule& initial,collision::C
     states_=std::move(next);return true;
 }
 bool Doors::reset(collision::Bvh& tree,std::string& error){
-    auto next=states_;for(auto& d:next){d.fraction=0;d.openRequested=false;d.blocked=false;d.carrying=false;}
+    auto next=states_;for(auto& d:next){d.fraction=0;d.openRequested=false;d.blocked=false;d.carrying=false;d.locked=d.initiallyLocked;}
     if(!rebuild(next,tree,offsets_,error))return false;
     states_=std::move(next);return true;
 }
