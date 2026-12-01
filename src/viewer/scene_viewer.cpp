@@ -54,7 +54,7 @@ Camera cameraFor(const assets::StaticScene &s){
     }
     c.reset();return c;
 }
-NodeVisibility selectNodes(const assets::StaticScene &s,const world::IndoorWorld &w,world::RoomId current,const Camera &cam,float aspect,bool optimize){
+NodeVisibility selectNodes(const assets::StaticScene &s,const world::IndoorWorld &w,world::RoomId current,const Camera &cam,float aspect,bool optimize,bool movingMechanisms){
     NodeVisibility out;out.nodes=s.renderInstances.size();
     if(!optimize)return out;
     auto vp=cam.viewProjection(aspect);out.rooms=world::visibleRooms(w,current,cam.eye,vp);
@@ -62,6 +62,7 @@ NodeVisibility selectNodes(const assets::StaticScene &s,const world::IndoorWorld
     out.mask.assign(s.nodes.size(),1);out.nodes=0;
     for(auto k:s.renderInstances){
         const auto &n=s.nodes[k];
+        if(movingMechanisms&&(n.metadata.kind==assets::ObjectKind::door||n.metadata.kind==assets::ObjectKind::elevator)){++out.nodes;continue;}
         auto id=k<w.nodeRooms.size()?w.nodeRooms[k]:world::noRoom;
         const auto *r=w.find(id);
         bool contained=r&&n.hasBounds;

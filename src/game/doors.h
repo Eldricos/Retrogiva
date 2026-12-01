@@ -25,11 +25,13 @@ public:
     bool advance(double dt,const collision::Capsule& player,collision::Bvh&,std::string&);
     bool advanceWithPlayer(double dt,collision::CharacterController&,collision::Bvh&,std::string&);
     bool reset(collision::Bvh&,std::string&);
+    size_t rebuildCount()const{return rebuildCount_;}
     const std::vector<DoorState>& states()const{return states_;}
     const DoorState* find(EntityId)const;
     std::span<const collision::Source> sources()const{return base_.sources;}
     const std::vector<Position>& offsets()const{return offsets_;}
 private:
+    size_t rebuildCount_=0;
     collision::CollisionWorld base_;
     std::vector<DoorState> states_;
     std::vector<Position> offsets_;

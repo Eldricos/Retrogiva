@@ -75,6 +75,11 @@ jobs:
         with:
           name: retrogiva-m7-interaction-scene
           path: generated
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: runner.os == 'Windows' && matrix.config == 'Release' && matrix.headless == 'OFF' && github.event_name != 'pull_request'
+        with:
+          name: retrogiva-m7-combined
+          path: generated
       - name: Prepare Windows candidate and check Defender if available
         if: runner.os == 'Windows' && matrix.config == 'Release' && matrix.headless == 'OFF' && github.event_name != 'pull_request'
         shell: pwsh
@@ -187,6 +192,24 @@ jobs:
         with:
           name: retrogiva-m7-interaction-scene
           path: generated/interaction-diagnostic.glb
+          if-no-files-found: error
+      - name: Generate and validate M7 combined level
+        shell: bash
+        run: |
+          set -euo pipefail
+          blender --background --factory-startup --python-exit-code 1 --python tools/blender/generate_combined_diagnostic.py -- generated/combined-diagnostic.glb
+          exporter-build/retrogiva-tool --validate-glb generated/combined-diagnostic.glb
+          exporter-build/retrogiva-tool --validate-combined generated/combined-diagnostic.glb | tee generated/combined-report.txt
+          grep -Fx 'COMBINED PASS rooms=6 portals=5 stages=6' generated/combined-report.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: github.event_name != 'pull_request'
+        with:
+          name: retrogiva-m7-combined
+          path: |
+            generated/combined-diagnostic.glb
+            generated/combined-diagnostic.blend
+            generated/combined-atlas.png
+            generated/combined-report.txt
           if-no-files-found: error
       - name: Verify tessellated diagnostic surfaces
         run: |

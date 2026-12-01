@@ -139,7 +139,20 @@ bool Doors::advanceImpl(double dt,const collision::Capsule& initial,collision::C
             if(hit){s.blocked=true;continue;}
             carry=dy;p.a[1]+=dy;p.b[1]+=dy;
         }else if(intersectsSwept(base_.sources[s.source].bounds,s,fraction,p)){
-            s.blocked=true;continue;
+            if(s.elevator||dy<=0){s.blocked=true;continue;}
+            // Opening door: relative capsule sweep against only this door at
+            // its current pose. Side tangent contact is not a blocking hit.
+            collision::CollisionWorld leaf;leaf.sources.resize(1);
+            const auto& source=base_.sources[s.source];
+            for(size_t k=source.firstTriangle;k<source.firstTriangle+source.triangleCount;++k){
+                auto t=base_.triangles[k];t.source=0;
+                for(auto& vertex:t.vertices)vertex[1]+=float(s.travel[1]*s.fraction);
+                leaf.triangles.push_back(t);
+            }
+            collision::Bvh doorTree;if(!doorTree.build(leaf,error))return false;
+            std::optional<collision::SweepHit> hit;
+            if(!collision::sweep(doorTree,p,{0,-dy,0},hit)){error="Door opening clearance query failed";return false;}
+            if(hit){s.blocked=true;continue;}
         }
         s.fraction=fraction;moved=true;
     }
@@ -147,13 +160,13 @@ bool Doors::advanceImpl(double dt,const collision::Capsule& initial,collision::C
     // remainder, velocity and grounded flag during the support translation.
     auto staged=player?*player:collision::CharacterController{};
     if(carry!=0&&!staged.translateSupport(carry)){error="Passenger translation failed";return false;}
-    if(moved&&!rebuild(next,tree,offsets_,error))return false;
+    if(moved){if(!rebuild(next,tree,offsets_,error))return false;++rebuildCount_;}
     if(player&&carry!=0)*player=staged;
     states_=std::move(next);return true;
 }
 bool Doors::reset(collision::Bvh& tree,std::string& error){
     auto next=states_;for(auto& d:next){d.fraction=0;d.openRequested=false;d.blocked=false;d.carrying=false;d.locked=d.initiallyLocked;}
     if(!rebuild(next,tree,offsets_,error))return false;
-    states_=std::move(next);return true;
+    states_=std::move(next);rebuildCount_=0;return true;
 }
 }

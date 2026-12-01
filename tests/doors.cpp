@@ -45,6 +45,10 @@ int main(){try{
     check(doors.advance(.1,away,tree,error)&&std::abs(doors.find(door)->fraction-.15)<1e-8,"reverse motion");
     check(!doors.advance(-1,away,tree,error),"invalid step");
     check(doors.reset(tree,error)&&doors.find(door)->fraction==0,"reset");
+    Capsule touching{{0,.3f,-.7f},{0,1.5f,-.7f},.3};
+    check(doors.request({actor,door,EntityKind::door},entities->registry)==DoorResult::opening,"touch open request");
+    check(doors.advance(.25,touching,tree,error)&&doors.find(door)->fraction>0,"tangent opening");
+    check(doors.reset(tree,error),"reset after touch");
     check(entities->registry.destroy(door)&&doors.request({actor,door,EntityKind::door},entities->registry)==DoorResult::ignored,"stale");
     return 0;
 }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}
