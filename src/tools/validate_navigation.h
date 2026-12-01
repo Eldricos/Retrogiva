@@ -37,7 +37,7 @@ inline bool inspectNavigation(const assets::StaticScene& scene,bool validate,std
         return fail("Physical ramp ascent/landing traversal");
     if(!walk(1,-4.5f)||!player.state().grounded||std::abs(player.state().feet[1])>.05f)
         return fail("Physical landing descent");
-    std::cout<<"NAVIGATION TRAVERSAL PASS ascent=1 descent=1\\n";
+    std::cout<<"NAVIGATION TRAVERSAL PASS ascent=1 descent=1\n";
     std::cout<<"NAVIGATION VALIDATED triangles=22 components=2 ramp=1 hole=1\n";return true;
 }
 }
