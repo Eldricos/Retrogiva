@@ -78,3 +78,6 @@ Latest scanned retrogiva-m7-windows-x64: run `./retrogiva-tool.exe --validate-co
 Follow bundled M7_ACCEPTANCE.md in the final scanned retrogiva-m7-windows-x64 package. Record exact commit, package checksums/security, native/GPU validators, three complete routes with resets, five-minute stability, mechanism timing by phase and legacy smoke. Prior M7.8 functional results accepted; no need to repeat all 72 earlier checks. Do not bypass security warnings.
 
 M7 final acceptance complete on tested revision 1f76e138; see M7_ACCEPTANCE.md. No repeat required for documentation-only closure. M8 follows.
+
+## M8.1 health diagnostic
+Use latest successful scanned retrogiva-m7-windows-x64 (artifact name retained until dedicated M8 combat course). Launch `./retrogiva.exe --gameplay combined-diagnostic.glb blender-avatar.glb`. HP 100/100; J once ->75, N ->95, N ->100, further N unchanged. Four J from full ->0, one KILLED/PLAYER DEAD, further J/N no change; WASD/E suppressed, camera still usable, R restores 100 and all world state. Test death after key pickup, reset restores key and lock. T HEALTH telemetry. Complete ordinary M7 route with no diagnostic damage; smoke legacy modes. Do not bypass security warnings.

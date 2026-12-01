@@ -5,6 +5,7 @@
 #include "game/doors.h"
 #include "game/inventory.h"
 #include "game/triggers.h"
+#include "game/health.h"
 #include "collision/character.h"
 #include "collision/camera.h"
 #include <cmath>
@@ -23,17 +24,20 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
     std::unique_ptr<game::EntityScene> entities;
     game::EntityId actor;
     game::Inventory inventory;
+    game::Health health;
     if(gameplay){
         if(!walkMode||!importEntities(a.scene,entities,error)){std::cerr<<"ENTITY ERROR "<<error<<'\n';return 1;}
         auto players=entities->registry.snapshot(game::EntityKind::player);
         if(players.size()!=1){std::cerr<<"Gameplay requires exactly one player spawn\n";return 1;}
         actor=players.front();
+        if(!health.initialize(entities->registry)){std::cerr<<"Health initialization failed\n";return 1;}
         if(!inventory.initialize(*entities,actor)){std::cerr<<"Inventory initialization failed\n";return 1;}
         std::cout<<"GAMEPLAY PASS entities="<<entities->registry.size()<<'\n';
     }
     bool completed=false;
     game::InteractionTarget interaction;
     bool useRequested=false;
+    auto playerAlive=[&](){return !gameplay||health.canAct(entities->registry,actor);};
     std::string interactionFeedback;
     uint64_t feedbackUntil=0;
     AvatarAsset avatar;AvatarMotion avatarMotion;
@@ -91,6 +95,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
         auto feet=cam.home;feet[1]-=1.6f;
         boom={};followState={};followResult={};movement={};cameraResult={};interaction={};useRequested=false;interactionFeedback.clear();
         completed=false;
+        if(gameplay)health.reset(entities->registry);
         if(gameplay)triggers.reset();
         if(gameplay&&!inventory.reset(*entities))return false;
         if(gameplay&&!doors.reset(collisionTree,error)){std::cerr<<error<<'\n';return false;}
@@ -129,7 +134,18 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                     case reluva::key::kTab:relative=!relative;useRequested=false;sys.setRelativeMouse(relative);break;
                     case 'r':cam.reset();currentRoom=world::noRoom;if(walkMode&&!resetPlayer())return 1;break;
                     case 'b':if(walkMode){thirdPerson=!thirdPerson;boom={};followState={};followResult={};std::cout<<"CAMERA MODE "<<(thirdPerson?"third":"first")<<'\n';}break;
-                    case 'e':if(gameplay&&relative)useRequested=true;break;
+                    case 'e':if(gameplay&&relative&&playerAlive())useRequested=true;break;
+                    // Diagnostic-only input; no weapons or enemy attacks yet.
+                    case 'j':case 'n':if(gameplay&&relative){
+                        auto event=e.key=='j'?health.damage(entities->registry,{actor,{},25,game::DamageKind::diagnostic}):health.heal(entities->registry,actor,20);
+                        std::cout<<"HEALTH_EVENT id="<<entities->registry.get(actor)->spec.name<<" result="<<game::healthResultName(event.result)
+                            <<" before="<<event.before<<" after="<<event.after<<'\n';
+                        if(event.result==game::HealthResult::killed){
+                            useRequested=false;interaction={};interactionFeedback.clear();
+                            w=s=l=d=up=down=false;
+                            std::cout<<"PLAYER DEAD\n";
+                        }
+                    }break;
                     case 'm':lightmaps=!lightmaps;break;
                     case 'v':optimize=!optimize;break;
                     case 'h':dynamicLights=!dynamicLights;break;
@@ -149,7 +165,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
         if(quit||sys.quitRequested())break;
         auto now=sys.getMillis();const double dt=std::min(double(now-last)/1000.,.25);last=now;
         if(walkMode){
-            const float f=float(w)-float(s),side=float(d)-float(l);
+            const float f=playerAlive()?float(w)-float(s):0.f,side=playerAlive()?float(d)-float(l):0.f;
             collision::CharacterInput input{std::sin(cam.yaw)*f+std::cos(cam.yaw)*side,-std::cos(cam.yaw)*f+std::sin(cam.yaw)*side};
             if(gameplay){auto begin=Clock::now();if(!doors.advanceWithPlayer(dt,player,collisionTree,error)){std::cerr<<error<<'\n';return 1;}
                 mechanismSum+=std::chrono::duration<double,std::milli>(Clock::now()-begin).count();++mechanismSamples;}
@@ -185,7 +201,8 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
             if(!entities->registry.setTransform(actor,t)){std::cerr<<"Player entity transform failed\n";return 1;}
             auto origin=t.position;origin[1]+=1.2f;
             game::Position dir{std::sin(cam.yaw),0,-std::cos(cam.yaw)};
-            if(!game::selectInteraction(entities->registry,collisionTree,origin,dir,interactionConfig,interaction)){
+            if(!playerAlive()){interaction={};useRequested=false;}
+            else if(!game::selectInteraction(entities->registry,collisionTree,origin,dir,interactionConfig,interaction)){
                 std::cerr<<"Interaction query failed\n";return 1;
             }
             if(useRequested){
@@ -217,8 +234,9 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                 }else{std::cout<<"INTERACT MISS\n";interactionFeedback="NO TARGET";}
                 feedbackUntil=now+1200;
             }
-            if(!triggers.update(entities->registry,player.state().feet,doors,triggerEvents))return 1;
-            if(!completed){
+            triggerEvents.clear();
+            if(playerAlive()&&!triggers.update(entities->registry,player.state().feet,doors,triggerEvents))return 1;
+            if(playerAlive()&&!completed){
                 const auto* gate=doors.find(entities->registry.find("exit_gate"));
                 const auto* security=doors.find(entities->registry.find("security_gate"));
                 const auto finish=entities->registry.find("finish_zone");
@@ -285,6 +303,8 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                 auto rebuilds=doors.rebuildCount();
                 std::cout<<"MECHANISM_TIMING meanMs="<<(mechanismSamples?mechanismSum/mechanismSamples:0)
                     <<" rebuilds="<<(rebuilds>=lastRebuilds?rebuilds-lastRebuilds:rebuilds)<<" triangles="<<collisionTree.triangleCount()<<'\n';
+                const auto* hp=health.find(entities->registry,actor);
+                std::cout<<"HEALTH id="<<entities->registry.get(actor)->spec.name<<" hp="<<hp->current<<" max="<<hp->maximum<<" dead="<<hp->dead()<<'\n';
                 std::cout<<"INVENTORY count="<<inventory.keys().size();
                 for(const auto& key:inventory.keys())std::cout<<" "<<key;
                 std::cout<<'\n';
@@ -300,7 +320,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                 <<" resolution="<<config.width<<"x"<<config.height<<'\n';
         }
         std::fill(overlay.pixels.begin(),overlay.pixels.end(),uint8_t(0));
-        reluva::font::drawText(overlay,8,8,std::string(gameplay?"RETROGIVA M7.8 | ":animated?"RETROGIVA M6.7 | ":walkMode?"RETROGIVA M5.8.1 | ":"RETROGIVA M4.8.1 | ")+std::to_string(fps)+" FPS | DRAWS "+std::to_string(draws.size()),{255,255,255});
+        reluva::font::drawText(overlay,8,8,std::string(gameplay?"RETROGIVA M8.1 | ":animated?"RETROGIVA M6.7 | ":walkMode?"RETROGIVA M5.8.1 | ":"RETROGIVA M4.8.1 | ")+std::to_string(fps)+" FPS | DRAWS "+std::to_string(draws.size()),{255,255,255});
         reluva::font::drawText(overlay,8,21,std::string("M LIGHTMAPS ")+(lightmaps?"ON":"OFF")+" | G FOG "+(fog?"ON":"OFF")+" | C CULL "+(cull?"ON":"OFF"),{255,220,160});
         const auto *room=indoor.find(currentRoom);
         reluva::font::drawText(overlay,8,34,std::string("ROOM ")+(worldValid?(room?room->name:"OUTSIDE"):"INVALID WORLD") ,{255,220,160});
@@ -318,7 +338,10 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                 auto* target=entities->registry.get(interaction.entity);
                 reluva::font::drawText(overlay,8,138,std::string("E: ")+(doors.find(interaction.entity)?(doors.find(interaction.entity)->elevator?(doors.find(interaction.entity)->openRequested?"LOWER":"RAISE"):doors.find(interaction.entity)->locked?"LOCKED":doors.find(interaction.entity)->openRequested?"CLOSE":"OPEN"):game::interactionVerb(target->spec.kind))+" "+target->spec.name,{160,255,180});
             }
-            if(completed)reluva::font::drawText(overlay,8,190,"OBJECTIVE COMPLETE - EXIT REACHED",{160,255,180});
+            const auto* hp=health.find(entities->registry,actor);
+            reluva::font::drawText(overlay,8,203,"HP "+std::to_string(hp->current)+"/"+std::to_string(hp->maximum)+" | J DAMAGE / N HEAL",{255,220,160});
+            if(hp->dead())reluva::font::drawText(overlay,8,190,"PLAYER DEAD - R RESTART",{255,100,100});
+            else if(completed)reluva::font::drawText(overlay,8,190,"OBJECTIVE COMPLETE - EXIT REACHED",{160,255,180});
             std::string keys="KEYCARDS "+std::to_string(inventory.keys().size())+":";
             for(const auto& key:inventory.keys()){
                 if(keys.size()+key.size()+1>48){keys+=" ...";break;}

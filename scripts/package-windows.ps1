@@ -31,6 +31,7 @@ if ($LASTEXITCODE -ne 0) { throw "Packaged interaction asset failed" }
 Copy-Item "generated/combined-diagnostic.glb" "$dest/combined-diagnostic.glb"
 & "$dest/retrogiva-tool.exe" --validate-combined "$dest/combined-diagnostic.glb"
 if ($LASTEXITCODE -ne 0) { throw "Packaged combined level failed" }
+Copy-Item docs/COMBAT.md "$dest/COMBAT.md"
 Copy-Item docs/ENTITIES.md "$dest/ENTITIES.md"
 Copy-Item docs/M7_ACCEPTANCE.md "$dest/M7_ACCEPTANCE.md"
 Copy-Item docs/M6_ACCEPTANCE.md "$dest/M6_ACCEPTANCE.md"
