@@ -5,6 +5,7 @@
 #include "tools/validate_combined.h"
 #include "tools/validate_combat.h"
 #include "tools/validate_enemy.h"
+#include "graphics/particles.h"
 #include "tools/validate_refined.h"
 #include "tools/validate_behaviour.h"
 #include "tools/validate_navigation.h"
@@ -23,6 +24,7 @@
 #include <cmath>
 int main(int argc,char **argv){
     const std::string_view cmd=argc>1?argv[1]:"";
+    if(argc==2&&cmd=="--validate-particles"){std::string error;if(!retrogiva::particles::validate(error)){std::cerr<<error<<'\n';return 1;}std::cout<<"PARTICLE PASS lifecycle=1 deterministic=1 capacity=1 sorting=1 batching=1 reset=1\n";return 0;}
     if(!((argc==3&&(cmd=="--validate-refined"||cmd=="--validate-integrated"||cmd=="--validate-behaviour"||cmd=="--inspect-navigation"||cmd=="--validate-navigation"||cmd=="--validate-enemy"||cmd=="--validate-combat"||cmd=="--validate-combined"||cmd=="--inspect-entities"||cmd=="--validate-weighted-avatar"||cmd=="--validate-avatar"||cmd=="--inspect-skin"||cmd=="--validate-glb"||cmd=="--inspect-world"||cmd=="--inspect-lightmaps"||cmd=="--inspect-lights"||cmd=="--inspect-spawn"||cmd=="--inspect-collision"))||(argc==6&&cmd=="--locate-room")||(argc==4&&cmd=="--connected-rooms")||(argc==9&&(cmd=="--visible-rooms"||cmd=="--collision-box"||cmd=="--collision-segment"))||(argc==10&&cmd=="--collision-ray")||(argc==10&&cmd=="--sweep-sphere")||(argc==13&&cmd=="--sweep-capsule")||(argc==9&&cmd=="--simulate-character"))){
         std::cerr<<"Usage: retrogiva-tool [--validate-refined|--validate-integrated|--validate-behaviour|--inspect-navigation|--validate-navigation|--validate-enemy|--validate-combat|--validate-combined|--inspect-entities|--validate-weighted-avatar|--validate-avatar|--inspect-skin|--validate-glb|--inspect-world|--inspect-lightmaps|--inspect-lights|--inspect-spawn|--inspect-collision] file.glb or --locate-room file.glb x y z or --connected-rooms file.glb room_id or --visible-rooms file.glb x y z dx dy dz or --collision-box file.glb minx miny minz maxx maxy maxz or --collision-segment file.glb ax ay az bx by bz or --collision-ray file.glb x y z dx dy dz distance or --sweep-sphere file.glb x y z radius dx dy dz or --sweep-capsule file.glb ax ay az bx by bz radius dx dy dz or --simulate-character file.glb x y z inputX inputZ ticks\n";return 2;
     }

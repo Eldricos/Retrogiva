@@ -15,7 +15,7 @@ target_include_directories(retrogiva_core PUBLIC ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(retrogiva_core PUBLIC Threads::Threads)
 target_include_directories(retrogiva_core SYSTEM PRIVATE ${PROJECT_SOURCE_DIR}/third_party/stb)
 add_library(retrogiva_graphics STATIC
-  src/graphics/gfx3d.cpp src/graphics/retro.cpp src/graphics/render_config.cpp src/graphics/material.cpp src/graphics/atmosphere.cpp src/graphics/gpu_compute.cpp src/graphics/draw.cpp
+  src/graphics/particles.cpp src/graphics/gfx3d.cpp src/graphics/retro.cpp src/graphics/render_config.cpp src/graphics/material.cpp src/graphics/atmosphere.cpp src/graphics/gpu_compute.cpp src/graphics/draw.cpp
   src/graphics/cursor.cpp src/graphics/font.cpp src/graphics/palette.cpp
   src/graphics/truetype.cpp src/graphics/truetype_hinting.cpp)
 target_link_libraries(retrogiva_graphics PUBLIC retrogiva_core)
@@ -276,6 +276,9 @@ if(BUILD_TESTING)
   foreach(topic wav decode streams mixer controls resampling queue effects headless)
     add_test(NAME audio.${topic} COMMAND retrogiva_audio_tests ${topic})
   endforeach()
+  add_executable(retrogiva_particle_tests tests/particles.cpp)
+  target_link_libraries(retrogiva_particle_tests PRIVATE retrogiva_graphics)
+  add_test(NAME particles.foundation COMMAND retrogiva_particle_tests)
   add_executable(retrogiva_graphics_tests tests/graphics.cpp)
   target_link_libraries(retrogiva_graphics_tests PRIVATE retrogiva_graphics)
   foreach(topic matrices waves drawing palette cursor font compute rasterizer camera truetype)

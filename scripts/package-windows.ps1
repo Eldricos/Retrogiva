@@ -57,6 +57,9 @@ Copy-Item "generated/refined-diagnostic.glb" "$dest/refined-diagnostic.glb"
 Copy-Item "generated/automaton-refined.glb" "$dest/automaton-refined.glb"
 & "$dest/retrogiva-tool.exe" --validate-refined "$dest/refined-diagnostic.glb"
 if ($LASTEXITCODE -ne 0) { throw "Packaged refined diagnostic failed" }
+& "$dest/retrogiva-tool.exe" --validate-particles
+if ($LASTEXITCODE -ne 0) { throw "Packaged particle validation failed" }
+Copy-Item docs/PARTICLES.md "$dest/PARTICLES.md"
 Copy-Item docs/COMBAT.md "$dest/COMBAT.md"
 Copy-Item docs/M8_ACCEPTANCE.md "$dest/M8_ACCEPTANCE.md"
 Copy-Item docs/ENTITIES.md "$dest/ENTITIES.md"

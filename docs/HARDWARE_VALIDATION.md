@@ -116,3 +116,6 @@ Use final scanned retrogiva-m8-windows-x64 (artifact name retained). Run `./retr
 
 ## M9.2 refined automaton
 Use scanned retrogiva-m8-windows-x64. Run `./retrogiva-tool.exe --validate-refined refined-diagnostic.glb` then `./retrogiva.exe --gameplay refined-diagnostic.glb blender-avatar.glb`. Open gate and lure automaton along strip; step slightly outside strip and observe reachable approach, move around engagement boundary; observe Attack pose before damage, shoot during windup to cancel, break sight/retreat to cancel, kill enemy during attack. Close gate while enemy occupies doorway; verify blocked then closes when clear. R reset. T logs AI_STATE and ENEMY_ANIM, Y routes. Smoke old crossroom, integrated and enemy diagnostics. No audio/particles yet. Do not bypass security warnings.
+
+## M9.3 particles
+See PARTICLES.md. Run native --validate-particles and graphical --particles crossroom-diagnostic.glb. Z visibility, I continuous emission, L burst, 8 capacity stress, R deterministic reset, T telemetry. Verify depth occlusion, camera-facing sprites, lifetime, both blend modes, <=2 particle draws, bounded capacity and normal regression scenes.

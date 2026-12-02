@@ -2,6 +2,7 @@
 #include "viewer/scene_viewer.h"
 #include "viewer/avatar.h"
 #include "viewer/enemy.h"
+#include "graphics/particles.h"
 #include "navigation/navmesh.h"
 #include "navigation/follower.h"
 #include "game/interaction.h"
@@ -25,7 +26,7 @@
 #include <chrono>
 #include <iomanip>
 namespace retrogiva::viewer {
-int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::path& avatarPath,bool gameplay){
+int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::path& avatarPath,bool gameplay,bool particleDiagnostic){
     assets::StaticAsset a;std::string error;
     if(!load(path,a,error)){std::cerr<<error<<'\n';return 1;}
     std::unique_ptr<game::EntityScene> entities;
@@ -136,6 +137,9 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
     Renderer3D *r=nullptr;
     if(auto e=sys.init3D(config.width,config.height,r)){std::cerr<<e.message<<'\n';return 1;}
     if(!r)return 1;
+    particles::Pool particlePool(1024,42);
+    particles::Renderer particleRenderer(*r);
+    if(particleDiagnostic&&!particleRenderer.init(particlePool.capacity(),error)){std::cerr<<"PARTICLE ERROR "<<error<<'\n';return 1;}
     Resources res(*r);
     if(!res.upload(a,error)){std::cerr<<error<<'\n';return 1;}
     std::cout<<"SCENE PASS GPU="<<r->deviceName()<<" meshes="<<res.meshCount()<<" textures="<<res.textureCount()<<" primitives="<<res.instances()<<" objects="<<a.scene.objects.size()<<'\n';
@@ -145,7 +149,19 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
         enemy.resources=std::make_unique<AvatarResources>(*r);
         if(!enemy.resources->upload(enemyAsset.avatar,error)){std::cerr<<"ENEMY ERROR "<<error<<'\n';return 1;}
     }
-    auto cam=cameraFor(a.scene);auto display=config.display;sys.setDisplayOptions(display);
+    auto cam=cameraFor(a.scene);
+    bool particleVisible=true,particleEmit=true,particleBurst=false,particleStress=false;
+    size_t steamId=0,glowId=0;
+    Vec3 particleOrigin=cam.home;auto particleForward=cam.forward();
+    for(int j=0;j<3;++j)particleOrigin[j]+=particleForward[j]*3.f;
+    particles::Style steam,glow;
+    steam.velocity={0,.7f,0};steam.spread={.15f,.15f,.15f};steam.lifetime=2;steam.sizeStart=.18f;steam.sizeEnd=.65f;steam.colorStart={185,205,225,180};steam.colorEnd={130,150,175,0};
+    glow.mode=particles::Mode::additive;glow.velocity={0,.5f,0};glow.spread={.7f,.7f,.7f};glow.lifetime=1.5f;glow.sizeStart=.18f;glow.sizeEnd=.04f;glow.colorStart={85,220,255,230};glow.colorEnd={25,100,255,0};
+    auto resetParticles=[&](){particlePool.reset(42);particleEmit=true;particleBurst=particleStress=false;
+        auto left=particleOrigin,right=particleOrigin;left[0]-=.7f;right[0]+=.7f;
+        return particlePool.addEmitter({left,steam,32,true},steamId)&&particlePool.addEmitter({right,glow,40,true},glowId);
+    };
+    if(particleDiagnostic&&!resetParticles())return 1;auto display=config.display;sys.setDisplayOptions(display);
     collision::CharacterController player;
     collision::CameraState boom;
     collision::FollowCameraState followState;
@@ -205,7 +221,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                     switch(e.key){
                     case reluva::key::kEscape:quit=true;break;
                     case reluva::key::kTab:relative=!relative;useRequested=fireRequested=reloadRequested=false;sys.setRelativeMouse(relative);break;
-                    case 'r':routeRequest=0;cam.reset();currentRoom=world::noRoom;if(walkMode&&!resetPlayer())return 1;break;
+                    case 'r':if(particleDiagnostic&&!resetParticles())return 1;routeRequest=0;cam.reset();currentRoom=world::noRoom;if(walkMode&&!resetPlayer())return 1;break;
                     case 'x':if(gameplay)shoulderAim=!shoulderAim;break;
                     case 'b':if(walkMode){thirdPerson=!thirdPerson;boom={};followState={};followResult={};std::cout<<"CAMERA MODE "<<(thirdPerson?"third":"first")<<'\n';}break;
                     case 'e':if(gameplay&&relative&&playerAlive())useRequested=true;break;
@@ -227,6 +243,10 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                     case 'o':if(shutterControl){auto p=indoor.portal(shutterPortal);indoor.setOpen(shutterPortal,!p->open);
                         std::cout<<"SHUTTER "<<(indoor.portal(shutterPortal)->open?"OPEN":"CLOSED")<<'\n';}break;
                     case 't':reportTiming=!reportTiming;break;
+                    case 'z':if(particleDiagnostic)particleVisible=!particleVisible;break;
+                    case 'i':if(particleDiagnostic){particleEmit=!particleEmit;particlePool.enable(steamId,particleEmit);particlePool.enable(glowId,particleEmit);}break;
+                    case 'l':if(particleDiagnostic)particleBurst=true;break;
+                    case '8':if(particleDiagnostic)particleStress=true;break;
                     case 'y':if(gameplay)showNavigation=!showNavigation;break;
                     case '1':case '2':case '3':case '4':if(gameplay&&relative)routeRequest=e.key-'0';break;
                     case 'c':cull=!cull;break;
@@ -493,6 +513,18 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
             auto enemyDraws=enemy.resources->draws(float(now-start)/1000,f,cull);
             draws.insert(draws.end(),enemyDraws.begin(),enemyDraws.end());
         }
+        size_t particleDraws=0;
+        if(particleDiagnostic){
+            if(particleBurst||particleStress){
+                auto burst=glow;burst.acceleration={0,-.5f,0};burst.spread={1.5f,1.5f,1.5f};
+                if(!particlePool.burst(particleOrigin,burst,particleStress?2048:96))return 1;
+                particleBurst=particleStress=false;
+            }
+            if(!particlePool.advance(dt))return 1;
+            auto old=draws.size();
+            if(particleVisible&&!particleRenderer.update(particlePool.live(),view.eye,view.forward(),draws,error)){std::cerr<<"PARTICLE ERROR "<<error<<'\n';return 1;}
+            particleDraws=draws.size()-old;
+        }
         auto queueEnd=Clock::now();
         r->beginFrame(vp,view.eye,{24,29,35});
         for(const auto &draw:draws)r->draw(draw);
@@ -540,6 +572,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
             mechanismSum=0;mechanismSamples=0;lastRebuilds=doors.rebuildCount();
             if(reportTiming&&gameplay)for(const auto& door:doors.states())std::cout<<(door.elevator?"LIFT_STATE id=":"DOOR_STATE id=")<<entities->registry.get(door.entity)->spec.name<<" fraction="<<door.fraction<<" requested="<<door.openRequested<<" blocked="<<door.blocked<<" carrying="<<door.carrying<<" locked="<<door.locked<<'\n';
             if(reportTiming&&animated)std::cout<<"ANIM state="<<motionName(avatarMotion.motion())<<" time="<<avatarMotion.animation().playback().time<<" blend="<<avatarMotion.animation().blendWeight()<<" speed="<<avatarMotion.speed()<<" yaw="<<avatarMotion.yaw()<<" visible="<<showAvatar<<'\n';
+            if(reportTiming&&particleDiagnostic){const auto& p=particlePool.stats();std::cout<<"PARTICLE_STATE live="<<particlePool.live().size()<<" capacity="<<particlePool.capacity()<<" spawned="<<p.spawned<<" expired="<<p.expired<<" dropped="<<p.dropped<<" ticks="<<p.ticks<<" draws="<<particleDraws<<'\n';}
             if(reportTiming)std::cout<<std::fixed<<std::setprecision(3)<<"SCENE_TIMING fps="<<fps<<" frameMs="<<frameMs<<" queueMs="<<queueMs
                 <<" endFrameMs="<<presentMs<<" nodes="<<visibleNodes<<" draws="<<draws.size()<<" rooms="<<(vis.unrestricted?indoor.rooms.size():vis.rooms.size())
                 <<" vis="<<(optimize?"on":"off")<<" lights="<<(dynamicLights?"on":"off")<<" maps="<<(lightmaps?"on":"off")
@@ -548,7 +581,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                 <<" resolution="<<config.width<<"x"<<config.height<<'\n';
         }
         std::fill(overlay.pixels.begin(),overlay.pixels.end(),uint8_t(0));
-        reluva::font::drawText(overlay,8,8,std::string(gameplay?"RETROGIVA M9.2 | ":animated?"RETROGIVA M6.7 | ":walkMode?"RETROGIVA M5.8.1 | ":"RETROGIVA M4.8.1 | ")+std::to_string(fps)+" FPS | DRAWS "+std::to_string(draws.size()),{255,255,255});
+        reluva::font::drawText(overlay,8,8,std::string(particleDiagnostic?"RETROGIVA M9.3 PARTICLES | ":gameplay?"RETROGIVA M9.2 | ":animated?"RETROGIVA M6.7 | ":walkMode?"RETROGIVA M5.8.1 | ":"RETROGIVA M4.8.1 | ")+std::to_string(fps)+" FPS | DRAWS "+std::to_string(draws.size()),{255,255,255});
         reluva::font::drawText(overlay,8,21,std::string("M LIGHTMAPS ")+(lightmaps?"ON":"OFF")+" | G FOG "+(fog?"ON":"OFF")+" | C CULL "+(cull?"ON":"OFF"),{255,220,160});
         const auto *room=indoor.find(currentRoom);
         reluva::font::drawText(overlay,8,34,std::string("ROOM ")+(worldValid?(room?room->name:"OUTSIDE"):"INVALID WORLD") ,{255,220,160});
@@ -690,6 +723,10 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
         }
         reluva::font::drawText(overlay,8,config.height-28,gameplay?"WASD WALK / E INTERACT / B CAMERA / R RESET":walkMode?"WASD WALK / B CAMERA / MOUSE LOOK / R RESET":"WASD FLY / Q E DOWN UP / MOUSE LOOK / R RESET",{255,255,255});
         reluva::font::drawText(overlay,8,config.height-15,"P COLOR / K CAPTURE / U FULLSCREEN / TAB / ESC",{255,255,255});
+        if(particleDiagnostic){
+            reluva::font::drawText(overlay,8,112,"PARTICLES "+std::to_string(particlePool.live().size())+" / "+std::to_string(particlePool.capacity())+" | BATCHES "+std::to_string(particleDraws),{160,255,180});
+            reluva::font::drawText(overlay,8,125,"Z SHOW | I EMIT | L BURST | 8 STRESS | R RESET",{160,255,180});
+        }
         if(capture)r->captureNextFrame();
         auto presentStart=Clock::now();r->endFrame(&overlay);auto presentEnd=Clock::now();
         if(capture){
