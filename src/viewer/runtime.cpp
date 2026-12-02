@@ -6,6 +6,7 @@
 #include "game/effects.h"
 #include "audio/spatial_scene.h"
 #include "game/gameplay_audio.h"
+#include "viewer/hud.h"
 #include <atomic>
 #include "navigation/navmesh.h"
 #include "navigation/follower.h"
@@ -61,6 +62,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
         std::cout<<"GAMEPLAY PASS entities="<<entities->registry.size()<<'\n';
     }
     bool completed=false;
+    int hudPreviousHp=-1;double hudDamage=0;
     const bool integrated=gameplay&&entities->registry.find("ai_automaton_engineering")&&entities->registry.find("ai_automaton_storage");
     bool shoulderAim=true;
     bool shoulderClear=false;
@@ -207,7 +209,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
     auto resetPlayer=[&](){
         auto feet=cam.home;feet[1]-=1.6f;
         boom={};followState={};followResult={};movement={};cameraResult={};interaction={};useRequested=false;interactionFeedback.clear();
-        completed=false;aimValid=false;shoulderClear=false;
+        completed=false;aimValid=false;shoulderClear=false;hudPreviousHp=-1;hudDamage=0;
         if(gameplaySound&&audioGuard.active)gameSound.reset({cam.home,{std::sin(cam.homeYaw),0,-std::cos(cam.homeYaw)}},gameplaySources);
         if(effectsScene){if(!effects.reset(a.scene,error))return false;particleEmit=true;particleVisible=true;}
         fireRequested=reloadRequested=false;weaponFeedback.clear();weaponFeedbackUntil=0;
@@ -237,7 +239,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
     using Clock=std::chrono::steady_clock;
     double frameSum=0,queueSum=0,presentSum=0,frameMs=0,queueMs=0,presentMs=0;
     size_t sampleCount=0;
-    bool reportTiming=false,showNavigation=false;
+    bool reportTiming=false,showNavigation=false,debugHud=false;
     int routeRequest=0;
     double mechanismSum=0;size_t mechanismSamples=0,lastRebuilds=0;
     while(!quit&&!sys.quitRequested()){
@@ -280,6 +282,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                     case 'o':if(shutterControl){auto p=indoor.portal(shutterPortal);indoor.setOpen(shutterPortal,!p->open);
                         std::cout<<"SHUTTER "<<(indoor.portal(shutterPortal)->open?"OPEN":"CLOSED")<<'\n';}break;
                     case 't':reportTiming=!reportTiming;break;
+                    case '5':if(gameplay)debugHud=!debugHud;break;
                     case '6':if(gameplaySound&&audioGuard.active)soundSpace.mute(!soundSpace.muted());break;
                     case '7':if(gameplaySound&&audioGuard.active)gameSound.ambient(!gameSound.ambientEnabled());break;
                     case 'z':if(audioDiagnostic)soundSpace.mute(!soundSpace.muted());else if(particleDiagnostic||effectsScene)particleVisible=!particleVisible;break;
@@ -658,7 +661,8 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                 <<" resolution="<<config.width<<"x"<<config.height<<'\n';
         }
         std::fill(overlay.pixels.begin(),overlay.pixels.end(),uint8_t(0));
-        reluva::font::drawText(overlay,8,8,std::string(gameplaySound?"RETROGIVA M9.6 AUDIO FX | ":audioDiagnostic?"RETROGIVA M9.5 AUDIO | ":particleDiagnostic?"RETROGIVA M9.3 PARTICLES | ":effectsScene?"RETROGIVA M9.4 FX | ":gameplay?"RETROGIVA M9.2 | ":animated?"RETROGIVA M6.7 | ":walkMode?"RETROGIVA M5.8.1 | ":"RETROGIVA M4.8.1 | ")+std::to_string(fps)+" FPS | DRAWS "+std::to_string(draws.size()),{255,255,255});
+        if(!gameplay||debugHud||showNavigation){
+        reluva::font::drawText(overlay,8,8,std::string(gameplaySound?"RETROGIVA M9.7 AUDIO FX | ":audioDiagnostic?"RETROGIVA M9.5 AUDIO | ":particleDiagnostic?"RETROGIVA M9.3 PARTICLES | ":effectsScene?"RETROGIVA M9.4 FX | ":gameplay?"RETROGIVA M9.2 | ":animated?"RETROGIVA M6.7 | ":walkMode?"RETROGIVA M5.8.1 | ":"RETROGIVA M4.8.1 | ")+std::to_string(fps)+" FPS | DRAWS "+std::to_string(draws.size()),{255,255,255});
         reluva::font::drawText(overlay,8,21,std::string("M LIGHTMAPS ")+(lightmaps?"ON":"OFF")+" | G FOG "+(fog?"ON":"OFF")+" | C CULL "+(cull?"ON":"OFF"),{255,220,160});
         const auto *room=indoor.find(currentRoom);
         reluva::font::drawText(overlay,8,34,std::string("ROOM ")+(worldValid?(room?room->name:"OUTSIDE"):"INVALID WORLD") ,{255,220,160});
@@ -808,6 +812,37 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
         if(audioDiagnostic){reluva::font::drawText(overlay,8,112,"VOICES "+std::to_string(soundSpace.voices().size())+" / 32 | "+(soundSpace.muted()?"MUTED":"AUDIBLE"),{160,255,180});
             reluva::font::drawText(overlay,8,125,"Z MUTE | I LOOPS | L PING | 8 STRESS | R RESET",{160,255,180});}
         if(gameplaySound)reluva::font::drawText(overlay,8,333,std::string("AUDIO ")+(audioGuard.active?(soundSpace.muted()?"MUTED":"ON"):"UNAVAILABLE")+" | 6 MUTE | 7 AMBIENT",{160,255,180});
+        }
+        if(gameplay){
+            const auto* hp=health.find(entities->registry,actor);
+            if(hudPreviousHp>=0&&hp->current<hudPreviousHp)hudDamage=1;
+            else hudDamage=std::max(0.,hudDamage-dt/.35);
+            hudPreviousHp=hp->current;
+            if(!debugHud&&!showNavigation){
+                hud::State model;model.hp=hp->current;model.maxHp=hp->maximum;model.dead=hp->dead();model.complete=completed;model.damageFlash=hudDamage;
+                const auto& ws=weapon.state();model.loaded=ws.loaded;model.reserve=ws.reserve;model.capacity=weapon.config().capacity;
+                model.reloadLeft=ws.reloadLeft;model.reloadSeconds=weapon.config().reloadSeconds;
+                model.keys.assign(inventory.keys().begin(),inventory.keys().end());
+                model.muted=gameplaySound&&soundSpace.muted();model.audioUnavailable=gameplaySound&&!audioGuard.active;
+                auto playerRoom=indoor.locate(player.state().feet,world::noRoom);if(const auto* room=indoor.find(playerRoom))model.room=room->name;
+                size_t remaining=0;for(auto id:entities->registry.snapshot(game::EntityKind::enemy))if(health.canAct(entities->registry,id))++remaining;
+                if(entities->registry.find("finish_zone")){
+                    const auto* security=doors.find(entities->registry.find("security_gate"));
+                    if(integrated&&remaining)model.objective="DEFEAT AUTOMATA: "+std::to_string(remaining)+" REMAINING";
+                    else if(!inventory.has("red"))model.objective="FIND THE RED ACCESS KEY";
+                    else if(security&&security->locked)model.objective="UNLOCK SECURITY GATE";
+                    else model.objective="REACH THE CONTROL ROOM EXIT";
+                }else model.objective=remaining?"DEFEAT AUTOMATA: "+std::to_string(remaining)+" REMAINING":"EXPLORE THE FACILITY";
+                if(aimValid)model.aim=currentAim.preview.kind==game::HitKind::target?hud::Aim::target:currentAim.preview.kind==game::HitKind::world?hud::Aim::world:hud::Aim::clear;
+                if(interaction.entity){const auto* target=entities->registry.get(interaction.entity);const auto* door=doors.find(interaction.entity);
+                    if(target)model.prompt=std::string("E - ")+(door?(door->elevator?(door->openRequested?"LOWER":"RAISE"):door->locked?"LOCKED":door->openRequested?"CLOSE":"OPEN"):game::interactionVerb(target->spec.kind))+" "+target->spec.name;
+                }
+                if(now<feedbackUntil)model.feedback=interactionFeedback;
+                else if(now<weaponFeedbackUntil)model.feedback=weaponFeedback;
+                for(const auto& door:doors.states())if(door.blocked){model.feedback=door.elevator?"LIFT BLOCKED - CLEAR PATH":"DOOR BLOCKED - CLEAR PATH";break;}
+                if(!hud::draw(overlay,model)){std::cerr<<"HUD ERROR\n";return 1;}
+            }
+        }
         if(capture)r->captureNextFrame();
         auto presentStart=Clock::now();r->endFrame(&overlay);auto presentEnd=Clock::now();
         if(capture){

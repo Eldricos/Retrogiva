@@ -15,6 +15,7 @@
 #include "world/scene_lights.h"
 #include "viewer/scene_viewer.h"
 #include "viewer/avatar.h"
+#include "viewer/hud.h"
 #include "collision/collision_world.h"
 #include "collision/bvh.h"
 #include "collision/sweep.h"
@@ -27,6 +28,7 @@
 #include <cmath>
 int main(int argc,char **argv){
     const std::string_view cmd=argc>1?argv[1]:"";
+    if(argc==2&&cmd=="--validate-hud"){std::string error;if(!retrogiva::hud::validate(error)){std::cerr<<error<<'\n';return 1;}std::cout<<"HUD PASS layout=1 reticle=1 damage=1 reload=1 defeat=1 completion=1\n";return 0;}
     if(argc==2&&cmd=="--validate-spatial"){std::string error;if(!retrogiva::spatial::validate(error)){std::cerr<<error<<'\n';return 1;}std::cout<<"SPATIAL PASS pan=1 attenuation=1 pcm=1 lifecycle=1 capacity=1 reset=1\n";return 0;}
     if(argc==2&&cmd=="--validate-particles"){std::string error;if(!retrogiva::particles::validate(error)){std::cerr<<error<<'\n';return 1;}std::cout<<"PARTICLE PASS lifecycle=1 deterministic=1 capacity=1 sorting=1 batching=1 reset=1\n";return 0;}
     if(!((argc==3&&(cmd=="--validate-game-audio"||cmd=="--validate-audio-scene"||cmd=="--validate-effects"||cmd=="--validate-refined"||cmd=="--validate-integrated"||cmd=="--validate-behaviour"||cmd=="--inspect-navigation"||cmd=="--validate-navigation"||cmd=="--validate-enemy"||cmd=="--validate-combat"||cmd=="--validate-combined"||cmd=="--inspect-entities"||cmd=="--validate-weighted-avatar"||cmd=="--validate-avatar"||cmd=="--inspect-skin"||cmd=="--validate-glb"||cmd=="--inspect-world"||cmd=="--inspect-lightmaps"||cmd=="--inspect-lights"||cmd=="--inspect-spawn"||cmd=="--inspect-collision"))||(argc==6&&cmd=="--locate-room")||(argc==4&&cmd=="--connected-rooms")||(argc==9&&(cmd=="--visible-rooms"||cmd=="--collision-box"||cmd=="--collision-segment"))||(argc==10&&cmd=="--collision-ray")||(argc==10&&cmd=="--sweep-sphere")||(argc==13&&cmd=="--sweep-capsule")||(argc==9&&cmd=="--simulate-character"))){

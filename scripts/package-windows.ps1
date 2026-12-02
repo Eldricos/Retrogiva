@@ -70,6 +70,9 @@ if ($LASTEXITCODE -ne 0) { throw "Packaged audio scene failed" }
 Copy-Item "generated/game-audio-diagnostic.glb" "$dest/game-audio-diagnostic.glb"
 & "$dest/retrogiva-tool.exe" --validate-game-audio "$dest/game-audio-diagnostic.glb"
 if ($LASTEXITCODE -ne 0) { throw "Packaged gameplay audio failed" }
+& "$dest/retrogiva-tool.exe" --validate-hud
+if ($LASTEXITCODE -ne 0) { throw "Packaged HUD validation failed" }
+Copy-Item docs/HUD.md "$dest/HUD.md"
 Copy-Item docs/SPATIAL_AUDIO.md "$dest/SPATIAL_AUDIO.md"
 Copy-Item docs/PARTICLES.md "$dest/PARTICLES.md"
 Copy-Item docs/COMBAT.md "$dest/COMBAT.md"
