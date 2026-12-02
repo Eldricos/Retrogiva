@@ -3,6 +3,7 @@
 #include "viewer/avatar.h"
 #include "viewer/enemy.h"
 #include "graphics/particles.h"
+#include "game/effects.h"
 #include "navigation/navmesh.h"
 #include "navigation/follower.h"
 #include "game/interaction.h"
@@ -29,6 +30,8 @@ namespace retrogiva::viewer {
 int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::path& avatarPath,bool gameplay,bool particleDiagnostic){
     assets::StaticAsset a;std::string error;
     if(!load(path,a,error)){std::cerr<<error<<'\n';return 1;}
+    const bool effectsScene=gameplay&&std::any_of(a.scene.nodes.begin(),a.scene.nodes.end(),[](const auto& n){return n.active&&n.metadata.kind==assets::ObjectKind::particle_emitter;});
+    game::Effects effects;
     std::unique_ptr<game::EntityScene> entities;
     game::EntityId actor;
     game::Inventory inventory;
@@ -139,7 +142,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
     if(!r)return 1;
     particles::Pool particlePool(1024,42);
     particles::Renderer particleRenderer(*r);
-    if(particleDiagnostic&&!particleRenderer.init(particlePool.capacity(),error)){std::cerr<<"PARTICLE ERROR "<<error<<'\n';return 1;}
+    if((particleDiagnostic||effectsScene)&&!particleRenderer.init(particlePool.capacity(),error)){std::cerr<<"PARTICLE ERROR "<<error<<'\n';return 1;}
     Resources res(*r);
     if(!res.upload(a,error)){std::cerr<<error<<'\n';return 1;}
     std::cout<<"SCENE PASS GPU="<<r->deviceName()<<" meshes="<<res.meshCount()<<" textures="<<res.textureCount()<<" primitives="<<res.instances()<<" objects="<<a.scene.objects.size()<<'\n';
@@ -173,6 +176,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
         auto feet=cam.home;feet[1]-=1.6f;
         boom={};followState={};followResult={};movement={};cameraResult={};interaction={};useRequested=false;interactionFeedback.clear();
         completed=false;aimValid=false;shoulderClear=false;
+        if(effectsScene){if(!effects.reset(a.scene,error))return false;particleEmit=true;particleVisible=true;}
         fireRequested=reloadRequested=false;weaponFeedback.clear();weaponFeedbackUntil=0;
         if(gameplay){health.reset(entities->registry);combat.reset();if(!weapon.reset(entities->registry))return false;}
         for(size_t i=0;i<enemies.size();++i){
@@ -243,8 +247,8 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                     case 'o':if(shutterControl){auto p=indoor.portal(shutterPortal);indoor.setOpen(shutterPortal,!p->open);
                         std::cout<<"SHUTTER "<<(indoor.portal(shutterPortal)->open?"OPEN":"CLOSED")<<'\n';}break;
                     case 't':reportTiming=!reportTiming;break;
-                    case 'z':if(particleDiagnostic)particleVisible=!particleVisible;break;
-                    case 'i':if(particleDiagnostic){particleEmit=!particleEmit;particlePool.enable(steamId,particleEmit);particlePool.enable(glowId,particleEmit);}break;
+                    case 'z':if(particleDiagnostic||effectsScene)particleVisible=!particleVisible;break;
+                    case 'i':if(particleDiagnostic){particleEmit=!particleEmit;particlePool.enable(steamId,particleEmit);particlePool.enable(glowId,particleEmit);}else if(effectsScene){particleEmit=!particleEmit;if(!effects.enableEmitters(particleEmit))return 1;}break;
                     case 'l':if(particleDiagnostic)particleBurst=true;break;
                     case '8':if(particleDiagnostic)particleStress=true;break;
                     case 'y':if(gameplay)showNavigation=!showNavigation;break;
@@ -403,6 +407,11 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                         <<" dir="<<shot.aim.direction[0]<<","<<shot.aim.direction[1]<<","<<shot.aim.direction[2]<<'\n';
                     game::CombatEvent hit;
                     if(!combat.resolve(entities->registry,health,shot,hit,collisionTree))return 1;
+                    if(effectsScene){
+                        game::Position feet{};
+                        if(hit.hit.kind==game::HitKind::target)feet=entities->registry.get(hit.hit.target)->spec.transform.position;
+                        if(!effects.shot(hit,feet)){std::cerr<<"FX shot rejected\n";return 1;}
+                    }
                     weaponFeedback=std::string("HIT ")+game::hitName(hit.hit.kind);
                     std::cout<<"COMBAT seq="<<shot.sequence<<" result="<<game::hitName(hit.hit.kind)<<" distance="<<hit.hit.distance;
                     if(hit.hit.kind==game::HitKind::target){
@@ -443,6 +452,10 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                 if(prior!=enemy.brain.state())std::cout<<"AI_EVENT id="<<name<<" state="<<game::brainName(enemy.brain.state())<<'\n';
                 walking=enemy.brain.follower().walking()||(enemy.brain.follower().status()==navigation::RouteStatus::following&&enemy.motion.state()==EnemyMotionState::walk&&dt<collision::characterTick);
                 if(result.attacked){
+                    if(effectsScene){
+                        auto from=enemy.brain.follower().state().feet,to=player.state().feet;from[1]+=1.45f;to[1]+=1.2f;
+                        if(!effects.enemyPulse(from,to))return 1;
+                    }
                     std::cout<<"AI_PULSE id="<<name<<" hp="<<result.damage.before<<"->"<<result.damage.after<<" result="<<game::healthResultName(result.damage.result)<<'\n';
                     weaponFeedback="ENEMY PULSE - HP "+std::to_string(result.damage.after);weaponFeedbackUntil=now+650;
                     if(result.damage.result==game::HealthResult::killed){
@@ -525,6 +538,12 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
             if(particleVisible&&!particleRenderer.update(particlePool.live(),view.eye,view.forward(),draws,error)){std::cerr<<"PARTICLE ERROR "<<error<<'\n';return 1;}
             particleDraws=draws.size()-old;
         }
+        if(effectsScene){
+            if(!effects.advance(dt))return 1;
+            auto old=draws.size();
+            if(particleVisible&&!particleRenderer.update(effects.pool().live(),view.eye,view.forward(),draws,error)){std::cerr<<"FX ERROR "<<error<<'\n';return 1;}
+            particleDraws=draws.size()-old;
+        }
         auto queueEnd=Clock::now();
         r->beginFrame(vp,view.eye,{24,29,35});
         for(const auto &draw:draws)r->draw(draw);
@@ -572,6 +591,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
             mechanismSum=0;mechanismSamples=0;lastRebuilds=doors.rebuildCount();
             if(reportTiming&&gameplay)for(const auto& door:doors.states())std::cout<<(door.elevator?"LIFT_STATE id=":"DOOR_STATE id=")<<entities->registry.get(door.entity)->spec.name<<" fraction="<<door.fraction<<" requested="<<door.openRequested<<" blocked="<<door.blocked<<" carrying="<<door.carrying<<" locked="<<door.locked<<'\n';
             if(reportTiming&&animated)std::cout<<"ANIM state="<<motionName(avatarMotion.motion())<<" time="<<avatarMotion.animation().playback().time<<" blend="<<avatarMotion.animation().blendWeight()<<" speed="<<avatarMotion.speed()<<" yaw="<<avatarMotion.yaw()<<" visible="<<showAvatar<<'\n';
+            if(reportTiming&&effectsScene){const auto& p=effects.pool().stats();const auto& e=effects.stats();std::cout<<"FX_STATE live="<<effects.pool().live().size()<<" capacity="<<effects.pool().capacity()<<" emitters="<<effects.emitters()<<" shots="<<e.shots<<" world="<<e.world<<" targets="<<e.targets<<" misses="<<e.misses<<" enemyPulses="<<e.enemyPulses<<" deaths="<<e.deaths<<" dropped="<<p.dropped<<" draws="<<particleDraws<<'\n';}
             if(reportTiming&&particleDiagnostic){const auto& p=particlePool.stats();std::cout<<"PARTICLE_STATE live="<<particlePool.live().size()<<" capacity="<<particlePool.capacity()<<" spawned="<<p.spawned<<" expired="<<p.expired<<" dropped="<<p.dropped<<" ticks="<<p.ticks<<" draws="<<particleDraws<<'\n';}
             if(reportTiming)std::cout<<std::fixed<<std::setprecision(3)<<"SCENE_TIMING fps="<<fps<<" frameMs="<<frameMs<<" queueMs="<<queueMs
                 <<" endFrameMs="<<presentMs<<" nodes="<<visibleNodes<<" draws="<<draws.size()<<" rooms="<<(vis.unrestricted?indoor.rooms.size():vis.rooms.size())
@@ -581,7 +601,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                 <<" resolution="<<config.width<<"x"<<config.height<<'\n';
         }
         std::fill(overlay.pixels.begin(),overlay.pixels.end(),uint8_t(0));
-        reluva::font::drawText(overlay,8,8,std::string(particleDiagnostic?"RETROGIVA M9.3 PARTICLES | ":gameplay?"RETROGIVA M9.2 | ":animated?"RETROGIVA M6.7 | ":walkMode?"RETROGIVA M5.8.1 | ":"RETROGIVA M4.8.1 | ")+std::to_string(fps)+" FPS | DRAWS "+std::to_string(draws.size()),{255,255,255});
+        reluva::font::drawText(overlay,8,8,std::string(particleDiagnostic?"RETROGIVA M9.3 PARTICLES | ":effectsScene?"RETROGIVA M9.4 FX | ":gameplay?"RETROGIVA M9.2 | ":animated?"RETROGIVA M6.7 | ":walkMode?"RETROGIVA M5.8.1 | ":"RETROGIVA M4.8.1 | ")+std::to_string(fps)+" FPS | DRAWS "+std::to_string(draws.size()),{255,255,255});
         reluva::font::drawText(overlay,8,21,std::string("M LIGHTMAPS ")+(lightmaps?"ON":"OFF")+" | G FOG "+(fog?"ON":"OFF")+" | C CULL "+(cull?"ON":"OFF"),{255,220,160});
         const auto *room=indoor.find(currentRoom);
         reluva::font::drawText(overlay,8,34,std::string("ROOM ")+(worldValid?(room?room->name:"OUTSIDE"):"INVALID WORLD") ,{255,220,160});
@@ -727,6 +747,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
             reluva::font::drawText(overlay,8,112,"PARTICLES "+std::to_string(particlePool.live().size())+" / "+std::to_string(particlePool.capacity())+" | BATCHES "+std::to_string(particleDraws),{160,255,180});
             reluva::font::drawText(overlay,8,125,"Z SHOW | I EMIT | L BURST | 8 STRESS | R RESET",{160,255,180});
         }
+        if(effectsScene)reluva::font::drawText(overlay,8,320,"FX "+std::to_string(effects.pool().live().size())+" / 1024 | Z SHOW | I EMIT",{160,255,180});
         if(capture)r->captureNextFrame();
         auto presentStart=Clock::now();r->endFrame(&overlay);auto presentEnd=Clock::now();
         if(capture){

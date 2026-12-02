@@ -6,10 +6,10 @@ import struct
 import math
 
 KINDS = ("render", "room", "portal", "collision", "player_spawn", "enemy_spawn",
-         "door", "keycard_reader", "trigger", "pickup", "navigation", "audio_emitter", "point_light", "elevator")
+         "door", "keycard_reader", "trigger", "pickup", "navigation", "audio_emitter", "point_light", "elevator", "particle_emitter")
 MESH = {"render", "room", "portal", "collision", "door", "trigger", "navigation", "elevator"}
 VISIBLE = {"render", "door", "keycard_reader", "pickup", "elevator"}
-RESOURCE = {"enemy_spawn", "pickup", "audio_emitter"}
+RESOURCE = {"enemy_spawn", "pickup", "audio_emitter", "particle_emitter"}
 FIELDS = ("rg_version", "rg_kind", "rg_id", "rg_room", "rg_room_to", "rg_target",
           "rg_key", "rg_resource", "rg_visible")
 TRIGGER_FIELDS = ("rg_trigger_mode", "rg_trigger_action")
@@ -73,6 +73,8 @@ def validate(records):
                     err(f"invalid {field}")
             if p.get("rg_light_motion","steady") not in ("steady","flicker","pulse"): err("invalid light motion")
         elif set(p)&set(LIGHT_FIELDS): err("light properties require point_light")
+        if kind == "particle_emitter" and (mesh or p.get("rg_visible",0) or p.get("rg_resource") not in ("steam","motes")):
+            err("particle emitter requires invisible nonmesh helper and steam/motes preset")
         if kind in MESH and not mesh:
             err("kind requires mesh")
         if kind == "portal":

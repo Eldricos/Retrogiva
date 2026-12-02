@@ -120,6 +120,11 @@ jobs:
         with:
           name: retrogiva-m9-refined
           path: generated
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: runner.os == 'Windows' && matrix.config == 'Release' && matrix.headless == 'OFF' && github.event_name != 'pull_request'
+        with:
+          name: retrogiva-m9-effects
+          path: generated
       - name: Prepare Windows candidate and check Defender if available
         if: runner.os == 'Windows' && matrix.config == 'Release' && matrix.headless == 'OFF' && github.event_name != 'pull_request'
         shell: pwsh
@@ -379,6 +384,22 @@ jobs:
             generated/automaton-refined.glb
             generated/automaton-refined.blend
             generated/refined-report.txt
+          if-no-files-found: error
+      - name: Generate and validate gameplay particle effects
+        shell: bash
+        run: |
+          set -euo pipefail
+          blender --background --factory-startup --python-exit-code 1 --python tools/blender/generate_effects_diagnostic.py -- generated/effects-diagnostic.glb
+          exporter-build/retrogiva-tool --validate-effects generated/effects-diagnostic.glb | tee generated/effects-report.txt
+          grep -Fx 'EFFECTS PASS emitters=1 world=1 target=1 miss=1 enemy=1 death=1 duplicate=1 capacity=1 reset=1' generated/effects-report.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: github.event_name != 'pull_request'
+        with:
+          name: retrogiva-m9-effects
+          path: |
+            generated/effects-diagnostic.glb
+            generated/effects-diagnostic.blend
+            generated/effects-report.txt
           if-no-files-found: error
       - name: Verify tessellated diagnostic surfaces
         run: |

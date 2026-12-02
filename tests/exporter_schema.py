@@ -64,6 +64,12 @@ class Tests(unittest.TestCase):
         for value in (0,-1,1001,True,float("nan")):
             self.assertTrue(schema.validate([("lamp",False,dict(light,rg_light_radius=value))]))
         self.assertTrue(schema.validate([("lamp",False,dict(light,rg_light_motion="unknown"))]))
+    def test_particle_emitter(self):
+        p=props("particle_emitter","vent",rg_resource="steam")
+        self.assertEqual(schema.validate([("vent",False,p)]),[])
+        self.assertTrue(schema.validate([("vent",True,p)]))
+        self.assertTrue(schema.validate([("vent",False,dict(p,rg_visible=1))]))
+        self.assertTrue(schema.validate([("vent",False,dict(p,rg_resource="unknown"))]))
     def test_glb(self):
         doc = {"asset":{"version":"2.0"}}
         raw = json.dumps(doc).encode()

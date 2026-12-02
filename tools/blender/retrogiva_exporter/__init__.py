@@ -22,6 +22,8 @@ def preflight(context):
     for o in context.scene.objects:
         if o.get("rg_kind")=="point_light" and o.type!="EMPTY":
             errors.append(f"{o.name}: point light must be an Empty")
+        if o.get("rg_kind")=="particle_emitter" and o.type!="EMPTY":
+            errors.append(f"{o.name}: particle emitter must be an Empty")
         if o.type == "ARMATURE" or (o.type == "MESH" and o.data.shape_keys):
             errors.append(f"{o.name}: static geometry only")
         if o.type == "MESH":
@@ -56,6 +58,7 @@ class RG_OT_tag(bpy.types.Operator):
             if key not in allowed and key in o: del o[key]
         o["rg_version"], o["rg_kind"], o["rg_id"] = 1, self.kind, ident
         o["rg_visible"] = int(self.kind in schema.VISIBLE)
+        if self.kind=="particle_emitter" and o.get("rg_resource") not in ("steam","motes"): o["rg_resource"]="steam"
         if self.kind=="point_light":
             for key,value in schema.LIGHT_DEFAULTS.items():
                 if key not in o: o[key]=value

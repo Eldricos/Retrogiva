@@ -119,3 +119,6 @@ Use scanned retrogiva-m8-windows-x64. Run `./retrogiva-tool.exe --validate-refin
 
 ## M9.3 particles
 See PARTICLES.md. Run native --validate-particles and graphical --particles crossroom-diagnostic.glb. Z visibility, I continuous emission, L burst, 8 capacity stress, R deterministic reset, T telemetry. Verify depth occlusion, camera-facing sprites, lifetime, both blend modes, <=2 particle draws, bounded capacity and normal regression scenes.
+
+## M9.4 gameplay effects
+Use final scanned retrogiva-m8-windows-x64. Run `./retrogiva-tool.exe --validate-effects effects-diagnostic.glb` and `./retrogiva.exe --gameplay effects-diagnostic.glb blender-avatar.glb`. Shoot closed gate, open gate, shoot automaton, observe enemy cue and death burst. Aim into empty space if available; native miss test covers enclosed scenes. Z hide, I ambient emission, R reset, T FX_STATE/SCENE_TIMING. Check counters only increment on accepted events, max 1024 and two draws, no gameplay changes. Regression M9.3 and M9.2. Do not bypass warnings.

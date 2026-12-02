@@ -6,6 +6,7 @@
 #include "tools/validate_combat.h"
 #include "tools/validate_enemy.h"
 #include "graphics/particles.h"
+#include "game/effects.h"
 #include "tools/validate_refined.h"
 #include "tools/validate_behaviour.h"
 #include "tools/validate_navigation.h"
@@ -25,8 +26,8 @@
 int main(int argc,char **argv){
     const std::string_view cmd=argc>1?argv[1]:"";
     if(argc==2&&cmd=="--validate-particles"){std::string error;if(!retrogiva::particles::validate(error)){std::cerr<<error<<'\n';return 1;}std::cout<<"PARTICLE PASS lifecycle=1 deterministic=1 capacity=1 sorting=1 batching=1 reset=1\n";return 0;}
-    if(!((argc==3&&(cmd=="--validate-refined"||cmd=="--validate-integrated"||cmd=="--validate-behaviour"||cmd=="--inspect-navigation"||cmd=="--validate-navigation"||cmd=="--validate-enemy"||cmd=="--validate-combat"||cmd=="--validate-combined"||cmd=="--inspect-entities"||cmd=="--validate-weighted-avatar"||cmd=="--validate-avatar"||cmd=="--inspect-skin"||cmd=="--validate-glb"||cmd=="--inspect-world"||cmd=="--inspect-lightmaps"||cmd=="--inspect-lights"||cmd=="--inspect-spawn"||cmd=="--inspect-collision"))||(argc==6&&cmd=="--locate-room")||(argc==4&&cmd=="--connected-rooms")||(argc==9&&(cmd=="--visible-rooms"||cmd=="--collision-box"||cmd=="--collision-segment"))||(argc==10&&cmd=="--collision-ray")||(argc==10&&cmd=="--sweep-sphere")||(argc==13&&cmd=="--sweep-capsule")||(argc==9&&cmd=="--simulate-character"))){
-        std::cerr<<"Usage: retrogiva-tool [--validate-refined|--validate-integrated|--validate-behaviour|--inspect-navigation|--validate-navigation|--validate-enemy|--validate-combat|--validate-combined|--inspect-entities|--validate-weighted-avatar|--validate-avatar|--inspect-skin|--validate-glb|--inspect-world|--inspect-lightmaps|--inspect-lights|--inspect-spawn|--inspect-collision] file.glb or --locate-room file.glb x y z or --connected-rooms file.glb room_id or --visible-rooms file.glb x y z dx dy dz or --collision-box file.glb minx miny minz maxx maxy maxz or --collision-segment file.glb ax ay az bx by bz or --collision-ray file.glb x y z dx dy dz distance or --sweep-sphere file.glb x y z radius dx dy dz or --sweep-capsule file.glb ax ay az bx by bz radius dx dy dz or --simulate-character file.glb x y z inputX inputZ ticks\n";return 2;
+    if(!((argc==3&&(cmd=="--validate-effects"||cmd=="--validate-refined"||cmd=="--validate-integrated"||cmd=="--validate-behaviour"||cmd=="--inspect-navigation"||cmd=="--validate-navigation"||cmd=="--validate-enemy"||cmd=="--validate-combat"||cmd=="--validate-combined"||cmd=="--inspect-entities"||cmd=="--validate-weighted-avatar"||cmd=="--validate-avatar"||cmd=="--inspect-skin"||cmd=="--validate-glb"||cmd=="--inspect-world"||cmd=="--inspect-lightmaps"||cmd=="--inspect-lights"||cmd=="--inspect-spawn"||cmd=="--inspect-collision"))||(argc==6&&cmd=="--locate-room")||(argc==4&&cmd=="--connected-rooms")||(argc==9&&(cmd=="--visible-rooms"||cmd=="--collision-box"||cmd=="--collision-segment"))||(argc==10&&cmd=="--collision-ray")||(argc==10&&cmd=="--sweep-sphere")||(argc==13&&cmd=="--sweep-capsule")||(argc==9&&cmd=="--simulate-character"))){
+        std::cerr<<"Usage: retrogiva-tool [--validate-effects|--validate-refined|--validate-integrated|--validate-behaviour|--inspect-navigation|--validate-navigation|--validate-enemy|--validate-combat|--validate-combined|--inspect-entities|--validate-weighted-avatar|--validate-avatar|--inspect-skin|--validate-glb|--inspect-world|--inspect-lightmaps|--inspect-lights|--inspect-spawn|--inspect-collision] file.glb or --locate-room file.glb x y z or --connected-rooms file.glb room_id or --visible-rooms file.glb x y z dx dy dz or --collision-box file.glb minx miny minz maxx maxy maxz or --collision-segment file.glb ax ay az bx by bz or --collision-ray file.glb x y z dx dy dz distance or --sweep-sphere file.glb x y z radius dx dy dz or --sweep-capsule file.glb ax ay az bx by bz radius dx dy dz or --simulate-character file.glb x y z inputX inputZ ticks\n";return 2;
     }
     std::ifstream in(std::filesystem::path(argv[2]),std::ios::binary|std::ios::ate);
     if(!in){std::cerr<<"Cannot open asset\n";return 1;}
@@ -104,6 +105,7 @@ int main(int argc,char **argv){
         return 0;
     }
     if(!retrogiva::assets::importStaticAsset(bytes,asset,error)){std::cerr<<error<<'\n';return 1;}
+    if(cmd=="--validate-effects"){if(!retrogiva::game::validateEffects(asset.scene,error)){std::cerr<<error<<'\n';return 1;}std::cout<<"EFFECTS PASS emitters=1 world=1 target=1 miss=1 enemy=1 death=1 duplicate=1 capacity=1 reset=1\n";return 0;}
     if(cmd=="--validate-refined"){if(!retrogiva::tools::validateRefined(asset.scene,std::filesystem::path(argv[2]).parent_path()/"automaton-refined.glb",error)){std::cerr<<error<<'\n';return 1;}return 0;}
     if(cmd=="--validate-behaviour"){if(!retrogiva::tools::validateBehaviour(asset.scene,error)){std::cerr<<error<<'\n';return 1;}return 0;}
     if(cmd=="--inspect-navigation"||cmd=="--validate-navigation"){if(!retrogiva::tools::inspectNavigation(asset.scene,cmd=="--validate-navigation",error)){std::cerr<<error<<'\n';return 1;}return 0;}

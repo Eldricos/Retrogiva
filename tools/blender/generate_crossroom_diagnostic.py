@@ -4,7 +4,7 @@ import bpy,sys,math
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from generate_diagnostic import rg,tag,cube,mat
-def generate(dest,refined=False):
+def generate(dest,refined=False,effects=False):
     bpy.ops.object.select_all(action="SELECT");bpy.ops.object.delete(use_global=False)
     dest.parent.mkdir(parents=True,exist_ok=True)
     floor=mat("CrossFloor",(.18,.25,.28),emission=True)
@@ -36,6 +36,12 @@ def generate(dest,refined=False):
     bpy.ops.object.empty_add(location=(0,3,.002))
     tag(bpy.context.object,"enemy_spawn",("ai_automaton_refined_cross" if refined else "ai_automaton_cross"),"cross_b")["rg_resource"]="automaton"
     bpy.ops.object.empty_add(location=(0,-2,1.602));tag(bpy.context.object,"player_spawn","spawn","cross_a")
+    if effects:
+        for name,pos,room,preset in [
+            ("steam_vent",(-1.8,-1.4,.35),"cross_a","steam"),
+            ("ambient_motes",(1.8,2,1.0),"cross_b","motes")]:
+            bpy.ops.object.empty_add(location=pos)
+            tag(bpy.context.object,"particle_emitter",name,room)["rg_resource"]=preset
     errors=rg.preflight(bpy.context)
     if errors:raise RuntimeError("; ".join(errors))
     if "FINISHED" not in bpy.ops.retrogiva.export_glb(filepath=str(dest)):raise RuntimeError("Cross-room export failed")

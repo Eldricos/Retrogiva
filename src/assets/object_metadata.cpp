@@ -56,11 +56,11 @@ struct Json {
     bool done(){ws();return p==s.size();}
 };
 using K=ObjectKind;
-constexpr std::array<std::pair<std::string_view,K>,14> kinds{{
+constexpr std::array<std::pair<std::string_view,K>,15> kinds{{
     {"render",K::render},{"room",K::room},{"portal",K::portal},{"collision",K::collision},
     {"player_spawn",K::player_spawn},{"enemy_spawn",K::enemy_spawn},{"door",K::door},
     {"keycard_reader",K::keycard_reader},{"trigger",K::trigger},{"pickup",K::pickup},
-    {"navigation",K::navigation},{"audio_emitter",K::audio_emitter},{"point_light",K::point_light},{"elevator",K::elevator}}};
+    {"navigation",K::navigation},{"audio_emitter",K::audio_emitter},{"point_light",K::point_light},{"elevator",K::elevator},{"particle_emitter",K::particle_emitter}}};
 bool identifier(std::string_view s){
     if(s.empty()||s.size()>128)return false;
     for(unsigned char c:s)if(!((c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='_'||c=='-'||c=='.'))return false;
@@ -168,8 +168,9 @@ bool parseObjectMetadata(std::string_view json,ObjectMetadata &out,std::string &
     if(m.kind!=K::portal&&!m.roomTo.empty())return fail("rg_room_to is portal-only");
     if(m.kind==K::keycard_reader&&(m.target.empty()||m.key.empty()))return fail("Reader requires target door and key");
     if(m.kind!=K::keycard_reader&&m.kind!=K::door&&!m.key.empty())return fail("rg_key is door/reader-only");
+    if(m.kind==K::particle_emitter&&(m.visible||(m.resource!="steam"&&m.resource!="motes")))return fail("Invalid particle emitter preset or visibility");
     if((m.kind==K::enemy_spawn||m.kind==K::pickup||m.kind==K::audio_emitter)&&m.resource.empty())return fail("Object requires resource identifier");
-    if(!m.resource.empty()&&m.kind!=K::enemy_spawn&&m.kind!=K::pickup&&m.kind!=K::audio_emitter)return fail("Unexpected resource identifier");
+    if(!m.resource.empty()&&m.kind!=K::enemy_spawn&&m.kind!=K::pickup&&m.kind!=K::audio_emitter&&m.kind!=K::particle_emitter)return fail("Unexpected resource identifier");
     if(!m.target.empty()&&m.kind!=K::keycard_reader&&m.kind!=K::trigger)return fail("Unexpected target reference");
     out=std::move(m);return true;
 }
@@ -183,6 +184,7 @@ bool resolveObjectMetadata(StaticScene &s,std::string &error){
         if(m.version){
             if(!ids.emplace(m.id,k).second)return fail(k,"Duplicate active object ID");
             if(meshRequired(m.kind)&&n.mesh<0)return fail(k,"Object kind requires mesh geometry");
+            if(m.kind==K::particle_emitter&&n.mesh>=0)return fail(k,"Particle emitter requires nonmesh helper");
             if(m.kind==K::point_light&&n.mesh>=0)return fail(k,"Point light requires nonmesh helper");
             s.objects.push_back(k);
         }
