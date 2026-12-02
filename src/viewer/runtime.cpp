@@ -35,13 +35,6 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
     game::PulseWeapon weapon;
     game::Combat combat;
     navigation::NavMesh nav;
-    auto syncNavigation=[&](){
-        for(auto node:nav.doorNodes()){
-            bool open=false;
-            for(const auto& door:doors.states())if(door.node==node&&!door.elevator){open=door.fraction>=.99&&door.openRequested&&!door.locked;break;}
-            nav.setDoor(node,open);
-        }
-    };
     if(gameplay){
         if(!nav.build(a.scene,error)){std::cerr<<"NAVIGATION ERROR "<<error<<'\n';return 1;}
         std::cout<<"NAVIGATION PASS sources="<<nav.sources()<<" triangles="<<nav.triangles().size()<<" links="<<nav.links()<<" components="<<nav.components()<<'\n';
@@ -103,6 +96,13 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
     if(!worldValid)std::cerr<<"WORLD WARNING "<<error<<" (unrestricted rendering)\n";
     collision::Bvh collisionTree;
     game::Doors doors;
+    auto syncNavigation=[&](){
+        for(auto node:nav.doorNodes()){
+            bool open=false;
+            for(const auto& door:doors.states())if(door.node==node&&!door.elevator){open=door.fraction>=.99&&door.openRequested&&!door.locked;break;}
+            nav.setDoor(node,open);
+        }
+    };
     game::Triggers triggers;
     std::vector<game::TriggerEvent> triggerEvents;
     game::InteractionConfig interactionConfig;
