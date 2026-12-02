@@ -58,3 +58,6 @@ Owner reports 24/24 hardware checks PASS and INTEGRATED PASS rooms=6 enemies=2 e
 
 ## M8.9 final acceptance
 Pending final package, native/GPU validation, extended integrated gameplay, active-AI timing evidence and legacy smoke. See M8_ACCEPTANCE.md. No runtime changes in this preparation revision.
+
+## M8.9 final acceptance — complete
+Owner reports C1–C9 PASS. Acceptance build 8cedadd, run 46769122822 all 11 jobs successful, 38 scanned files, zero infected. Final 67 timing intervals at 640x480 show 143–145 FPS and frameMs 6.944–6.954 including active pursuit/combat, mechanisms and visibility comparisons. See M8_ACCEPTANCE.md for phase breakdown, evidence boundaries and known limitations. M8 accepted; M9 follows. Room-local/off-mesh pursuit and rapid attack/pursuit boundary transitions are proposed M9 improvements.

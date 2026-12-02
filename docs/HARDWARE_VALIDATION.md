@@ -108,3 +108,5 @@ Use final scanned retrogiva-m8-windows-x64. Run `./retrogiva-tool.exe --validate
 
 ## M8.9 final acceptance
 See M8_ACCEPTANCE.md for consolidated evidence and final C1–C9 checklist. Use only final scanned retrogiva-m8-windows-x64 from the successful M8.9 run. Verify commit/provenance and all manifest hashes, native validators and both GPU verifiers. Three integrated completions/reset, separate enemy-caused death/reset, at least five minutes stability, both cameras/toggles, active and defeated AI timing samples, previous gameplay and legacy smoke. Do not bypass security warnings. No repeat of all 143 earlier checks required.
+
+M8 final acceptance complete on acceptance revision 8cedadd; see M8_ACCEPTANCE.md. Owner C1–C9 PASS; no retest required for documentation-only closure. M9 follows.

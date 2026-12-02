@@ -1,4 +1,4 @@
-# M8.9 — Combat, navigation and AI final acceptance (pending)
+# M8.9 — Combat, navigation and AI final acceptance (accepted)
 
 Use only the final retrogiva-m8-windows-x64 artifact from a successful package-security job. Do not use candidate-UNVALIDATED or bypass security warnings. Executables are unsigned development builds. This gate consolidates M8, rather than repeating every earlier individual test.
 
@@ -105,16 +105,36 @@ Brief smoke only: load, basic movement/interaction, relevant behaviour and reset
 
 | ID | Acceptance | Status |
 |---|---|---|
-| C1 | Final package provenance, manifest and security evidence | PENDING |
-| C2 | Native M8 and combined/weighted avatar regression validators | PENDING |
-| C3 | Static and skin GPU verifiers | PENDING |
-| C4 | Three integrated objective completions and full resets | PENDING |
-| C5 | Enemy-caused player death, action suppression and reset | PENDING |
-| C6 | Both cameras, crosshair, visibility/lighting and navigation toggles | PENDING |
-| C7 | Five-minute stability, no persistent stalls or crashes | PENDING |
-| C8 | Active and defeated enemy, mechanism and visibility timing evidence | PENDING |
-| C9 | Previous gameplay and legacy mode smoke | PENDING |
+| C1 | Final package provenance, manifest and security evidence | PASS |
+| C2 | Native M8 and combined/weighted avatar regression validators | PASS |
+| C3 | Static and skin GPU verifiers | PASS |
+| C4 | Three integrated objective completions and full resets | PASS |
+| C5 | Enemy-caused player death, action suppression and reset | PASS |
+| C6 | Both cameras, crosshair, visibility/lighting and navigation toggles | PASS |
+| C7 | Five-minute stability, no persistent stalls or crashes | PASS |
+| C8 | Active and defeated enemy, mechanism and visibility timing evidence | PASS |
+| C9 | Previous gameplay and legacy mode smoke | PASS |
 
 ## Scope and deferred work
 
-M9 proposed: connect room navigation with door-dependent links, improve unreachable-target behaviour, attack animation/FX, spatial audio, HUD, save/load and playable vertical slice. M10: resource sharing, navigation queries, BVH rebuild scaling, profiling and production readiness. No dynamic links, actor-to-actor avoidance or physical actor obstruction, automatic nav generation, funnel smoothing, enemy elevator traversal, hearing/factions, attack animation or audio yet. M8.9 changes documentation and package contents only; no gameplay source changes. Do not mark complete until final owner results and successful final CI/security evidence are reviewed.
+M9 proposed: connect room navigation with door-dependent links, improve unreachable-target behaviour, attack animation/FX, spatial audio, HUD, save/load and playable vertical slice. M10: resource sharing, navigation queries, BVH rebuild scaling, profiling and production readiness. No dynamic links, actor-to-actor avoidance or physical actor obstruction, automatic nav generation, funnel smoothing, enemy elevator traversal, hearing/factions, attack animation or audio yet. M8.9 changes documentation and package contents only; no gameplay source changes. Final owner results and successful final CI/security evidence reviewed below.
+
+## Final evidence — 2026-12-01 (owner local date)
+Acceptance preparation revision 8cedadd91aadc95b1385c99093b28952c1c3316d, GitHub Actions run 46769122822 independently verified all 11 jobs successful, including Blender exporter, shaders, eight Windows/Linux Debug/Release headless ON/OFF builds and package-security. ClamAV scanned 38 files, zero infected; PACKAGE_SECURITY PASS executable SHA256 4cbbda0a33446a500dec286b9888e587e2f5043f2e48927e3c0bf34f63a449a0. Owner reports C1–C9 PASS, including package identity/checksums/security, native and GPU validators, three complete objectives/reset, enemy-caused death/action suppression/reset, both cameras and toggles, at least five minutes stability, performance evidence and legacy smoke. Local exact commit/manifest count, local security report contents, exact native/GPU output and current GPU/driver not separately supplied; accepted owner checklist together with independently verified CI. Previous M7 hardware was RTX 2080 Vulkan but not independently re-established in M8.9. The new trace contains no objective completion markers; the three completions are owner-reported, not counted from the trace. Unsigned development build; manifest not signature and scan not guarantee of safety.
+
+Owner trace: 1519 lines, 67 SCENE_TIMING and 67 MECHANISM_TIMING intervals, all 640x480 lights/maps on, observed 143–145 FPS, frameMs 6.944–6.954 (mean 6.949731), queueMs .372–.542 (mean .449821), endFrameMs 4.034–4.490 (mean 4.345179), mechanism meanMs .006–.382 (mean .041448), 624 collision triangles and up to 144 rebuilds per interval. Unweighted means of interval reports, not per-frame percentiles. Phase labels are supplied by owner, not a controlled benchmark; combat section includes pursuit, attacks, one defeated enemy, and final defeat. Sampled phases:
+
+| Phase | Intervals | frameMs mean | queueMs mean | mechanism meanMs range |
+|---|---:|---:|---:|---:|
+| Both alive idle | 5 | 6.949600 | .516600 | .007–.008 |
+| Pursuit | 3 | 6.950667 | .411333 | .006–.194 |
+| Combat sequence | 23 | 6.949478 | .429783 | .006–.135 |
+| Both defeated stationary | 5 | 6.950600 | .468200 | .006–.007 |
+| Ordinary walking | 14 | 6.949571 | .457500 | .006–.007 |
+| Occupied lift | 5 | 6.949800 | .438600 | .224–.382 |
+| Visibility off matched view | 6 | 6.950500 | .458167 | .007 |
+| Visibility on matched view | 6 | 6.949167 | .458000 | .007 |
+
+No sustained change in sampled frame pacing during pursuit/combat. No inference of isolated AI cost, uncapped throughput, GPU time, memory behaviour or frame percentiles. Draws differ with camera/animation: 362 idle, 358 pursuit, 259–362 combat, 263 defeated; draw-count change is not an AI-only cost measure. Matched spawn view after reset: visibility off/on 99/98 nodes, 263/260 draws, six rooms both, queue mean essentially identical; only ~1.1% draw reduction, no demonstrated speedup. Retain conservative visibility semantics for now, revisit selective visibility and resource sharing M10. Different idle sections show 362 vs 263 draws even with both alive; not enough evidence to attribute cause, investigate with per-pass/per-instance draw diagnostics rather than assume death removes all draws. Occupied lift trace confirms carrying=1, grounded=1, sampled feet heights .267–2.151, no player blocked/stuck, peak reported interval mean mechanism .382ms (~5.5% of 6.95ms), not instantaneous peak. Door motion during pursuit up to .194ms/136 rebuilds. Prior M7 occupied lift .393–.472ms not a controlled comparison.
+
+Combat trace: world hit, eight target hits, both enemies killed, one reload, player 60 HP and 3 loaded/18 reserve after nine shots in that sampled sequence. Later separate post-defeat samples show 80 HP and 11 shots (do not combine as one run). Death poses hold at 1.042s. AI pursuing, attacking, blocked and dead states observed; rapid ATTACK/PURSUING transitions near attack boundary and BLOCKED while visible with player OFF_MESH confirm M9 needs state hysteresis and more robust reachable-goal selection. Cross-room door connectivity remains deferred. No runtime changes for closure. C1–C9 accepted; M8 closed. Tested acceptance package remains 8cedadd; documentation-only closure commit is not a new hardware-tested binary.
