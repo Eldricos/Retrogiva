@@ -67,6 +67,9 @@ Copy-Item "generated/audio-diagnostic.glb" "$dest/audio-diagnostic.glb"
 if ($LASTEXITCODE -ne 0) { throw "Packaged spatial validation failed" }
 & "$dest/retrogiva-tool.exe" --validate-audio-scene "$dest/audio-diagnostic.glb"
 if ($LASTEXITCODE -ne 0) { throw "Packaged audio scene failed" }
+Copy-Item "generated/game-audio-diagnostic.glb" "$dest/game-audio-diagnostic.glb"
+& "$dest/retrogiva-tool.exe" --validate-game-audio "$dest/game-audio-diagnostic.glb"
+if ($LASTEXITCODE -ne 0) { throw "Packaged gameplay audio failed" }
 Copy-Item docs/SPATIAL_AUDIO.md "$dest/SPATIAL_AUDIO.md"
 Copy-Item docs/PARTICLES.md "$dest/PARTICLES.md"
 Copy-Item docs/COMBAT.md "$dest/COMBAT.md"
@@ -142,6 +145,7 @@ if (-not (Test-Path $binary) -or (Get-FileHash $binary -Algorithm SHA256).Hash.T
     walk_scene_sha256=(Get-FileHash "$dest/walk-diagnostic.glb" -Algorithm SHA256).Hash.ToLowerInvariant();
     avatar_sha256=(Get-FileHash "$dest/avatar.glb" -Algorithm SHA256).Hash.ToLowerInvariant();
     blender_avatar_sha256=(Get-FileHash "$dest/blender-avatar.glb" -Algorithm SHA256).Hash.ToLowerInvariant();
+    game_audio_scene_sha256=(Get-FileHash "$dest/game-audio-diagnostic.glb" -Algorithm SHA256).Hash.ToLowerInvariant();
     audio_scene_sha256=(Get-FileHash "$dest/audio-diagnostic.glb" -Algorithm SHA256).Hash.ToLowerInvariant();
     effects_scene_sha256=(Get-FileHash "$dest/effects-diagnostic.glb" -Algorithm SHA256).Hash.ToLowerInvariant();
     refined_scene_sha256=(Get-FileHash "$dest/refined-diagnostic.glb" -Algorithm SHA256).Hash.ToLowerInvariant();

@@ -130,6 +130,11 @@ jobs:
         with:
           name: retrogiva-m9-audio
           path: generated
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: runner.os == 'Windows' && matrix.config == 'Release' && matrix.headless == 'OFF' && github.event_name != 'pull_request'
+        with:
+          name: retrogiva-m9-game-audio
+          path: generated
       - name: Prepare Windows candidate and check Defender if available
         if: runner.os == 'Windows' && matrix.config == 'Release' && matrix.headless == 'OFF' && github.event_name != 'pull_request'
         shell: pwsh
@@ -423,6 +428,22 @@ jobs:
             generated/audio-diagnostic.glb
             generated/audio-diagnostic.blend
             generated/audio-report.txt
+          if-no-files-found: error
+      - name: Generate and validate gameplay audio
+        shell: bash
+        run: |
+          set -euo pipefail
+          blender --background --factory-startup --python-exit-code 1 --python tools/blender/generate_game_audio_diagnostic.py -- generated/game-audio-diagnostic.glb
+          exporter-build/retrogiva-tool --validate-game-audio generated/game-audio-diagnostic.glb | tee generated/game-audio-report.txt
+          grep -Fx 'GAME AUDIO PASS resources=15 events=1 loops=1 pcm=1 capacity=1 reset=1' generated/game-audio-report.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: github.event_name != 'pull_request'
+        with:
+          name: retrogiva-m9-game-audio
+          path: |
+            generated/game-audio-diagnostic.glb
+            generated/game-audio-diagnostic.blend
+            generated/game-audio-report.txt
           if-no-files-found: error
       - name: Verify tessellated diagnostic surfaces
         run: |

@@ -65,6 +65,8 @@ def verify(root):
         raise ValueError("Behaviour scene provenance mismatch")
     if "integrated-diagnostic.glb" not in actual or meta["integrated_scene_sha256"] != actual["integrated-diagnostic.glb"]:
         raise ValueError("Integrated scene provenance mismatch")
+    if "game-audio-diagnostic.glb" not in actual or meta["game_audio_scene_sha256"] != actual["game-audio-diagnostic.glb"]:
+        raise ValueError("Gameplay audio scene provenance mismatch")
     if "audio-diagnostic.glb" not in actual or meta["audio_scene_sha256"] != actual["audio-diagnostic.glb"]:
         raise ValueError("Audio scene provenance mismatch")
     if "effects-diagnostic.glb" not in actual or meta["effects_scene_sha256"] != actual["effects-diagnostic.glb"]:
@@ -113,6 +115,7 @@ def main():
     meta["clamav_scanned_avatar_sha256"] = before["avatar.glb"]
     meta["clamav_scanned_blender_avatar_sha256"] = before["blender-avatar.glb"]
     meta["clamav_scanned_interaction_scene_sha256"] = before["interaction-diagnostic.glb"]
+    meta["clamav_scanned_game_audio_scene_sha256"] = before["game-audio-diagnostic.glb"]
     meta["clamav_scanned_audio_scene_sha256"] = before["audio-diagnostic.glb"]
     meta["clamav_scanned_effects_scene_sha256"] = before["effects-diagnostic.glb"]
     meta["clamav_scanned_refined_scene_sha256"] = before["refined-diagnostic.glb"]

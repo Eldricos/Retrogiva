@@ -4,7 +4,7 @@ import bpy,sys,math
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from generate_diagnostic import rg,tag,cube,mat
-def generate(dest,refined=False,effects=False,audio=False):
+def generate(dest,refined=False,effects=False,audio=False,game_audio=False):
     bpy.ops.object.select_all(action="SELECT");bpy.ops.object.delete(use_global=False)
     dest.parent.mkdir(parents=True,exist_ok=True)
     floor=mat("CrossFloor",(.18,.25,.28),emission=True)
@@ -49,6 +49,20 @@ def generate(dest,refined=False,effects=False,audio=False):
             bpy.ops.object.empty_add(location=pos)
             tag(bpy.context.object,"audio_emitter",name,room)["rg_resource"]=preset
             cube(name+"_marker",pos,(.25,.25,.25),gate,room)
+    if game_audio:
+        for name,pos,room,preset in [
+            ("steam_sound",(-1.8,-1.4,.35),"cross_a","steam"),
+            ("machine_sound",(1.8,2,1.0),"cross_b","machine")]:
+            bpy.ops.object.empty_add(location=pos)
+            tag(bpy.context.object,"audio_emitter",name,room)["rg_resource"]=preset
+        cube("audio_lift",(2.6,-4,.075),(1.4,1.4,.15),gate,"cross_a",kind="elevator")
+        card=cube("audio_card",(-2,-3,.65),(.35,.25,.12),gate,"cross_a",kind="pickup")
+        card["rg_resource"]="red"
+        # Side-room locked gate for access feedback, outside the navigation strip.
+        lock=cube("audio_lock",(2.5,5,1.2),(1.2,.18,2.4),gate,"cross_b",kind="door")
+        lock["rg_key"]="red"
+        reader=cube("audio_reader",(1.65,4.7,1.2),(.25,.2,.35),gate,"cross_b",kind="keycard_reader")
+        reader["rg_target"]="audio_lock";reader["rg_key"]="red"
     errors=rg.preflight(bpy.context)
     if errors:raise RuntimeError("; ".join(errors))
     if "FINISHED" not in bpy.ops.retrogiva.export_glb(filepath=str(dest)):raise RuntimeError("Cross-room export failed")

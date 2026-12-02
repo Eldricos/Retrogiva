@@ -5,6 +5,7 @@
 #include "graphics/particles.h"
 #include "game/effects.h"
 #include "audio/spatial_scene.h"
+#include "game/gameplay_audio.h"
 #include <atomic>
 #include "navigation/navmesh.h"
 #include "navigation/follower.h"
@@ -35,6 +36,9 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
     const bool effectsScene=gameplay&&std::any_of(a.scene.nodes.begin(),a.scene.nodes.end(),[](const auto& n){return n.active&&n.metadata.kind==assets::ObjectKind::particle_emitter;});
     std::vector<spatial::Authored> audioSources;
     if(audioDiagnostic&&(!spatial::import(a.scene,audioSources,error)||audioSources.empty())){std::cerr<<"SPATIAL ERROR "<<error<<'\n';return 1;}
+    std::vector<game::AmbientSound> gameplaySources;
+    if(gameplay&&!game::importAudio(a.scene,gameplaySources,error)){std::cerr<<error<<'\n';return 1;}
+    const bool gameplaySound=gameplay&&!gameplaySources.empty();
     game::Effects effects;
     std::unique_ptr<game::EntityScene> entities;
     game::EntityId actor;
@@ -146,18 +150,19 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
     if(!r)return 1;
     reluva::audio::Mixer audioMixer(sys.audioRate());
     spatial::Space soundSpace(audioMixer);
+    game::GameplayAudio gameSound(soundSpace);
     std::atomic<uint64_t> audioFrames{0};
     std::atomic<int> leftPeak{0},rightPeak{0};
     struct AudioGuard {reluva::System& sys;bool active=false;~AudioGuard(){if(active)sys.stopAudio();}} audioGuard{sys};
-    if(audioDiagnostic){
-        if(!spatial::setup(soundSpace))return 1;
+    if(audioDiagnostic||gameplaySound){
+        if(audioDiagnostic?!spatial::setup(soundSpace):!gameSound.setup())return 1;
         auto err=sys.startAudio([&](int16_t* out,int frames){
             audioMixer.mix(out,frames);int left=0,right=0;
             for(int i=0;i<frames;++i){left=std::max(left,std::abs(int(out[2*i])));right=std::max(right,std::abs(int(out[2*i+1])));}
             leftPeak.store(left,std::memory_order_relaxed);rightPeak.store(right,std::memory_order_relaxed);audioFrames.fetch_add(uint64_t(frames),std::memory_order_relaxed);
         });
-        if(err){std::cerr<<"SPATIAL AUDIO unavailable: "<<err.message<<'\n';sys.stopAudio();return 1;}
-        audioGuard.active=true;
+        if(err){std::cerr<<"SPATIAL AUDIO unavailable: "<<err.message<<'\n';sys.stopAudio();if(audioDiagnostic)return 1;}
+        else audioGuard.active=true;
     }
     particles::Pool particlePool(1024,42);
     particles::Renderer particleRenderer(*r);
@@ -203,6 +208,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
         auto feet=cam.home;feet[1]-=1.6f;
         boom={};followState={};followResult={};movement={};cameraResult={};interaction={};useRequested=false;interactionFeedback.clear();
         completed=false;aimValid=false;shoulderClear=false;
+        if(gameplaySound&&audioGuard.active)gameSound.reset({cam.home,{std::sin(cam.homeYaw),0,-std::cos(cam.homeYaw)}},gameplaySources);
         if(effectsScene){if(!effects.reset(a.scene,error))return false;particleEmit=true;particleVisible=true;}
         fireRequested=reloadRequested=false;weaponFeedback.clear();weaponFeedbackUntil=0;
         if(gameplay){health.reset(entities->registry);combat.reset();if(!weapon.reset(entities->registry))return false;}
@@ -274,6 +280,8 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                     case 'o':if(shutterControl){auto p=indoor.portal(shutterPortal);indoor.setOpen(shutterPortal,!p->open);
                         std::cout<<"SHUTTER "<<(indoor.portal(shutterPortal)->open?"OPEN":"CLOSED")<<'\n';}break;
                     case 't':reportTiming=!reportTiming;break;
+                    case '6':if(gameplaySound&&audioGuard.active)soundSpace.mute(!soundSpace.muted());break;
+                    case '7':if(gameplaySound&&audioGuard.active)gameSound.ambient(!gameSound.ambientEnabled());break;
                     case 'z':if(audioDiagnostic)soundSpace.mute(!soundSpace.muted());else if(particleDiagnostic||effectsScene)particleVisible=!particleVisible;break;
                     case 'i':if(audioDiagnostic){loopsEnabled=!loopsEnabled;if(loopsEnabled){if(!startLoops())return 1;}else{for(auto h:audioLoops)soundSpace.stop(h);audioLoops.clear();}}else if(particleDiagnostic){particleEmit=!particleEmit;particlePool.enable(steamId,particleEmit);particlePool.enable(glowId,particleEmit);}else if(effectsScene){particleEmit=!particleEmit;if(!effects.enableEmitters(particleEmit))return 1;}break;
                     case 'l':if(audioDiagnostic)audioPing=true;else if(particleDiagnostic)particleBurst=true;break;
@@ -301,6 +309,11 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                 for(const auto& enemy:enemies)if(enemy.refined&&health.canAct(entities->registry,enemy.id))occupancy.push_back(collision::body({},enemy.brain.follower().state()));
                 if(!doors.advanceWithPlayer(dt,player,collisionTree,error,occupancy)){std::cerr<<error<<'\n';return 1;}
                 syncNavigation();
+                if(gameplaySound&&audioGuard.active)for(const auto& door:doors.states()){
+                    const auto* b=entities->binding(door.entity);game::Position p{};
+                    for(int j=0;j<3;++j)p[j]=b->authoredWorld[12+j]+doors.offsets()[door.node][j];
+                    gameSound.mechanism(door.node,door.elevator,door.fraction,p);
+                }
                 mechanismSum+=std::chrono::duration<double,std::milli>(Clock::now()-begin).count();++mechanismSamples;}
             auto before=player.state();
             movement={};
@@ -344,6 +357,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
             t.position=player.state().feet;
             if(!entities->registry.setTransform(actor,t)){std::cerr<<"Player entity transform failed\n";return 1;}
             auto origin=t.position;origin[1]+=1.2f;
+            if(gameplaySound&&audioGuard.active){auto ear=t.position;ear[1]+=1.6f;if(!soundSpace.listener({ear,{std::sin(cam.yaw),0,-std::cos(cam.yaw)}}))return 1;}
             game::Position dir{std::sin(cam.yaw),0,-std::cos(cam.yaw)};
             if(!playerAlive()){interaction={};useRequested=false;}
             else if(!game::selectInteraction(entities->registry,collisionTree,origin,dir,interactionConfig,interaction)){
@@ -360,6 +374,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                     std::cout<<"INTERACT actor="<<entities->registry.get(actor)->spec.name<<" target="<<target->spec.name<<" kind="<<game::kindName(event->kind)<<'\n';
                     interactionFeedback="REQUEST: "+target->spec.name;
                     auto access=inventory.request(*event,*entities,doors);
+                    if(gameplaySound&&audioGuard.active)gameSound.access(access.result,target->spec.transform.position);
                     if(access.result!=game::AccessResult::ignored){
                         interactionFeedback=std::string(game::accessName(access.result))+" "+access.key;
                         std::cout<<"ACCESS actor="<<entities->registry.get(actor)->spec.name<<" result="<<game::accessName(access.result)
@@ -370,6 +385,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                         if(!game::selectInteraction(entities->registry,collisionTree,origin,dir,interactionConfig,interaction))return 1;
                     }
                     auto result=doors.request(*event,entities->registry);
+                    if(gameplaySound&&audioGuard.active&&result==game::DoorResult::locked)gameSound.cue(game::Cue::deny,target->spec.transform.position);
                     if(result!=game::DoorResult::ignored){
                         const char* status=result==game::DoorResult::locked?"LOCKED":result==game::DoorResult::opening?"OPENING":result==game::DoorResult::closing?"CLOSING":result==game::DoorResult::ascending?"ASCENDING":"DESCENDING";
                         interactionFeedback=std::string(status)+": "+target->spec.name;
@@ -408,6 +424,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
         }
         if(gameplay){
             auto reportWeapon=[&](game::WeaponResult result){
+                if(gameplaySound&&audioGuard.active){auto p=player.state().feet;p[1]+=1.6f;gameSound.weapon(result,p);}
                 weaponFeedback=game::weaponResultName(result);weaponFeedbackUntil=now+650;
                 std::cout<<"WEAPON result="<<weaponFeedback<<" loaded="<<weapon.state().loaded<<" reserve="<<weapon.state().reserve<<'\n';
             };
@@ -434,6 +451,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                         <<" dir="<<shot.aim.direction[0]<<","<<shot.aim.direction[1]<<","<<shot.aim.direction[2]<<'\n';
                     game::CombatEvent hit;
                     if(!combat.resolve(entities->registry,health,shot,hit,collisionTree))return 1;
+                    if(gameplaySound&&audioGuard.active){game::Position feet{};if(hit.hit.kind==game::HitKind::target)feet=entities->registry.get(hit.hit.target)->spec.transform.position;gameSound.shot(hit,feet);}
                     if(effectsScene){
                         game::Position feet{};
                         if(hit.hit.kind==game::HitKind::target)feet=entities->registry.get(hit.hit.target)->spec.transform.position;
@@ -479,6 +497,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                 if(prior!=enemy.brain.state())std::cout<<"AI_EVENT id="<<name<<" state="<<game::brainName(enemy.brain.state())<<'\n';
                 walking=enemy.brain.follower().walking()||(enemy.brain.follower().status()==navigation::RouteStatus::following&&enemy.motion.state()==EnemyMotionState::walk&&dt<collision::characterTick);
                 if(result.attacked){
+                    if(gameplaySound&&audioGuard.active){auto p=enemy.brain.follower().state().feet;p[1]+=1.45f;gameSound.cue(game::Cue::enemy,p);}
                     if(effectsScene){
                         auto from=enemy.brain.follower().state().feet,to=player.state().feet;from[1]+=1.45f;to[1]+=1.2f;
                         if(!effects.enemyPulse(from,to))return 1;
@@ -492,6 +511,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                     }
                 }
             }
+            if(gameplaySound&&audioGuard.active&&state)gameSound.footsteps(enemy.id,entities->registry.get(enemy.id)->spec.transform.position,walking&&!state->dead(),dt);
             if(state&&!enemy.motion.update(state->dead(),enemy.hit,walking,dt,error,enemy.refined?enemy.brain.attackTime():-1)){std::cerr<<"ENEMY ANIMATION "<<error<<'\n';return 1;}
             enemy.hit=false;
         }
@@ -514,6 +534,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
             if(audioPing){soundSpace.play("ping",audioSources.front().source);audioPing=false;}
             if(audioStress){auto quiet=audioSources.front().source;quiet.gain=.02f;for(int i=0;i<64;++i)soundSpace.play("ping",quiet);audioStress=false;}
         }
+        if(gameplaySound&&audioGuard.active)soundSpace.update();
         auto nextRoom=indoor.locate(view.eye,currentRoom);
         if(nextRoom!=currentRoom){
             currentRoom=nextRoom;
@@ -624,6 +645,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
             mechanismSum=0;mechanismSamples=0;lastRebuilds=doors.rebuildCount();
             if(reportTiming&&gameplay)for(const auto& door:doors.states())std::cout<<(door.elevator?"LIFT_STATE id=":"DOOR_STATE id=")<<entities->registry.get(door.entity)->spec.name<<" fraction="<<door.fraction<<" requested="<<door.openRequested<<" blocked="<<door.blocked<<" carrying="<<door.carrying<<" locked="<<door.locked<<'\n';
             if(reportTiming&&animated)std::cout<<"ANIM state="<<motionName(avatarMotion.motion())<<" time="<<avatarMotion.animation().playback().time<<" blend="<<avatarMotion.animation().blendWeight()<<" speed="<<avatarMotion.speed()<<" yaw="<<avatarMotion.yaw()<<" visible="<<showAvatar<<'\n';
+            if(reportTiming&&gameplaySound){const auto& s=soundSpace.stats();std::cout<<"GAME_AUDIO voices="<<soundSpace.voices().size()<<" capacity=32 started="<<s.started<<" finished="<<s.finished<<" dropped="<<s.dropped<<" rejected="<<gameSound.stats().rejected<<" muted="<<soundSpace.muted()<<" ambient="<<gameSound.ambientEnabled()<<" available="<<audioGuard.active<<" frames="<<audioFrames.load()<<" leftPeak="<<leftPeak.load()<<" rightPeak="<<rightPeak.load();for(size_t i=0;i<game::cueCount;++i)std::cout<<" "<<game::cueName(game::Cue(i))<<"="<<gameSound.stats().events[i];std::cout<<'\n';}
             if(reportTiming&&audioDiagnostic){const auto& s=soundSpace.stats();std::cout<<"SPATIAL_STATE voices="<<soundSpace.voices().size()<<" capacity="<<spatial::maxVoices<<" sounds="<<soundSpace.sounds()<<" started="<<s.started<<" finished="<<s.finished<<" dropped="<<s.dropped<<" muted="<<soundSpace.muted()<<" frames="<<audioFrames.load()<<" leftPeak="<<leftPeak.load()<<" rightPeak="<<rightPeak.load()<<'\n';
                 for(size_t i=0;i<audioLoops.size();++i)for(const auto& v:soundSpace.voices())if(v.handle==audioLoops[i])std::cout<<"SPATIAL_SOURCE id="<<audioSources[i].id<<" distance="<<v.mix.distance<<" gain="<<v.mix.gain<<" pan="<<v.mix.pan<<'\n';}
             if(reportTiming&&effectsScene){const auto& p=effects.pool().stats();const auto& e=effects.stats();std::cout<<"FX_STATE live="<<effects.pool().live().size()<<" capacity="<<effects.pool().capacity()<<" emitters="<<effects.emitters()<<" shots="<<e.shots<<" world="<<e.world<<" targets="<<e.targets<<" misses="<<e.misses<<" enemyPulses="<<e.enemyPulses<<" deaths="<<e.deaths<<" dropped="<<p.dropped<<" draws="<<particleDraws<<'\n';}
@@ -636,7 +658,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                 <<" resolution="<<config.width<<"x"<<config.height<<'\n';
         }
         std::fill(overlay.pixels.begin(),overlay.pixels.end(),uint8_t(0));
-        reluva::font::drawText(overlay,8,8,std::string(audioDiagnostic?"RETROGIVA M9.5 AUDIO | ":particleDiagnostic?"RETROGIVA M9.3 PARTICLES | ":effectsScene?"RETROGIVA M9.4 FX | ":gameplay?"RETROGIVA M9.2 | ":animated?"RETROGIVA M6.7 | ":walkMode?"RETROGIVA M5.8.1 | ":"RETROGIVA M4.8.1 | ")+std::to_string(fps)+" FPS | DRAWS "+std::to_string(draws.size()),{255,255,255});
+        reluva::font::drawText(overlay,8,8,std::string(gameplaySound?"RETROGIVA M9.6 AUDIO FX | ":audioDiagnostic?"RETROGIVA M9.5 AUDIO | ":particleDiagnostic?"RETROGIVA M9.3 PARTICLES | ":effectsScene?"RETROGIVA M9.4 FX | ":gameplay?"RETROGIVA M9.2 | ":animated?"RETROGIVA M6.7 | ":walkMode?"RETROGIVA M5.8.1 | ":"RETROGIVA M4.8.1 | ")+std::to_string(fps)+" FPS | DRAWS "+std::to_string(draws.size()),{255,255,255});
         reluva::font::drawText(overlay,8,21,std::string("M LIGHTMAPS ")+(lightmaps?"ON":"OFF")+" | G FOG "+(fog?"ON":"OFF")+" | C CULL "+(cull?"ON":"OFF"),{255,220,160});
         const auto *room=indoor.find(currentRoom);
         reluva::font::drawText(overlay,8,34,std::string("ROOM ")+(worldValid?(room?room->name:"OUTSIDE"):"INVALID WORLD") ,{255,220,160});
@@ -785,6 +807,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
         if(effectsScene)reluva::font::drawText(overlay,8,320,"FX "+std::to_string(effects.pool().live().size())+" / 1024 | Z SHOW | I EMIT",{160,255,180});
         if(audioDiagnostic){reluva::font::drawText(overlay,8,112,"VOICES "+std::to_string(soundSpace.voices().size())+" / 32 | "+(soundSpace.muted()?"MUTED":"AUDIBLE"),{160,255,180});
             reluva::font::drawText(overlay,8,125,"Z MUTE | I LOOPS | L PING | 8 STRESS | R RESET",{160,255,180});}
+        if(gameplaySound)reluva::font::drawText(overlay,8,333,std::string("AUDIO ")+(audioGuard.active?(soundSpace.muted()?"MUTED":"ON"):"UNAVAILABLE")+" | 6 MUTE | 7 AMBIENT",{160,255,180});
         if(capture)r->captureNextFrame();
         auto presentStart=Clock::now();r->endFrame(&overlay);auto presentEnd=Clock::now();
         if(capture){

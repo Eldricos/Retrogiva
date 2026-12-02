@@ -125,3 +125,6 @@ Use final scanned retrogiva-m8-windows-x64. Run `./retrogiva-tool.exe --validate
 
 ## M9.5 spatial audio
 Use scanned package. Run `./retrogiva-tool.exe --validate-spatial`, `./retrogiva-tool.exe --validate-audio-scene audio-diagnostic.glb`, `./retrogiva.exe --spatial-audio audio-diagnostic.glb`. Begin with low listening volume. Two marked loop sources, low tone left/high tone right at spawn. Fly toward/away and rotate; Z mute, I stop/restart loops, L ping, 8 low-gain voice stress, R reset, T telemetry. Check 32 max voices, cleanup, left/right PCM peaks, no audio dropouts/crash on exit; old gameplay and particles unchanged. See SPATIAL_AUDIO.md.
+
+## M9.6 gameplay audio
+Use scanned Windows package. `./retrogiva-tool.exe --validate-game-audio game-audio-diagnostic.glb` then `./retrogiva.exe --gameplay game-audio-diagnostic.glb blender-avatar.glb`. Low listening volume. Fire at gate, open it, fight automaton, reload, hear footsteps and death; test side lift at x=2.6,z=4, card at x=-2,z=3, reader at x=1.65,z=-4.7; deny before card then collect and grant. 6 mute, 7 ambient, Z particles, I particle emission, R reset, T GAME_AUDIO and FX_STATE. Confirm loops stop while blocked/stationary, no rejected shot cues, no duplicate death, max 32 voices, silent fallback on audio failure, clean exit. Regression older diagnostics.
