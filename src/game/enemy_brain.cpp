@@ -38,6 +38,8 @@ bool EnemyBrain::advance(Registry& r,Health& hp,EntityId player,const navigation
     if(visible){lastSeen_=target;memory_=3.;}
     else memory_=alive?std::max(0.,memory_-dt):0.;
     auto old=state_;
+    // A topology change is observed by the follower immediately; the existing
+    // rate-limited retry acquires a newly available route.
     if(visible&&dist<=1.35&&dy<=.55){
         follower_.stop();state_=BrainState::attack;
         if(dist>1e-5)yaw_=float(std::atan2(target[0]-feet[0],-(target[2]-feet[2])));

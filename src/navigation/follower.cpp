@@ -15,6 +15,9 @@ bool RouteFollower::advance(const NavMesh& nav,const collision::Bvh& tree,double
     if(!std::isfinite(dt)||dt<0||dt>.25)return false;
     walking_=false;
     if(status_!=RouteStatus::following)return true;
+    // Invalidate a remaining route immediately if its doorway closes.
+    for(size_t k=std::max(size_t(1),next_);k<route_.triangles.size();++k)
+        if(!nav.edgeOpen(route_.triangles[k-1],route_.triangles[k])){status_=RouteStatus::blocked;return true;}
     auto before=state().feet;
     auto dist=[&](const Vec3& p){return std::hypot(double(p[0])-before[0],double(p[2])-before[2]);};
     // Tight waypoint tolerance limits corner cutting; reduce speed near waypoint.

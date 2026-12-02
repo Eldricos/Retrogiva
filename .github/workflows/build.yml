@@ -110,6 +110,11 @@ jobs:
         with:
           name: retrogiva-m8-integrated
           path: generated
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: runner.os == 'Windows' && matrix.config == 'Release' && matrix.headless == 'OFF' && github.event_name != 'pull_request'
+        with:
+          name: retrogiva-m9-crossroom
+          path: generated
       - name: Prepare Windows candidate and check Defender if available
         if: runner.os == 'Windows' && matrix.config == 'Release' && matrix.headless == 'OFF' && github.event_name != 'pull_request'
         shell: pwsh
@@ -335,6 +340,22 @@ jobs:
             generated/integrated-diagnostic.blend
             generated/integrated-atlas.png
             generated/integrated-report.txt
+          if-no-files-found: error
+      - name: Generate and validate cross-room navigation
+        shell: bash
+        run: |
+          set -euo pipefail
+          blender --background --factory-startup --python-exit-code 1 --python tools/blender/generate_crossroom_diagnostic.py -- generated/crossroom-diagnostic.glb
+          exporter-build/retrogiva-tool --validate-navigation generated/crossroom-diagnostic.glb | tee generated/crossroom-report.txt
+          grep -Fx 'CROSSROOM PASS closed=1 open=1 invalidated=1 reopened=1 crossing=1 return=1 pursuit=1 reset=1' generated/crossroom-report.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: github.event_name != 'pull_request'
+        with:
+          name: retrogiva-m9-crossroom
+          path: |
+            generated/crossroom-diagnostic.glb
+            generated/crossroom-diagnostic.blend
+            generated/crossroom-report.txt
           if-no-files-found: error
       - name: Verify tessellated diagnostic surfaces
         run: |

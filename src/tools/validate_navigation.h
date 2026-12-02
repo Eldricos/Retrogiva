@@ -2,6 +2,7 @@
 #pragma once
 #include "navigation/navmesh.h"
 #include "tools/validate_routes.h"
+#include "tools/validate_crossroom.h"
 #include "collision/character.h"
 #include <iostream>
 #include <cmath>
@@ -10,6 +11,7 @@ inline bool inspectNavigation(const assets::StaticScene& scene,bool validate,std
     navigation::NavMesh nav;if(!nav.build(scene,error))return false;
     std::cout<<"NAVIGATION PASS sources="<<nav.sources()<<" triangles="<<nav.triangles().size()<<" links="<<nav.links()<<" components="<<nav.components()<<'\n';
     if(!validate)return true;
+    if(nav.doorCount())return validateCrossRoom(scene,error);
     for(const auto& n:scene.nodes)if(n.active&&n.metadata.id=="route_automaton")return validateRoutes(scene,error);
     auto fail=[&](const char* e){error=e;return false;};
     if(nav.sources()!=6||nav.triangles().size()!=22||nav.links()!=21||nav.components()!=2)return fail("Navigation topology");

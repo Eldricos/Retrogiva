@@ -35,6 +35,13 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
     game::PulseWeapon weapon;
     game::Combat combat;
     navigation::NavMesh nav;
+    auto syncNavigation=[&](){
+        for(auto node:nav.doorNodes()){
+            bool open=false;
+            for(const auto& door:doors.states())if(door.node==node&&!door.elevator){open=door.fraction>=.99&&door.openRequested&&!door.locked;break;}
+            nav.setDoor(node,open);
+        }
+    };
     if(gameplay){
         if(!nav.build(a.scene,error)){std::cerr<<"NAVIGATION ERROR "<<error<<'\n';return 1;}
         std::cout<<"NAVIGATION PASS sources="<<nav.sources()<<" triangles="<<nav.triangles().size()<<" links="<<nav.links()<<" components="<<nav.components()<<'\n';
@@ -106,6 +113,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
         }
         if(gameplay){
             if(!doors.initialize(a.scene,*entities,collisionTree,error)){std::cerr<<"DOOR ERROR "<<error<<'\n';return 1;}
+            syncNavigation();
             interactionConfig.sources=doors.sources();
             if(!triggers.initialize(a.scene,*entities,error)){std::cerr<<"TRIGGER ERROR "<<error<<'\n';return 1;}
             std::cout<<"TRIGGERS PASS count="<<triggers.states().size()<<'\n';
@@ -158,6 +166,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
         if(gameplay)triggers.reset();
         if(gameplay&&!inventory.reset(*entities))return false;
         if(gameplay&&!doors.reset(collisionTree,error)){std::cerr<<error<<'\n';return false;}
+        if(gameplay)syncNavigation();
         return player.reset({},feet)&&(!animated||avatarMotion.reset(avatar,cam.homeYaw,error));
     };
     if(walkMode&&!resetPlayer()){std::cerr<<"Invalid character spawn\n";return 1;}
@@ -234,6 +243,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
             const float f=playerAlive()?float(w)-float(s):0.f,side=playerAlive()?float(d)-float(l):0.f;
             collision::CharacterInput input{std::sin(cam.yaw)*f+std::cos(cam.yaw)*side,-std::cos(cam.yaw)*f+std::sin(cam.yaw)*side};
             if(gameplay){auto begin=Clock::now();if(!doors.advanceWithPlayer(dt,player,collisionTree,error)){std::cerr<<error<<'\n';return 1;}
+                syncNavigation();
                 mechanismSum+=std::chrono::duration<double,std::milli>(Clock::now()-begin).count();++mechanismSamples;}
             auto before=player.state();
             movement={};
@@ -508,6 +518,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                         <<" waypoint="<<enemy.follower.waypoint()<<" feet="<<p[0]<<","<<p[1]<<","<<p[2]<<'\n';
                 }
                 if(!nav.triangles().empty()){
+                    if(nav.doorCount())std::cout<<"NAV_DOORS count="<<nav.doorCount()<<" revision="<<nav.revision()<<'\n';
                     std::cout<<"NAV_LOCATION ";
                     if(navLocation)std::cout<<"triangle="<<navLocation->triangle<<" component="<<navLocation->component<<" y="<<navLocation->point[1];
                     else std::cout<<"OFF_MESH";
@@ -530,7 +541,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                 <<" resolution="<<config.width<<"x"<<config.height<<'\n';
         }
         std::fill(overlay.pixels.begin(),overlay.pixels.end(),uint8_t(0));
-        reluva::font::drawText(overlay,8,8,std::string(gameplay?"RETROGIVA M8.8 | ":animated?"RETROGIVA M6.7 | ":walkMode?"RETROGIVA M5.8.1 | ":"RETROGIVA M4.8.1 | ")+std::to_string(fps)+" FPS | DRAWS "+std::to_string(draws.size()),{255,255,255});
+        reluva::font::drawText(overlay,8,8,std::string(gameplay?"RETROGIVA M9.1 | ":animated?"RETROGIVA M6.7 | ":walkMode?"RETROGIVA M5.8.1 | ":"RETROGIVA M4.8.1 | ")+std::to_string(fps)+" FPS | DRAWS "+std::to_string(draws.size()),{255,255,255});
         reluva::font::drawText(overlay,8,21,std::string("M LIGHTMAPS ")+(lightmaps?"ON":"OFF")+" | G FOG "+(fog?"ON":"OFF")+" | C CULL "+(cull?"ON":"OFF"),{255,220,160});
         const auto *room=indoor.find(currentRoom);
         reluva::font::drawText(overlay,8,34,std::string("ROOM ")+(worldValid?(room?room->name:"OUTSIDE"):"INVALID WORLD") ,{255,220,160});

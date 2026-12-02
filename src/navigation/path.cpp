@@ -30,7 +30,7 @@ RouteStatus plan(const NavMesh& nav,const Vec3& start,const Vec3& goal,Route& ou
         if(g!=cost[i])continue;
         if(i==dest)break;
         for(auto j:ts[i].neighbours){
-            if(j==noTriangle)continue;
+            if(j==noTriangle||!nav.edgeOpen(i,j))continue;
             double candidate=g+distance(ts[i].center,ts[j].center);
             if(candidate>=cost[j])continue;
             cost[j]=candidate;parent[j]=i;

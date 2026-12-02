@@ -89,7 +89,47 @@ bool NavMesh::build(const assets::StaticScene& scene,std::string& error){
             }
         }
     }
+    // Explicit opt-in convention: nav_gate_<door id> names a bridge mesh.
+    // Each bridge must join at least two distinct non-bridge navigation nodes.
+    next.triangleGate_.assign(next.triangles_.size(),noTriangle);
+    std::map<size_t,size_t> bridge;
+    for(size_t n=0;n<scene.nodes.size();++n){
+        const auto& node=scene.nodes[n];const auto& m=node.metadata;
+        if(!node.active||m.kind!=assets::ObjectKind::navigation||!m.id.starts_with("nav_gate_"))continue;
+        auto id=m.id.substr(9);size_t door=noTriangle;
+        for(size_t j=0;j<scene.nodes.size();++j){
+            const auto& d=scene.nodes[j];
+            if(d.active&&d.metadata.kind==assets::ObjectKind::door&&d.metadata.id==id){door=j;break;}
+        }
+        if(door==noTriangle)return fail(n,"Missing bridge door");
+        if(std::find(next.doorNodes_.begin(),next.doorNodes_.end(),door)!=next.doorNodes_.end())return fail(n,"Duplicate bridge door");
+        bridge[n]=next.gates_.size();next.gates_.push_back({door,false});next.doorNodes_.push_back(door);
+    }
+    for(size_t i=0;i<next.triangles_.size();++i){
+        auto it=bridge.find(next.triangles_[i].node);
+        if(it!=bridge.end())next.triangleGate_[i]=it->second;
+    }
+    for(const auto& [node,gate]:bridge){
+        std::set<size_t> adjacent;
+        for(size_t i=0;i<next.triangles_.size();++i)if(next.triangleGate_[i]==gate)
+            for(auto j:next.triangles_[i].neighbours)if(j!=noTriangle&&next.triangleGate_[j]==noTriangle)adjacent.insert(next.triangles_[j].node);
+        if(adjacent.size()<2)return fail(node,"Bridge must join two navigation nodes");
+    }
     *this=std::move(next);return true;
+}
+bool NavMesh::setDoor(size_t node,bool open){
+    for(auto& gate:gates_)if(gate.node==node){
+        if(gate.open!=open){gate.open=open;++revision_;}
+        return true;
+    }
+    return false;
+}
+bool NavMesh::edgeOpen(size_t a,size_t b)const{
+    if(a>=triangles_.size()||b>=triangles_.size())return false;
+    auto x=triangleGate_[a],y=triangleGate_[b];
+    // Permit leaving a bridge after closure, but not entering it.
+    // Physical collision remains authoritative, including on the bridge.
+    return y==noTriangle||x==y||gates_[y].open;
 }
 bool NavMesh::locate(const Vec3& p,double maxVertical,std::optional<Location>& out)const{
     out.reset();if(!finite(p)||!std::isfinite(maxVertical)||maxVertical<0||maxVertical>1000000)return false;
