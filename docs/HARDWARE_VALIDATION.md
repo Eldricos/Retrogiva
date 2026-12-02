@@ -122,3 +122,6 @@ See PARTICLES.md. Run native --validate-particles and graphical --particles cros
 
 ## M9.4 gameplay effects
 Use final scanned retrogiva-m8-windows-x64. Run `./retrogiva-tool.exe --validate-effects effects-diagnostic.glb` and `./retrogiva.exe --gameplay effects-diagnostic.glb blender-avatar.glb`. Shoot closed gate, open gate, shoot automaton, observe enemy cue and death burst. Aim into empty space if available; native miss test covers enclosed scenes. Z hide, I ambient emission, R reset, T FX_STATE/SCENE_TIMING. Check counters only increment on accepted events, max 1024 and two draws, no gameplay changes. Regression M9.3 and M9.2. Do not bypass warnings.
+
+## M9.5 spatial audio
+Use scanned package. Run `./retrogiva-tool.exe --validate-spatial`, `./retrogiva-tool.exe --validate-audio-scene audio-diagnostic.glb`, `./retrogiva.exe --spatial-audio audio-diagnostic.glb`. Begin with low listening volume. Two marked loop sources, low tone left/high tone right at spawn. Fly toward/away and rotate; Z mute, I stop/restart loops, L ping, 8 low-gain voice stress, R reset, T telemetry. Check 32 max voices, cleanup, left/right PCM peaks, no audio dropouts/crash on exit; old gameplay and particles unchanged. See SPATIAL_AUDIO.md.

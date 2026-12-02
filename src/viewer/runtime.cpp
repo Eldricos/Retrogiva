@@ -4,6 +4,8 @@
 #include "viewer/enemy.h"
 #include "graphics/particles.h"
 #include "game/effects.h"
+#include "audio/spatial_scene.h"
+#include <atomic>
 #include "navigation/navmesh.h"
 #include "navigation/follower.h"
 #include "game/interaction.h"
@@ -27,10 +29,12 @@
 #include <chrono>
 #include <iomanip>
 namespace retrogiva::viewer {
-int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::path& avatarPath,bool gameplay,bool particleDiagnostic){
+int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::path& avatarPath,bool gameplay,bool particleDiagnostic,bool audioDiagnostic){
     assets::StaticAsset a;std::string error;
     if(!load(path,a,error)){std::cerr<<error<<'\n';return 1;}
     const bool effectsScene=gameplay&&std::any_of(a.scene.nodes.begin(),a.scene.nodes.end(),[](const auto& n){return n.active&&n.metadata.kind==assets::ObjectKind::particle_emitter;});
+    std::vector<spatial::Authored> audioSources;
+    if(audioDiagnostic&&(!spatial::import(a.scene,audioSources,error)||audioSources.empty())){std::cerr<<"SPATIAL ERROR "<<error<<'\n';return 1;}
     game::Effects effects;
     std::unique_ptr<game::EntityScene> entities;
     game::EntityId actor;
@@ -140,6 +144,21 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
     Renderer3D *r=nullptr;
     if(auto e=sys.init3D(config.width,config.height,r)){std::cerr<<e.message<<'\n';return 1;}
     if(!r)return 1;
+    reluva::audio::Mixer audioMixer(sys.audioRate());
+    spatial::Space soundSpace(audioMixer);
+    std::atomic<uint64_t> audioFrames{0};
+    std::atomic<int> leftPeak{0},rightPeak{0};
+    struct AudioGuard {reluva::System& sys;bool active=false;~AudioGuard(){if(active)sys.stopAudio();}} audioGuard{sys};
+    if(audioDiagnostic){
+        if(!spatial::setup(soundSpace))return 1;
+        auto err=sys.startAudio([&](int16_t* out,int frames){
+            audioMixer.mix(out,frames);int left=0,right=0;
+            for(int i=0;i<frames;++i){left=std::max(left,std::abs(int(out[2*i])));right=std::max(right,std::abs(int(out[2*i+1])));}
+            leftPeak.store(left,std::memory_order_relaxed);rightPeak.store(right,std::memory_order_relaxed);audioFrames.fetch_add(uint64_t(frames),std::memory_order_relaxed);
+        });
+        if(err){std::cerr<<"SPATIAL AUDIO unavailable: "<<err.message<<'\n';sys.stopAudio();return 1;}
+        audioGuard.active=true;
+    }
     particles::Pool particlePool(1024,42);
     particles::Renderer particleRenderer(*r);
     if((particleDiagnostic||effectsScene)&&!particleRenderer.init(particlePool.capacity(),error)){std::cerr<<"PARTICLE ERROR "<<error<<'\n';return 1;}
@@ -153,6 +172,14 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
         if(!enemy.resources->upload(enemyAsset.avatar,error)){std::cerr<<"ENEMY ERROR "<<error<<'\n';return 1;}
     }
     auto cam=cameraFor(a.scene);
+    std::vector<reluva::audio::SoundHandle> audioLoops;
+    bool loopsEnabled=true,audioPing=false,audioStress=false;
+    auto startLoops=[&](){
+        for(const auto& src:audioSources){auto h=soundSpace.play(src.preset,src.source,true);if(!h)return false;audioLoops.push_back(h);}return true;
+    };
+    auto resetAudio=[&](){soundSpace.reset();audioLoops.clear();loopsEnabled=true;audioPing=audioStress=false;
+        return soundSpace.listener({cam.eye,cam.forward()})&&startLoops();};
+    if(audioDiagnostic&&!resetAudio())return 1;
     bool particleVisible=true,particleEmit=true,particleBurst=false,particleStress=false;
     size_t steamId=0,glowId=0;
     Vec3 particleOrigin=cam.home;auto particleForward=cam.forward();
@@ -225,7 +252,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                     switch(e.key){
                     case reluva::key::kEscape:quit=true;break;
                     case reluva::key::kTab:relative=!relative;useRequested=fireRequested=reloadRequested=false;sys.setRelativeMouse(relative);break;
-                    case 'r':if(particleDiagnostic&&!resetParticles())return 1;routeRequest=0;cam.reset();currentRoom=world::noRoom;if(walkMode&&!resetPlayer())return 1;break;
+                    case 'r':if(particleDiagnostic&&!resetParticles())return 1;routeRequest=0;cam.reset();if(audioDiagnostic&&!resetAudio())return 1;currentRoom=world::noRoom;if(walkMode&&!resetPlayer())return 1;break;
                     case 'x':if(gameplay)shoulderAim=!shoulderAim;break;
                     case 'b':if(walkMode){thirdPerson=!thirdPerson;boom={};followState={};followResult={};std::cout<<"CAMERA MODE "<<(thirdPerson?"third":"first")<<'\n';}break;
                     case 'e':if(gameplay&&relative&&playerAlive())useRequested=true;break;
@@ -247,10 +274,10 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                     case 'o':if(shutterControl){auto p=indoor.portal(shutterPortal);indoor.setOpen(shutterPortal,!p->open);
                         std::cout<<"SHUTTER "<<(indoor.portal(shutterPortal)->open?"OPEN":"CLOSED")<<'\n';}break;
                     case 't':reportTiming=!reportTiming;break;
-                    case 'z':if(particleDiagnostic||effectsScene)particleVisible=!particleVisible;break;
-                    case 'i':if(particleDiagnostic){particleEmit=!particleEmit;particlePool.enable(steamId,particleEmit);particlePool.enable(glowId,particleEmit);}else if(effectsScene){particleEmit=!particleEmit;if(!effects.enableEmitters(particleEmit))return 1;}break;
-                    case 'l':if(particleDiagnostic)particleBurst=true;break;
-                    case '8':if(particleDiagnostic)particleStress=true;break;
+                    case 'z':if(audioDiagnostic)soundSpace.mute(!soundSpace.muted());else if(particleDiagnostic||effectsScene)particleVisible=!particleVisible;break;
+                    case 'i':if(audioDiagnostic){loopsEnabled=!loopsEnabled;if(loopsEnabled){if(!startLoops())return 1;}else{for(auto h:audioLoops)soundSpace.stop(h);audioLoops.clear();}}else if(particleDiagnostic){particleEmit=!particleEmit;particlePool.enable(steamId,particleEmit);particlePool.enable(glowId,particleEmit);}else if(effectsScene){particleEmit=!particleEmit;if(!effects.enableEmitters(particleEmit))return 1;}break;
+                    case 'l':if(audioDiagnostic)audioPing=true;else if(particleDiagnostic)particleBurst=true;break;
+                    case '8':if(audioDiagnostic)audioStress=true;else if(particleDiagnostic)particleStress=true;break;
                     case 'y':if(gameplay)showNavigation=!showNavigation;break;
                     case '1':case '2':case '3':case '4':if(gameplay&&relative)routeRequest=e.key-'0';break;
                     case 'c':cull=!cull;break;
@@ -481,6 +508,12 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
         if(gameplay&&!nav.triangles().empty()&&(showNavigation||reportTiming)&&!nav.locate(player.state().feet,.25,navLocation))return 1;
         Camera view=cam;
         if(animated&&thirdPerson)view.pitch=float(followResult.pitch);
+        if(audioDiagnostic){
+            if(!soundSpace.listener({view.eye,view.forward()}))return 1;
+            soundSpace.update();
+            if(audioPing){soundSpace.play("ping",audioSources.front().source);audioPing=false;}
+            if(audioStress){auto quiet=audioSources.front().source;quiet.gain=.02f;for(int i=0;i<64;++i)soundSpace.play("ping",quiet);audioStress=false;}
+        }
         auto nextRoom=indoor.locate(view.eye,currentRoom);
         if(nextRoom!=currentRoom){
             currentRoom=nextRoom;
@@ -591,6 +624,8 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
             mechanismSum=0;mechanismSamples=0;lastRebuilds=doors.rebuildCount();
             if(reportTiming&&gameplay)for(const auto& door:doors.states())std::cout<<(door.elevator?"LIFT_STATE id=":"DOOR_STATE id=")<<entities->registry.get(door.entity)->spec.name<<" fraction="<<door.fraction<<" requested="<<door.openRequested<<" blocked="<<door.blocked<<" carrying="<<door.carrying<<" locked="<<door.locked<<'\n';
             if(reportTiming&&animated)std::cout<<"ANIM state="<<motionName(avatarMotion.motion())<<" time="<<avatarMotion.animation().playback().time<<" blend="<<avatarMotion.animation().blendWeight()<<" speed="<<avatarMotion.speed()<<" yaw="<<avatarMotion.yaw()<<" visible="<<showAvatar<<'\n';
+            if(reportTiming&&audioDiagnostic){const auto& s=soundSpace.stats();std::cout<<"SPATIAL_STATE voices="<<soundSpace.voices().size()<<" capacity="<<spatial::maxVoices<<" sounds="<<soundSpace.sounds()<<" started="<<s.started<<" finished="<<s.finished<<" dropped="<<s.dropped<<" muted="<<soundSpace.muted()<<" frames="<<audioFrames.load()<<" leftPeak="<<leftPeak.load()<<" rightPeak="<<rightPeak.load()<<'\n';
+                for(size_t i=0;i<audioLoops.size();++i)for(const auto& v:soundSpace.voices())if(v.handle==audioLoops[i])std::cout<<"SPATIAL_SOURCE id="<<audioSources[i].id<<" distance="<<v.mix.distance<<" gain="<<v.mix.gain<<" pan="<<v.mix.pan<<'\n';}
             if(reportTiming&&effectsScene){const auto& p=effects.pool().stats();const auto& e=effects.stats();std::cout<<"FX_STATE live="<<effects.pool().live().size()<<" capacity="<<effects.pool().capacity()<<" emitters="<<effects.emitters()<<" shots="<<e.shots<<" world="<<e.world<<" targets="<<e.targets<<" misses="<<e.misses<<" enemyPulses="<<e.enemyPulses<<" deaths="<<e.deaths<<" dropped="<<p.dropped<<" draws="<<particleDraws<<'\n';}
             if(reportTiming&&particleDiagnostic){const auto& p=particlePool.stats();std::cout<<"PARTICLE_STATE live="<<particlePool.live().size()<<" capacity="<<particlePool.capacity()<<" spawned="<<p.spawned<<" expired="<<p.expired<<" dropped="<<p.dropped<<" ticks="<<p.ticks<<" draws="<<particleDraws<<'\n';}
             if(reportTiming)std::cout<<std::fixed<<std::setprecision(3)<<"SCENE_TIMING fps="<<fps<<" frameMs="<<frameMs<<" queueMs="<<queueMs
@@ -601,7 +636,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                 <<" resolution="<<config.width<<"x"<<config.height<<'\n';
         }
         std::fill(overlay.pixels.begin(),overlay.pixels.end(),uint8_t(0));
-        reluva::font::drawText(overlay,8,8,std::string(particleDiagnostic?"RETROGIVA M9.3 PARTICLES | ":effectsScene?"RETROGIVA M9.4 FX | ":gameplay?"RETROGIVA M9.2 | ":animated?"RETROGIVA M6.7 | ":walkMode?"RETROGIVA M5.8.1 | ":"RETROGIVA M4.8.1 | ")+std::to_string(fps)+" FPS | DRAWS "+std::to_string(draws.size()),{255,255,255});
+        reluva::font::drawText(overlay,8,8,std::string(audioDiagnostic?"RETROGIVA M9.5 AUDIO | ":particleDiagnostic?"RETROGIVA M9.3 PARTICLES | ":effectsScene?"RETROGIVA M9.4 FX | ":gameplay?"RETROGIVA M9.2 | ":animated?"RETROGIVA M6.7 | ":walkMode?"RETROGIVA M5.8.1 | ":"RETROGIVA M4.8.1 | ")+std::to_string(fps)+" FPS | DRAWS "+std::to_string(draws.size()),{255,255,255});
         reluva::font::drawText(overlay,8,21,std::string("M LIGHTMAPS ")+(lightmaps?"ON":"OFF")+" | G FOG "+(fog?"ON":"OFF")+" | C CULL "+(cull?"ON":"OFF"),{255,220,160});
         const auto *room=indoor.find(currentRoom);
         reluva::font::drawText(overlay,8,34,std::string("ROOM ")+(worldValid?(room?room->name:"OUTSIDE"):"INVALID WORLD") ,{255,220,160});
@@ -748,6 +783,8 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
             reluva::font::drawText(overlay,8,125,"Z SHOW | I EMIT | L BURST | 8 STRESS | R RESET",{160,255,180});
         }
         if(effectsScene)reluva::font::drawText(overlay,8,320,"FX "+std::to_string(effects.pool().live().size())+" / 1024 | Z SHOW | I EMIT",{160,255,180});
+        if(audioDiagnostic){reluva::font::drawText(overlay,8,112,"VOICES "+std::to_string(soundSpace.voices().size())+" / 32 | "+(soundSpace.muted()?"MUTED":"AUDIBLE"),{160,255,180});
+            reluva::font::drawText(overlay,8,125,"Z MUTE | I LOOPS | L PING | 8 STRESS | R RESET",{160,255,180});}
         if(capture)r->captureNextFrame();
         auto presentStart=Clock::now();r->endFrame(&overlay);auto presentEnd=Clock::now();
         if(capture){

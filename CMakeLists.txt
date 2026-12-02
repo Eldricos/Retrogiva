@@ -29,7 +29,7 @@ add_library(retrogiva_image STATIC src/image/image.cpp src/image/bmp.cpp)
 target_link_libraries(retrogiva_image PUBLIC retrogiva_core retrogiva_graphics)
 target_include_directories(retrogiva_image SYSTEM PRIVATE ${PROJECT_SOURCE_DIR}/third_party/stb)
 add_library(retrogiva_audio STATIC
-  src/audio/mixer.cpp src/audio/stream.cpp src/audio/wav.cpp
+  src/audio/spatial.cpp src/audio/mixer.cpp src/audio/stream.cpp src/audio/wav.cpp
   src/audio/mp3.cpp src/audio/compressed.cpp src/audio/decode.cpp src/audio/prologic.cpp)
 target_link_libraries(retrogiva_audio PUBLIC retrogiva_core retrogiva_graphics)
 target_include_directories(retrogiva_audio SYSTEM PRIVATE
@@ -59,7 +59,7 @@ target_link_libraries(retrogiva_viewer PUBLIC retrogiva_world retrogiva_collisio
 add_library(retrogiva_game_import STATIC src/game/entity_scene.cpp src/game/interaction.cpp src/game/doors.cpp src/game/inventory.cpp src/game/triggers.cpp src/game/combat.cpp src/game/enemy_brain.cpp src/game/aim.cpp src/game/effects.cpp)
 target_link_libraries(retrogiva_game_import PUBLIC retrogiva_game retrogiva_assets retrogiva_collision)
 add_executable(retrogiva-tool src/tools/validate_glb.cpp)
-target_link_libraries(retrogiva-tool PRIVATE retrogiva_viewer retrogiva_collision retrogiva_game_import)
+target_link_libraries(retrogiva-tool PRIVATE retrogiva_viewer retrogiva_collision retrogiva_game_import retrogiva_audio)
 add_executable(retrogiva src/main.cpp)
 if(WIN32)
   enable_language(RC)
@@ -271,6 +271,9 @@ if(BUILD_TESTING)
       ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software"
       TIMEOUT 30)
   endif()
+  add_executable(retrogiva_spatial_tests tests/spatial.cpp)
+  target_link_libraries(retrogiva_spatial_tests PRIVATE retrogiva_audio)
+  add_test(NAME audio.spatial COMMAND retrogiva_spatial_tests)
   add_executable(retrogiva_audio_tests tests/audio.cpp)
   target_link_libraries(retrogiva_audio_tests PRIVATE retrogiva_audio)
   foreach(topic wav decode streams mixer controls resampling queue effects headless)

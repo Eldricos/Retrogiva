@@ -62,6 +62,7 @@ int main(int argc,char **argv){
     if(argc==4&&std::string_view(argv[1])=="--gameplay")return retrogiva::viewer::run(argv[2],true,argv[3],true);
     if(argc==4&&std::string_view(argv[1])=="--character")return retrogiva::viewer::run(argv[2],true,argv[3]);
     if(argc==3&&std::string_view(argv[1])=="--walk")return retrogiva::viewer::run(argv[2],true);
+    if(argc==3&&std::string_view(argv[1])=="--spatial-audio")return retrogiva::viewer::run(argv[2],false,{},false,false,true);
     if(argc==3&&std::string_view(argv[1])=="--particles")return retrogiva::viewer::run(argv[2],false,{},false,true);
     if(argc==3&&std::string_view(argv[1])=="--scene")return retrogiva::viewer::run(argv[2]);
     if(argc==1||(argc==2&&arg=="--demo"))return retrogiva::demo::run(0,0);
@@ -75,7 +76,7 @@ int main(int argc,char **argv){
 #endif
     std::cerr<<"Usage: retrogiva [--version|--backend";
 #if RETROGIVA_HAS_SDL3
-    std::cerr<<"|--demo|--demo-640|--demo-800|--gpu-verify|--gpu-skin-verify|--platform-smoke|--particles file.glb|--scene file.glb|--walk file.glb|--character scene.glb avatar.glb|--gameplay scene.glb avatar.glb";
+    std::cerr<<"|--demo|--demo-640|--demo-800|--gpu-verify|--gpu-skin-verify|--platform-smoke|--spatial-audio file.glb|--particles file.glb|--scene file.glb|--walk file.glb|--character scene.glb avatar.glb|--gameplay scene.glb avatar.glb";
 #endif
     std::cerr<<"]\n";return 2;
 }

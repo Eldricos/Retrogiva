@@ -4,7 +4,7 @@ import bpy,sys,math
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from generate_diagnostic import rg,tag,cube,mat
-def generate(dest,refined=False,effects=False):
+def generate(dest,refined=False,effects=False,audio=False):
     bpy.ops.object.select_all(action="SELECT");bpy.ops.object.delete(use_global=False)
     dest.parent.mkdir(parents=True,exist_ok=True)
     floor=mat("CrossFloor",(.18,.25,.28),emission=True)
@@ -42,6 +42,13 @@ def generate(dest,refined=False,effects=False):
             ("ambient_motes",(1.8,2,1.0),"cross_b","motes")]:
             bpy.ops.object.empty_add(location=pos)
             tag(bpy.context.object,"particle_emitter",name,room)["rg_resource"]=preset
+    if audio:
+        for name,pos,room,preset in [
+            ("tone_left",(-2,-.9,1.4),"cross_a","tone_low"),
+            ("tone_right",(2,-.9,1.4),"cross_a","tone_high")]:
+            bpy.ops.object.empty_add(location=pos)
+            tag(bpy.context.object,"audio_emitter",name,room)["rg_resource"]=preset
+            cube(name+"_marker",pos,(.25,.25,.25),gate,room)
     errors=rg.preflight(bpy.context)
     if errors:raise RuntimeError("; ".join(errors))
     if "FINISHED" not in bpy.ops.retrogiva.export_glb(filepath=str(dest)):raise RuntimeError("Cross-room export failed")

@@ -125,6 +125,11 @@ jobs:
         with:
           name: retrogiva-m9-effects
           path: generated
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: runner.os == 'Windows' && matrix.config == 'Release' && matrix.headless == 'OFF' && github.event_name != 'pull_request'
+        with:
+          name: retrogiva-m9-audio
+          path: generated
       - name: Prepare Windows candidate and check Defender if available
         if: runner.os == 'Windows' && matrix.config == 'Release' && matrix.headless == 'OFF' && github.event_name != 'pull_request'
         shell: pwsh
@@ -400,6 +405,24 @@ jobs:
             generated/effects-diagnostic.glb
             generated/effects-diagnostic.blend
             generated/effects-report.txt
+          if-no-files-found: error
+      - name: Generate and validate spatial audio diagnostic
+        shell: bash
+        run: |
+          set -euo pipefail
+          blender --background --factory-startup --python-exit-code 1 --python tools/blender/generate_audio_diagnostic.py -- generated/audio-diagnostic.glb
+          exporter-build/retrogiva-tool --validate-spatial | tee generated/audio-report.txt
+          exporter-build/retrogiva-tool --validate-audio-scene generated/audio-diagnostic.glb | tee -a generated/audio-report.txt
+          grep -Fx 'SPATIAL PASS pan=1 attenuation=1 pcm=1 lifecycle=1 capacity=1 reset=1' generated/audio-report.txt
+          grep -Fx 'AUDIO SCENE PASS emitters=2 presets=2' generated/audio-report.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: github.event_name != 'pull_request'
+        with:
+          name: retrogiva-m9-audio
+          path: |
+            generated/audio-diagnostic.glb
+            generated/audio-diagnostic.blend
+            generated/audio-report.txt
           if-no-files-found: error
       - name: Verify tessellated diagnostic surfaces
         run: |
