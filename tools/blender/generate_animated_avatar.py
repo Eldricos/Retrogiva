@@ -8,7 +8,7 @@ import struct
 from pathlib import Path
 from mathutils import Quaternion
 
-def generate(dest,automaton=False):
+def generate(dest,automaton=False,attack=False):
     bpy.ops.object.select_all(action='SELECT')
     bpy.ops.object.delete(use_global=False)
     scene=bpy.context.scene
@@ -141,6 +141,8 @@ def generate(dest,automaton=False):
         root.location=(0,0,0)
         rig.animation_data.action=None
         extra.append(death)
+        if attack:
+            extra.append(action('Attack',[1,5,10,16,25],{'Chest':[0,-8,8,4,0],'UpperArmL':[0,25,65,30,0],'UpperArmR':[0,25,65,30,0],'ForearmL':[0,35,15,20,0],'ForearmR':[0,35,15,20,0]}))
     # Export each action through Blender's stock exporter independently,
     # then merge animation accessors into the first GLB. This avoids
     # version-specific NLA action grouping/naming across Blender 3.x/4.x.

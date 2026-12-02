@@ -131,6 +131,38 @@ bool NavMesh::edgeOpen(size_t a,size_t b)const{
     // Physical collision remains authoritative, including on the bridge.
     return y==noTriangle||x==y||gates_[y].open;
 }
+bool NavMesh::nearestReachable(const Vec3& start,const Vec3& goal,double limit,std::optional<Location>& out)const{
+    out.reset();std::optional<Location> from;
+    if(!finite(goal)||!std::isfinite(limit)||limit<0||!locate(start,.25,from))return false;
+    if(!from)return true;
+    std::vector<unsigned char> seen(triangles_.size());std::vector<size_t> pending{from->triangle};
+    seen[from->triangle]=1;double best=limit*limit;
+    for(size_t k=0;k<pending.size();++k){
+        size_t i=pending[k];const auto& t=triangles_[i];
+        auto& a=t.vertices[0];auto& b=t.vertices[1];auto& c=t.vertices[2];
+        double total=areaXZ(a,b,c),u=areaXZ(goal,b,c)/total,v=areaXZ(a,goal,c)/total,w=1-u-v;
+        Vec3 p{};
+        if(u>=0&&v>=0&&w>=0)p={goal[0],float(u*a[1]+v*b[1]+w*c[1]),goal[2]};
+        else{
+            double edgeBest=1e30;
+            for(int j=0;j<3;++j){
+                const auto& x=t.vertices[j];const auto& y=t.vertices[(j+1)%3];
+                double dx=double(y[0])-x[0],dz=double(y[2])-x[2];
+                double q=std::clamp(((goal[0]-x[0])*dx+(goal[2]-x[2])*dz)/(dx*dx+dz*dz),0.,1.);
+                Vec3 point{};for(int axis=0;axis<3;++axis)point[axis]=float(x[axis]+q*(y[axis]-x[axis]));
+                double d=std::hypot(double(point[0])-goal[0],double(point[2])-goal[2]);
+                if(d<edgeBest){edgeBest=d;p=point;}
+            }
+        }
+        // Small interior inset keeps a selected point on its reachable side.
+        for(int axis=0;axis<3;++axis)p[axis]=p[axis]*.99f+t.center[axis]*.01f;
+        double dx=double(p[0])-goal[0],dy=double(p[1])-goal[1],dz=double(p[2])-goal[2];
+        double score=dx*dx+dy*dy+dz*dz;
+        if(score<=best&&std::abs(dy)<=.25){best=score;out=Location{i,t.component,p,std::abs(dy)};}
+        for(auto j:t.neighbours)if(j!=noTriangle&&!seen[j]&&edgeOpen(i,j)){seen[j]=1;pending.push_back(j);}
+    }
+    return true;
+}
 bool NavMesh::locate(const Vec3& p,double maxVertical,std::optional<Location>& out)const{
     out.reset();if(!finite(p)||!std::isfinite(maxVertical)||maxVertical<0||maxVertical>1000000)return false;
     for(size_t i=0;i<triangles_.size();++i){

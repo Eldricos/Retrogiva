@@ -115,6 +115,11 @@ jobs:
         with:
           name: retrogiva-m9-crossroom
           path: generated
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: runner.os == 'Windows' && matrix.config == 'Release' && matrix.headless == 'OFF' && github.event_name != 'pull_request'
+        with:
+          name: retrogiva-m9-refined
+          path: generated
       - name: Prepare Windows candidate and check Defender if available
         if: runner.os == 'Windows' && matrix.config == 'Release' && matrix.headless == 'OFF' && github.event_name != 'pull_request'
         shell: pwsh
@@ -356,6 +361,24 @@ jobs:
             generated/crossroom-diagnostic.glb
             generated/crossroom-diagnostic.blend
             generated/crossroom-report.txt
+          if-no-files-found: error
+      - name: Generate and validate refined enemy behaviour
+        shell: bash
+        run: |
+          set -euo pipefail
+          blender --background --factory-startup --python-exit-code 1 --python tools/blender/generate_refined_diagnostic.py -- generated
+          exporter-build/retrogiva-tool --validate-refined generated/refined-diagnostic.glb | tee generated/refined-report.txt
+          grep -Fx 'REFINED PASS projection=1 hysteresis=1 cue=1 interrupt=1 death=1 door=1 reset=1' generated/refined-report.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: github.event_name != 'pull_request'
+        with:
+          name: retrogiva-m9-refined
+          path: |
+            generated/refined-diagnostic.glb
+            generated/refined-diagnostic.blend
+            generated/automaton-refined.glb
+            generated/automaton-refined.blend
+            generated/refined-report.txt
           if-no-files-found: error
       - name: Verify tessellated diagnostic surfaces
         run: |

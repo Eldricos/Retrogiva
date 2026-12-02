@@ -65,6 +65,10 @@ def verify(root):
         raise ValueError("Behaviour scene provenance mismatch")
     if "integrated-diagnostic.glb" not in actual or meta["integrated_scene_sha256"] != actual["integrated-diagnostic.glb"]:
         raise ValueError("Integrated scene provenance mismatch")
+    if "refined-diagnostic.glb" not in actual or meta["refined_scene_sha256"] != actual["refined-diagnostic.glb"]:
+        raise ValueError("Refined scene provenance mismatch")
+    if "automaton-refined.glb" not in actual or meta["refined_rig_sha256"] != actual["automaton-refined.glb"]:
+        raise ValueError("Refined rig provenance mismatch")
     if "crossroom-diagnostic.glb" not in actual or meta["crossroom_scene_sha256"] != actual["crossroom-diagnostic.glb"]:
         raise ValueError("Crossroom scene provenance mismatch")
     if meta["commit"] != os.environ["GITHUB_SHA"] or meta["run_id"] != os.environ["GITHUB_RUN_ID"]:
@@ -105,6 +109,8 @@ def main():
     meta["clamav_scanned_avatar_sha256"] = before["avatar.glb"]
     meta["clamav_scanned_blender_avatar_sha256"] = before["blender-avatar.glb"]
     meta["clamav_scanned_interaction_scene_sha256"] = before["interaction-diagnostic.glb"]
+    meta["clamav_scanned_refined_scene_sha256"] = before["refined-diagnostic.glb"]
+    meta["clamav_scanned_refined_rig_sha256"] = before["automaton-refined.glb"]
     meta["clamav_scanned_crossroom_scene_sha256"] = before["crossroom-diagnostic.glb"]
     meta["clamav_scanned_integrated_scene_sha256"] = before["integrated-diagnostic.glb"]
     meta["clamav_scanned_behaviour_scene_sha256"] = before["behaviour-diagnostic.glb"]

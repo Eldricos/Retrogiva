@@ -92,15 +92,19 @@ bool Doors::rebuild(const std::vector<DoorState>& states,collision::Bvh& tree,st
 bool Doors::advance(double dt,const collision::Capsule& p,collision::Bvh& tree,std::string& error){
     return advanceImpl(dt,p,nullptr,tree,error);
 }
-bool Doors::advanceWithPlayer(double dt,collision::CharacterController& player,collision::Bvh& tree,std::string& error){
-    return advanceImpl(dt,collision::body(player.config(),player.state()),&player,tree,error);
+bool Doors::advance(double dt,const collision::Capsule& p,collision::Bvh& tree,std::string& error,std::span<const collision::Capsule> enemies){
+    return advanceImpl(dt,p,nullptr,tree,error,enemies);
 }
-bool Doors::advanceImpl(double dt,const collision::Capsule& initial,collision::CharacterController* player,collision::Bvh& tree,std::string& error){
+bool Doors::advanceWithPlayer(double dt,collision::CharacterController& player,collision::Bvh& tree,std::string& error,std::span<const collision::Capsule> enemies){
+    return advanceImpl(dt,collision::body(player.config(),player.state()),&player,tree,error,enemies);
+}
+bool Doors::advanceImpl(double dt,const collision::Capsule& initial,collision::CharacterController* player,collision::Bvh& tree,std::string& error,std::span<const collision::Capsule> enemies){
     auto p=initial;
     error.clear();
     if(!std::isfinite(dt)||dt<0||dt>.25||!finite(p.a)||!finite(p.b)||!std::isfinite(p.radius)||p.radius<=0||p.radius>10){
         error="Invalid door step";return false;
     }
+    for(const auto& c:enemies)if(!finite(c.a)||!finite(c.b)||!std::isfinite(c.radius)||c.radius<=0||c.radius>10){error="Invalid enemy capsule";return false;}
     auto next=states_;bool moved=false;float carry=0;
     // At most one platform supports a player. Support is a downward ray
     // against the actual current triangles, not merely the platform AABB.
@@ -123,6 +127,7 @@ bool Doors::advanceImpl(double dt,const collision::Capsule& initial,collision::C
         s.carrying=rider;
         if(fraction==s.fraction)continue;
         const float dy=float(s.travel[1]*fraction)-float(s.travel[1]*s.fraction);
+        if(!s.elevator&&dy<0&&std::any_of(enemies.begin(),enemies.end(),[&](const auto& c){return intersectsSwept(base_.sources[s.source].bounds,s,fraction,c);})){s.blocked=true;continue;}
         if(rider){
             // Rebuild a temporary clearance tree from original triangles and
             // proposed offsets. Keep source IDs stable; omit only support.

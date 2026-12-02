@@ -63,6 +63,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
     uint64_t feedbackUntil=0;
     AvatarAsset avatar;AvatarMotion avatarMotion;
     EnemyAsset enemyAsset;
+    bool refinedScene=false;
     struct EnemyInstance {
         game::EntityId id;
         EnemyMotion motion;
@@ -70,7 +71,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
         bool hit=false;
         navigation::RouteFollower follower;
         game::Position home{};
-        bool routed=false,autonomous=false;
+        bool routed=false,autonomous=false,refined=false;
         game::EnemyBrain brain;
         bool seesPlayer=false;
     };
@@ -82,11 +83,13 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                 EnemyInstance instance;instance.id=b.entity;instance.home=e->spec.transform.position;
                 instance.routed=e->spec.name=="route_automaton"&&!nav.triangles().empty();
                 instance.autonomous=e->spec.name.starts_with("ai_automaton_")&&!nav.triangles().empty();
+                instance.refined=e->spec.name.starts_with("ai_automaton_refined_")&&instance.autonomous;
+                refinedScene=refinedScene||instance.refined;
                 enemies.push_back(std::move(instance));
             }
         }
         if(enemies.size()>32){std::cerr<<"Enemy instance limit exceeded\n";return 1;}
-        if(!enemies.empty()&&!loadEnemy(path.parent_path()/"automaton.glb",enemyAsset,error)){std::cerr<<"ENEMY ERROR "<<error<<'\n';return 1;}
+        if(!enemies.empty()&&!loadEnemy(path.parent_path()/(refinedScene?"automaton-refined.glb":"automaton.glb"),enemyAsset,error)){std::cerr<<"ENEMY ERROR "<<error<<'\n';return 1;}
     }
     const bool animated=!avatarPath.empty();
     if(animated&&(!walkMode||!loadAvatar(avatarPath,avatar,error))){std::cerr<<"AVATAR ERROR "<<error<<'\n';return 1;}
@@ -158,7 +161,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
         if(gameplay){health.reset(entities->registry);combat.reset();if(!weapon.reset(entities->registry))return false;}
         for(size_t i=0;i<enemies.size();++i){
             auto& enemy=enemies[i];enemy.hit=false;enemy.seesPlayer=false;
-            if(enemy.autonomous&&!enemy.brain.reset(entities->registry,enemy.id,enemy.home))return false;
+            if(enemy.autonomous&&!enemy.brain.reset(entities->registry,enemy.id,enemy.home,enemy.refined))return false;
             if(!enemy.motion.reset(enemyAsset,double(i%5)/5,error)||!enemy.follower.reset(enemy.home))return false;
             auto transform=entities->registry.get(enemy.id)->spec.transform;transform.position=enemy.home;
             if(!entities->registry.setTransform(enemy.id,transform))return false;
@@ -242,7 +245,10 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
         if(walkMode){
             const float f=playerAlive()?float(w)-float(s):0.f,side=playerAlive()?float(d)-float(l):0.f;
             collision::CharacterInput input{std::sin(cam.yaw)*f+std::cos(cam.yaw)*side,-std::cos(cam.yaw)*f+std::sin(cam.yaw)*side};
-            if(gameplay){auto begin=Clock::now();if(!doors.advanceWithPlayer(dt,player,collisionTree,error)){std::cerr<<error<<'\n';return 1;}
+            if(gameplay){auto begin=Clock::now();
+                std::vector<collision::Capsule> occupancy;
+                for(const auto& enemy:enemies)if(enemy.refined&&health.canAct(entities->registry,enemy.id))occupancy.push_back(collision::body({},enemy.brain.follower().state()));
+                if(!doors.advanceWithPlayer(dt,player,collisionTree,error,occupancy)){std::cerr<<error<<'\n';return 1;}
                 syncNavigation();
                 mechanismSum+=std::chrono::duration<double,std::milli>(Clock::now()-begin).count();++mechanismSamples;}
             auto before=player.state();
@@ -410,6 +416,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
             }
             if(enemy.autonomous&&state){
                 auto prior=enemy.brain.state();game::BrainReport result;
+                if(enemy.refined&&enemy.hit)enemy.brain.interruptAttack();
                 if(!enemy.brain.advance(entities->registry,health,actor,nav,collisionTree,dt,result))return 1;
                 enemy.seesPlayer=result.visible;
                 auto name=entities->registry.get(enemy.id)->spec.name;
@@ -425,7 +432,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                     }
                 }
             }
-            if(state&&!enemy.motion.update(state->dead(),enemy.hit,walking,dt,error)){std::cerr<<"ENEMY ANIMATION "<<error<<'\n';return 1;}
+            if(state&&!enemy.motion.update(state->dead(),enemy.hit,walking,dt,error,enemy.refined?enemy.brain.attackTime():-1)){std::cerr<<"ENEMY ANIMATION "<<error<<'\n';return 1;}
             enemy.hit=false;
         }
         routeRequest=0;
@@ -541,7 +548,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                 <<" resolution="<<config.width<<"x"<<config.height<<'\n';
         }
         std::fill(overlay.pixels.begin(),overlay.pixels.end(),uint8_t(0));
-        reluva::font::drawText(overlay,8,8,std::string(gameplay?"RETROGIVA M9.1 | ":animated?"RETROGIVA M6.7 | ":walkMode?"RETROGIVA M5.8.1 | ":"RETROGIVA M4.8.1 | ")+std::to_string(fps)+" FPS | DRAWS "+std::to_string(draws.size()),{255,255,255});
+        reluva::font::drawText(overlay,8,8,std::string(gameplay?"RETROGIVA M9.2 | ":animated?"RETROGIVA M6.7 | ":walkMode?"RETROGIVA M5.8.1 | ":"RETROGIVA M4.8.1 | ")+std::to_string(fps)+" FPS | DRAWS "+std::to_string(draws.size()),{255,255,255});
         reluva::font::drawText(overlay,8,21,std::string("M LIGHTMAPS ")+(lightmaps?"ON":"OFF")+" | G FOG "+(fog?"ON":"OFF")+" | C CULL "+(cull?"ON":"OFF"),{255,220,160});
         const auto *room=indoor.find(currentRoom);
         reluva::font::drawText(overlay,8,34,std::string("ROOM ")+(worldValid?(room?room->name:"OUTSIDE"):"INVALID WORLD") ,{255,220,160});

@@ -23,7 +23,8 @@ public:
     // Environmental event never changes lock state. Explicit requests are idempotent.
     DoorResult signal(EntityId,assets::TriggerAction,const Registry&);
     bool advance(double dt,const collision::Capsule& player,collision::Bvh&,std::string&);
-    bool advanceWithPlayer(double dt,collision::CharacterController&,collision::Bvh&,std::string&);
+    bool advanceWithPlayer(double dt,collision::CharacterController&,collision::Bvh&,std::string&,std::span<const collision::Capsule> enemies={});
+    bool advance(double dt,const collision::Capsule& player,collision::Bvh&,std::string&,std::span<const collision::Capsule> enemies);
     bool reset(collision::Bvh&,std::string&);
     size_t rebuildCount()const{return rebuildCount_;}
     const std::vector<DoorState>& states()const{return states_;}
@@ -35,7 +36,7 @@ private:
     collision::CollisionWorld base_;
     std::vector<DoorState> states_;
     std::vector<Position> offsets_;
-    bool advanceImpl(double,const collision::Capsule&,collision::CharacterController*,collision::Bvh&,std::string&);
+    bool advanceImpl(double,const collision::Capsule&,collision::CharacterController*,collision::Bvh&,std::string&,std::span<const collision::Capsule> enemies={});
     bool rebuild(const std::vector<DoorState>&,collision::Bvh&,std::vector<Position>&,std::string&)const;
 };
 }

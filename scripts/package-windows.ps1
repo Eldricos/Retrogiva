@@ -53,6 +53,10 @@ if ($LASTEXITCODE -ne 0) { throw "Packaged integrated diagnostic failed" }
 Copy-Item "generated/crossroom-diagnostic.glb" "$dest/crossroom-diagnostic.glb"
 & "$dest/retrogiva-tool.exe" --validate-navigation "$dest/crossroom-diagnostic.glb"
 if ($LASTEXITCODE -ne 0) { throw "Packaged cross-room diagnostic failed" }
+Copy-Item "generated/refined-diagnostic.glb" "$dest/refined-diagnostic.glb"
+Copy-Item "generated/automaton-refined.glb" "$dest/automaton-refined.glb"
+& "$dest/retrogiva-tool.exe" --validate-refined "$dest/refined-diagnostic.glb"
+if ($LASTEXITCODE -ne 0) { throw "Packaged refined diagnostic failed" }
 Copy-Item docs/COMBAT.md "$dest/COMBAT.md"
 Copy-Item docs/M8_ACCEPTANCE.md "$dest/M8_ACCEPTANCE.md"
 Copy-Item docs/ENTITIES.md "$dest/ENTITIES.md"
@@ -126,6 +130,8 @@ if (-not (Test-Path $binary) -or (Get-FileHash $binary -Algorithm SHA256).Hash.T
     walk_scene_sha256=(Get-FileHash "$dest/walk-diagnostic.glb" -Algorithm SHA256).Hash.ToLowerInvariant();
     avatar_sha256=(Get-FileHash "$dest/avatar.glb" -Algorithm SHA256).Hash.ToLowerInvariant();
     blender_avatar_sha256=(Get-FileHash "$dest/blender-avatar.glb" -Algorithm SHA256).Hash.ToLowerInvariant();
+    refined_scene_sha256=(Get-FileHash "$dest/refined-diagnostic.glb" -Algorithm SHA256).Hash.ToLowerInvariant();
+    refined_rig_sha256=(Get-FileHash "$dest/automaton-refined.glb" -Algorithm SHA256).Hash.ToLowerInvariant();
     crossroom_scene_sha256=(Get-FileHash "$dest/crossroom-diagnostic.glb" -Algorithm SHA256).Hash.ToLowerInvariant();
     integrated_scene_sha256=(Get-FileHash "$dest/integrated-diagnostic.glb" -Algorithm SHA256).Hash.ToLowerInvariant();
     behaviour_scene_sha256=(Get-FileHash "$dest/behaviour-diagnostic.glb" -Algorithm SHA256).Hash.ToLowerInvariant();
