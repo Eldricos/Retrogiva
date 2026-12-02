@@ -14,7 +14,10 @@ bool loadEnemy(const std::filesystem::path& path,EnemyAsset& out,std::string& er
         if(state==EnemyMotionState::hit)next.hit=id;else next.death=id;
     }
     for(size_t i=0;i<next.avatar.rig.clips.size();++i)if(next.avatar.rig.clips[i].name=="Attack"){
-        if(next.attack||std::abs(next.avatar.rig.clips[i].duration-1.)>1e-4){error="Invalid Attack clip";return false;}
+        const double duration=next.avatar.rig.clips[i].duration;
+        if(next.attack||!std::isfinite(duration)||duration<=0){error="Invalid Attack clip: duplicate or nonpositive/nonfinite duration";return false;}
+        // Exporters may include the first frame interval in clip duration.
+        // The logical attack clock is normalized to the imported clip length.
         next.attack=i;
     }
     out=std::move(next);return true;
@@ -39,7 +42,9 @@ bool EnemyMotion::update(bool dead,bool hit,bool walking,double dt,std::string& 
             if(!next.reset(asset_->avatar.rig,{asset_->hit,0,1,assets::Playback::clamp},error))return false;
         }else if(!change(EnemyMotionState::hit,asset_->hit,assets::Playback::clamp))return false;
     }else if(attackTime>=0&&asset_->attack){
-        if(!next.reset(asset_->avatar.rig,{*asset_->attack,attackTime,1,assets::Playback::clamp},error))return false;
+        const double duration=asset_->avatar.rig.clips[*asset_->attack].duration;
+        if(!std::isfinite(attackTime)||attackTime>1.){error="Invalid logical attack time";return false;}
+        if(!next.reset(asset_->avatar.rig,{*asset_->attack,attackTime*duration,1,assets::Playback::clamp},error))return false;
         animation_=std::move(next);state_=EnemyMotionState::attack;return true;
     }else if(state!=EnemyMotionState::hit||next.playback().time>=asset_->avatar.rig.clips[asset_->hit].duration){
         auto desired=walking?EnemyMotionState::walk:EnemyMotionState::idle;

@@ -11,6 +11,7 @@ inline bool validateRefined(const assets::StaticScene& scene,const std::filesyst
     auto fail=[&](const char* s){error=s;return false;};
     EnemyAsset asset;NavMesh nav;std::unique_ptr<EntityScene> entities;Doors doors;collision::Bvh tree;
     if(!loadEnemy(rig,asset,error)||!asset.attack||!nav.build(scene,error)||!importEntities(scene,entities,error)||!doors.initialize(scene,*entities,tree,error))return false;
+    std::cout<<"REFINED_ATTACK_DURATION seconds="<<asset.avatar.rig.clips[*asset.attack].duration<<'\n';
     auto& r=entities->registry;auto actor=r.find("spawn"),enemy=r.find("ai_automaton_refined_cross"),gate=r.find("cross_gate");
     if(!actor||!enemy||!gate)return fail("Refined entities");
     Health hp;EnemyBrain brain;EnemyMotion motion;BrainReport report;
@@ -32,7 +33,7 @@ inline bool validateRefined(const assets::StaticScene& scene,const std::filesyst
     int pulses=0;
     for(int i=0;i<180&&pulses==0;++i){
         if(!step())return false;
-        if(report.attacked){++pulses;if(motion.state()!=EnemyMotionState::attack||std::abs(motion.animation().playback().time-attackCue)>.02)return fail("Animation cue alignment");}
+        if(report.attacked){++pulses;if(motion.state()!=EnemyMotionState::attack||std::abs(motion.animation().playback().time/asset.avatar.rig.clips[*asset.attack].duration-attackCue)>.02)return fail("Animation cue alignment");}
     }
     if(pulses!=1||hp.find(r,actor)->current!=90)return fail("Single cue");
     if(!place({0,.002f,-1.55f})||!step()||brain.state()!=BrainState::attack)return fail("Hysteresis");
