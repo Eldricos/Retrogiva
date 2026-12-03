@@ -75,6 +75,10 @@ if ($LASTEXITCODE -ne 0) { throw "Packaged save codec failed" }
 & "$dest/retrogiva-tool.exe" --validate-save-scene "$dest/game-audio-diagnostic.glb"
 if ($LASTEXITCODE -ne 0) { throw "Packaged save scene failed" }
 Copy-Item docs/SAVE.md "$dest/SAVE.md"
+Copy-Item "generated/vertical-slice.glb" "$dest/vertical-slice.glb"
+& "$dest/retrogiva-tool.exe" --validate-vertical-slice "$dest/vertical-slice.glb"
+if ($LASTEXITCODE -ne 0) { throw "Packaged vertical slice failed" }
+Copy-Item docs/VERTICAL_SLICE.md "$dest/VERTICAL_SLICE.md"
 & "$dest/retrogiva-tool.exe" --validate-hud
 if ($LASTEXITCODE -ne 0) { throw "Packaged HUD validation failed" }
 Copy-Item docs/HUD.md "$dest/HUD.md"
@@ -153,6 +157,7 @@ if (-not (Test-Path $binary) -or (Get-FileHash $binary -Algorithm SHA256).Hash.T
     walk_scene_sha256=(Get-FileHash "$dest/walk-diagnostic.glb" -Algorithm SHA256).Hash.ToLowerInvariant();
     avatar_sha256=(Get-FileHash "$dest/avatar.glb" -Algorithm SHA256).Hash.ToLowerInvariant();
     blender_avatar_sha256=(Get-FileHash "$dest/blender-avatar.glb" -Algorithm SHA256).Hash.ToLowerInvariant();
+    vertical_slice_sha256=(Get-FileHash "$dest/vertical-slice.glb" -Algorithm SHA256).Hash.ToLowerInvariant();
     game_audio_scene_sha256=(Get-FileHash "$dest/game-audio-diagnostic.glb" -Algorithm SHA256).Hash.ToLowerInvariant();
     audio_scene_sha256=(Get-FileHash "$dest/audio-diagnostic.glb" -Algorithm SHA256).Hash.ToLowerInvariant();
     effects_scene_sha256=(Get-FileHash "$dest/effects-diagnostic.glb" -Algorithm SHA256).Hash.ToLowerInvariant();

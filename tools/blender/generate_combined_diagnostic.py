@@ -31,6 +31,56 @@ def generate(dest,combat=False,slice_mode=False):
         dark=mat("FoundryDarkIron",(.12,.16,.17))
         glow=mat("FoundryAmber",(.94,.48,.12),emission=True)
         ivory=mat("FoundryIvory",(.86,.75,.51),emission=True)
+        # Original 5x7 glyphs, no external fonts or generated mesh text.
+        glyphs={
+            "A":["01110","10001","10001","11111","10001","10001","10001"],
+            "C":["01111","10000","10000","10000","10000","10000","01111"],
+            "E":["11111","10000","10000","11110","10000","10000","11111"],
+            "F":["11111","10000","10000","11110","10000","10000","10000"],
+            "G":["01111","10000","10000","10111","10001","10001","01111"],
+            "H":["10001","10001","10001","11111","10001","10001","10001"],
+            "I":["11111","00100","00100","00100","00100","00100","11111"],
+            "L":["10000","10000","10000","10000","10000","10000","11111"],
+            "N":["10001","11001","10101","10011","10001","10001","10001"],
+            "O":["01110","10001","10001","10001","10001","10001","01110"],
+            "R":["11110","10001","10001","11110","10100","10010","10001"],
+            "S":["01111","10000","10000","01110","00001","00001","11110"],
+            "T":["11111","00100","00100","00100","00100","00100","00100"],
+            "U":["10001","10001","10001","10001","10001","10001","01110"],
+            "Y":["10001","10001","01010","00100","00100","00100","00100"],
+            "D":["11110","10001","10001","10001","10001","10001","11110"],
+            "M":["10001","11011","10101","10101","10001","10001","10001"],
+            "P":["11110","10001","10001","11110","10000","10000","10000"],
+            "V":["10001","10001","10001","10001","10001","01010","00100"],
+            "X":["10001","10001","01010","00100","01010","10001","10001"],
+            " ":["00000"]*7}
+        def sign(name,label,x,y,z,room,width=2.4):
+            w,h=128,32
+            image=bpy.data.images.new(name,width=w,height=h,alpha=False)
+            pixels=[.055,.075,.08,1]*(w*h)
+            def pixel(px,py,color):
+                k=4*(py*w+px);pixels[k:k+4]=color
+            for py in range(h):
+                for px in range(w):
+                    if px in (1,w-2) or py in (1,h-2):pixel(px,py,[.65,.39,.13,1])
+            offset=(w-(len(label)*12-2))//2
+            for i,ch in enumerate(label):
+                for row,bits in enumerate(glyphs[ch]):
+                    for col,b in enumerate(bits):
+                        if b=="1":
+                            for dy in range(2):
+                                for dx in range(2):pixel(offset+i*12+col*2+dx,9+(6-row)*2+dy,[.92,.82,.57,1])
+            image.pixels[:]=pixels;image.pack()
+            material=mat(name+"_material",(1,1,1),texture=image)
+            # Plane faces the arriving player (south); explicit UVs.
+            height=width/4
+            mesh=bpy.data.meshes.new(name)
+            mesh.from_pydata([(x-width/2,y,z-height/2),(x+width/2,y,z-height/2),
+                             (x+width/2,y,z+height/2),(x-width/2,y,z+height/2)],[],[(0,1,2,3)])
+            mesh.update();uv=mesh.uv_layers.new(name="Diffuse")
+            for i,p in enumerate(((0,0),(1,0),(1,1),(0,1))):uv.data[i].uv=p
+            obj=bpy.data.objects.new(name,mesh);bpy.context.collection.objects.link(obj)
+            obj.data.materials.append(material);tag(obj,"render",name,room)
     def solid(name,loc,dims,material,room,tile=None):
         cube(name,loc,dims,material,room,tile=tile)
         cube(name+"_collision",loc,dims,None,room,kind="collision")
@@ -78,10 +128,31 @@ def generate(dest,combat=False,slice_mode=False):
             cube(room+"_machine_crown",(2.65,y+.5,1.91),(.9,.9,.28),copper,room)
             for j in range(4):
                 cube(f"{room}_vent_{j}",(2.2+j*.28,y-.32,.7),(.15,.05,.54),dark,room)
-            # Sector identifier with simple mesh glyphs made from cube bars;
-            # a separate texture sign is supplied in a later art pass.
-            for j in range(i+1):
-                cube(f"{room}_sector_mark_{j}",(-2.9+j*.22,y-3.82,2.9),(.12,.06,.40),ivory,room)
+            # Signs face the approach, attached to the north boundary wings.
+            label=["ENTRY","ENGINE","STORAGE","SECURITY","LIFT","CONTROL"][i]
+            sign(room+"_sign",label,-2.5,y+3.87,3.65,room)
+            # Distinct machinery silhouettes occupy existing wall/machine footprint.
+            if room=="entrance":
+                for j in range(3):
+                    cube(f"entry_gauge_{j}",(2.23+j*.4,y-.34,1.06),(.26,.06,.26),ivory,room)
+            elif room=="engineering":
+                for j in range(3):
+                    cube(f"boiler_band_{j}",(2.65,y+.5,1.98+j*.22),(.95,.95,.08),dark,room)
+                cube("boiler_stack",(2.65,y+.5,2.65),(.48,.48,1.4),copper,room)
+            elif room=="storage":
+                for j in range(3):
+                    cube(f"storage_crate_face_{j}",(2.2+j*.43,y-.34,.85),(.36,.06,1.3),brass,room)
+                sign("storage_card_sign","ACCESS",-2.5,y+3.85,2.8,room)
+            elif room=="security":
+                for j in range(5):
+                    cube(f"security_status_{j}",(2.13+j*.26,y-.34,1.06),(.16,.06,.16),red if j==0 else green,room)
+            elif room=="shaft":
+                for side in (-1,1):
+                    cube(f"lift_guide_{side}",(side*1.14,y,3.1),(.12,.18,5.4),brass,room)
+            elif room=="control":
+                for j in range(4):
+                    cube(f"control_display_{j}",(2.15+j*.32,y-.34,1.1),(.24,.05,.42),blue,room)
+                sign("control_exit_sign","EXIT",0,y+3.85,4.4,room,1.6)
     def gate(name,y,room,z=1.2,key=None):
         o=cube(name,(0,y,z),(2,.18,2.4),brass,room,kind="door")
         if key:o["rg_key"]=key

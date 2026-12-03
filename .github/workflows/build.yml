@@ -135,6 +135,11 @@ jobs:
         with:
           name: retrogiva-m9-game-audio
           path: generated
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: runner.os == 'Windows' && matrix.config == 'Release' && matrix.headless == 'OFF' && github.event_name != 'pull_request'
+        with:
+          name: retrogiva-m9-vertical-slice
+          path: generated
       - name: Prepare Windows candidate and check Defender if available
         if: runner.os == 'Windows' && matrix.config == 'Release' && matrix.headless == 'OFF' && github.event_name != 'pull_request'
         shell: pwsh
@@ -446,6 +451,23 @@ jobs:
             generated/game-audio-diagnostic.glb
             generated/game-audio-diagnostic.blend
             generated/game-audio-report.txt
+          if-no-files-found: error
+      - name: Generate and validate playable vertical slice
+        shell: bash
+        run: |
+          set -euo pipefail
+          blender --background --factory-startup --python-exit-code 1 --python tools/blender/generate_vertical_slice.py -- generated/vertical-slice.glb
+          exporter-build/retrogiva-tool --validate-vertical-slice generated/vertical-slice.glb | tee generated/vertical-slice-report.txt
+          grep -Fx 'VERTICAL SLICE PASS rooms=6 enemies=2 encounters=2 objective=1 save=1 reset=1' generated/vertical-slice-report.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: github.event_name != 'pull_request'
+        with:
+          name: retrogiva-m9-vertical-slice
+          path: |
+            generated/vertical-slice.glb
+            generated/vertical-slice.blend
+            generated/vertical-slice-atlas.png
+            generated/vertical-slice-report.txt
           if-no-files-found: error
       - name: Verify tessellated diagnostic surfaces
         run: |
