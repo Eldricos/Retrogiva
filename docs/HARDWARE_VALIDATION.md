@@ -147,3 +147,6 @@ Run packaged `./retrogiva-tool.exe --validate-save-filesystem`, `--validate-save
 M9.10 uncapped test: `[render]` then `vsync=0` in retrogiva.ini. Compare startup GPU_PRESENT and SCENE_TIMING including fenceWaitMs/renderPresentMs at both resolutions and visibility settings. Test U/Alt+Enter, restore vsync=1 and restart, verify normal gameplay and no instability. Actual refresh cap removal must be hardware confirmed.
 
 M9.10 uncapped presentation acceptance: owner 11/11 PASS, two logged mission completions at 640x480, 66 samples, 311–681 FPS, no sampled audio/particle drops. See M9_INTEGRATION.md for quantitative baseline and remaining checks.
+
+### Final M9.10 acceptance
+Owner reported 13/13 functional regression tests PASS, including four native validators, ten repeated save/load/restart cycles, reload and moving elevator restore, no phantom mechanism sounds, mute and ambient preference preservation, transactional rejection, legacy diagnostics and clean exit/relaunch. Controlled stationary P1–P4 accepted from 124 supplied timing records. See M9_ACCEPTANCE.md for baseline and limitations. M9 closed; M10 not started.
