@@ -71,3 +71,21 @@ Visibility changes mean wall FPS by -6.68%/-1.37% at spawn and +63.92%/+66.82% i
 
 ## Granular CPU profiling — schema 3
 Append five per-frame CPU wall-clock stages to CSV: visibilityMs (selectNodes, including room traversal and node selection), maskMs (subsequent shutter/inventory/combat masking plus small setup), sceneDrawMs (static scene draw-list construction), extraDrawMs (avatar/enemy/particle preparation and remaining queue work), submitMs (beginFrame and draw calls). Existing queueMs contains sceneDrawMs + extraDrawMs; submitMs is outside queueMs. endFrameMs retains its previous meaning. JSON and runner summary include arithmetic per-frame means (meanVisibilityMs, meanMaskMs, meanSceneDrawMs, meanExtraDrawMs, meanSubmitMs). No GPU timestamps: these timings may include synchronous driver work and are not GPU execution times. Extra clock reads only in benchmark mode. Rendering algorithm and workload unchanged. Compare schema 3 runs with each other; schema 2 remains historical baseline. Repeat full matrix using the packaged runner; no changes to command line. CI and Windows validation pending.
+
+### Schema 3 hardware results — 2026-12-03
+Owner archive benchmark-20261203-165140.zip, revision 3f11dcf1dd60288da56ef71f4dea40c51f16fcee, same i7-6700K/RTX 2080 Windows 10 hardware. 24/24 runs, 305908 frames, 719989.9876 ms measured wall time. All logs show enemy cleanup end, shutdown complete and BENCHMARK EXIT PASS; no aborts. Frame counts, sequential indices, finite values, positive frame durations, monotonic elapsed time, configuration, schema, new timing means, queue stage sum, frame sum, wall FPS and p99 checked against raw CSV/JSON; no discrepancies within rounding tolerances.
+
+Means of three runs; times in ms, FPS wall-clock:
+
+| Workload | Resolution | Vis | FPS | Visibility | Mask | Scene draws | Extra draws | Submit | End frame | P99 | 1% low FPS |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Spawn | 640x480 | off | 366.799 | .000244 | .000820 | .574201 | .381638 | .858918 | .6278 | 4.328 | 202.704 |
+| Spawn | 640x480 | on | 346.056 | .160316 | .000320 | .619915 | .383453 | .830615 | .6187 | 4.521 | 199.399 |
+| Spawn | 800x600 | off | 365.691 | .000231 | .000780 | .519034 | .357982 | .853643 | .6759 | 4.291 | 209.971 |
+| Spawn | 800x600 | on | 328.169 | .145154 | .000331 | .676157 | .360684 | .827883 | .6800 | 4.641 | 195.473 |
+| Sweep | 640x480 | off | 390.636 | .000225 | .000773 | .498942 | .328347 | .846290 | .6235 | 4.285 | 208.117 |
+| Sweep | 640x480 | on | 635.450 | .096013 | .000328 | .110640 | .339163 | .229053 | .5522 | 3.079 | 279.982 |
+| Sweep | 800x600 | off | 379.459 | .000221 | .000731 | .473707 | .314675 | .846266 | .6786 | 4.361 | 209.280 |
+| Sweep | 800x600 | on | 586.763 | .087997 | .000308 | .110777 | .342193 | .235151 | .6263 | 3.147 | 270.169 |
+
+Visibility FPS changes: spawn -5.66%/-10.26%; sweep +62.67%/+54.63% (640/800). Sweep mean draws 609.01->138.97 and 609.03->141.75. Submission cost falls ~73%/72%; static scene draw preparation ~78%/77%. Spawn visibility selection adds .145–.160 ms while only 23 draws are removed; additional gameplay masking is negligible. Static draw preparation also rises in mean at spawn, but varies across repeats; causality not established. No GPU timestamps. Next proposed increment: precompute static room containment eligibility (currently eight corner tests per bounded render node per frame in selectNodes), preserving conservative handling of moving mechanisms, unknown rooms and boundary-spanning nodes; test exact equivalence, then rebenchmark. Avoid approximate camera caching or fallback changes until correctness and benefit established. No algorithm changes in this analysis.
