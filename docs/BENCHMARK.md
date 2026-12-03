@@ -39,3 +39,14 @@ Optional trailing `spawn` (default) or `sweep`. Sweep rotates the normal gamepla
 
 ## Shutdown regression investigation (Windows)
 Owner reported complete CSV/JSON but exit -1073741819 (0xC0000005) after first spawn case, preventing matrix progression. Root cause not yet proven. New patch flushes stdout summary, explicitly stops audio and drains shared GPU before local resource destruction on successful benchmark, flushes SDL renderer before GPU idle in 3D destructor, restores synchronized presentation during platform shutdown for unsynchronized runs and logs each benchmark shutdown stage. BENCHMARK PASS means reports written; BENCHMARK EXIT PASS plus process exit 0 means viewer returned after cleanup. Do not ignore nonzero exit. Run a short single case and retain full log, then matrix if successful. If crash persists, last shutdown marker and Windows Application Error faulting module/exception offset are needed. Hardware and CI verification pending.
+
+## Shutdown regression resolution — 2026-12-03
+The opt-in immediate-exit experiment (821d0e6) returned exit 0 after reports, audio stop and GPU drain, isolating normal teardown. Enemy instances were declared before SdlSystem but owned AvatarResources that call the renderer during destruction. The scoped EnemyResourceGuard (698c0ce) resets those resources before the renderer dies, including early returns. Owner's Windows/Vulkan RTX 2080 test at 640x480, spawn, visibility off, 2 s warmup / 5 s measurement reported both enemy-resource markers (count=2), BENCHMARK EXIT PASS and exit 0 without the bypass. 1818 frames, wallFps 363.440, processing FPS 366.346, mean 2.730 ms, p99 4.279 ms, 1% low 210.463 FPS. This is a shutdown smoke test, not the final performance baseline. Temporary immediate-exit path removed in 7d94859; shutdown traces retained. Targeted review of viewer/demo renderer owners found no other equivalent ordering issue; not a full memory-safety audit. Final cleanup revision CI and full hardware matrix remain to be validated.
+
+Run the packaged Windows runner from a fresh matching build with the supplied assets and COMMIT.txt:
+
+```powershell
+.\run-benchmark.ps1 -Repeats 3 -Warmup 10 -Seconds 30
+```
+
+This executes 24 cases (spawn/sweep x two resolutions x two visibility modes x three repeats). Keep the window focused and unchanged, and retain the entire output directory, including machine.json, summary.csv and each CSV/JSON/log. Any nonzero process exit is a failure; do not accept partial matrices as complete. Compare wallFps and tail frame times across matched workloads and repeats.
