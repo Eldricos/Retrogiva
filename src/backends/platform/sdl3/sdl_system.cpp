@@ -282,6 +282,7 @@ void SdlSystem::applyPresentation(int width, int height) {
 
 void SdlSystem::setDisplayOptions(const DisplayOptions &options) {
     _display = options;
+    _gpuPresentMode="unknown";
 
     const bool fullscreen = (SDL_GetWindowFlags(_window) & SDL_WINDOW_FULLSCREEN) != 0;
     if (options.fullscreen != fullscreen) {
@@ -324,9 +325,11 @@ void SdlSystem::setDisplayOptions(const DisplayOptions &options) {
             applied=SDL_SetGPUSwapchainParameters(_gpu,_window,SDL_GPU_SWAPCHAINCOMPOSITION_SDR,SDL_GPU_PRESENTMODE_VSYNC);
             if(applied)mode="vsync-fallback";else SDL_Log("VSync fallback failed: %s",SDL_GetError());
         }
+        _gpuPresentMode=mode;
         SDL_Log("GPU_PRESENT requested=immediate supported=%d mailboxSupported=%d applied=%s accepted=%d",int(immediate),int(mailbox),mode,int(applied));
     }else if(_gpu&&_renderer3d){
         const bool applied=SDL_SetGPUSwapchainParameters(_gpu,_window,SDL_GPU_SWAPCHAINCOMPOSITION_SDR,SDL_GPU_PRESENTMODE_VSYNC);
+        _gpuPresentMode=applied?"vsync":"unknown";
         SDL_Log("GPU_PRESENT requested=vsync applied=%s accepted=%d",applied?"vsync":"unknown",int(applied));
     }
     if (_relativeMouse) SDL_SetWindowRelativeMouseMode(_window, true);

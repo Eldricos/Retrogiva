@@ -154,7 +154,8 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
         config=retro::preset(retro::Profile::late90s);
         config.width=bench->width;config.height=bench->height;
         config.display.fullscreen=false;config.display.vsync=false;config.display.windowScale=1;
-        std::error_code ec;if(std::filesystem::exists(bench->output,ec)||ec){std::cerr<<"Benchmark output already exists or cannot be checked\n";return 2;}
+        auto meta=bench->output;meta.replace_extension(".json");
+        std::error_code ec;for(const auto& p:{bench->output,meta})if(std::filesystem::exists(p,ec)||ec){std::cerr<<"Benchmark output already exists or cannot be checked\n";return 2;}
     }
     reluva::SdlSystem sys;
     if(auto e=sys.init()){std::cerr<<e.message<<'\n';return 1;}
@@ -299,10 +300,24 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
     double mechanismSum=0;size_t mechanismSamples=0,lastRebuilds=0;
     std::vector<benchmark::Sample> benchmarkSamples;
     if(bench)benchmarkSamples.reserve(benchmark::maxSamples);
+    benchmark::RunInfo benchmarkInfo;
+    if(bench){
+        benchmarkInfo.scene=path.string();benchmarkInfo.avatar=avatarPath.string();benchmarkInfo.gpu=r->deviceName();
+        benchmarkInfo.platform=SDL_GetPlatform();benchmarkInfo.presentation=sys.gpuPresentMode();
+        benchmarkInfo.cpuThreads=SDL_GetNumLogicalCPUCores();benchmarkInfo.ramMiB=SDL_GetSystemRAM();
+        benchmarkInfo.audio=audioGuard.active;
+        SDL_SyncWindow(sys.window());
+        if(!SDL_GetWindowSizeInPixels(sys.window(),&benchmarkInfo.windowWidth,&benchmarkInfo.windowHeight)){std::cerr<<"BENCHMARK ABORT window query\n";return 1;}
+        benchmarkInfo.sceneFingerprint=saveScene;
+        if(!game::save::fingerprint(avatarPath,benchmarkInfo.avatarFingerprint,error)||!saveAvailable){std::cerr<<"BENCHMARK ABORT asset fingerprint\n";return 1;}
+        if(benchmarkInfo.presentation!="immediate"){std::cerr<<"BENCHMARK ABORT immediate presentation unavailable\n";return 1;}
+    }
+    Clock::time_point firstMeasured{},lastMeasured{};
+    bool focusedOnce=false;
     const auto benchmarkStart=Clock::now();
     const auto measureStart=benchmarkStart+std::chrono::seconds(bench?bench->warmup:0);
     const auto measureEnd=measureStart+std::chrono::seconds(bench?bench->seconds:0);
-    if(bench)std::cout<<"BENCHMARK START mode=spawn width="<<config.width<<" height="<<config.height<<" visibility="<<bench->visibility<<" vsync=0 warmup="<<bench->warmup<<" seconds="<<bench->seconds<<" gpu="<<r->deviceName()<<'\n';
+    if(bench)std::cout<<"BENCHMARK START mode="<<(bench->sweep?"sweep":"spawn")<<" width="<<config.width<<" height="<<config.height<<" visibility="<<bench->visibility<<" vsync=0 warmup="<<bench->warmup<<" seconds="<<bench->seconds<<" gpu="<<r->deviceName()<<'\n';
     bool benchmarkComplete=false;
     while(!quit&&!sys.quitRequested()){
         auto frameStart=Clock::now();
@@ -311,6 +326,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
             if(e.type==reluva::EventType::kQuit||e.type==reluva::EventType::kReturnToLauncher)quit=true;
             if(bench){
                 if(e.type==reluva::EventType::kKeyDown&&e.key==reluva::key::kEscape)quit=true;
+                if(e.type==reluva::EventType::kFocusLost&&focusedOnce){std::cerr<<"BENCHMARK ABORT focus lost\n";return 1;}
                 continue;
             }
             if(e.type==reluva::EventType::kFocusLost){w=s=l=d=up=down=false;useRequested=fireRequested=reloadRequested=false;}
@@ -370,8 +386,18 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
             }
         }
         if(quit||sys.quitRequested())break;
-        if(bench&&((SDL_GetWindowFlags(sys.window())&SDL_WINDOW_FULLSCREEN)!=0)){
-            std::cerr<<"BENCHMARK ABORT display mode changed\n";return 1;
+        if(bench){
+            const auto flags=SDL_GetWindowFlags(sys.window());int width=0,height=0;
+            if(flags&SDL_WINDOW_INPUT_FOCUS)focusedOnce=true;
+            if((flags&(SDL_WINDOW_FULLSCREEN|SDL_WINDOW_MINIMIZED|SDL_WINDOW_HIDDEN))||
+               !SDL_GetWindowSizeInPixels(sys.window(),&width,&height)||width!=benchmarkInfo.windowWidth||height!=benchmarkInfo.windowHeight||
+               (frameStart>=measureStart&&!(flags&SDL_WINDOW_INPUT_FOCUS))){
+                std::cerr<<"BENCHMARK ABORT window changed or unfocused\n";return 1;
+            }
+            if(bench->sweep){
+                const double elapsed=std::chrono::duration<double>(frameStart-measureStart).count();
+                cam.yaw=cam.homeYaw+float(benchmark::sweepYaw(elapsed));cam.pitch=cam.homePitch;
+            }
         }
         bool restored=false;
         if(saveRequest){
@@ -949,9 +975,12 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
         presentSum+=Millis(presentEnd-presentStart).count();const auto gpuTiming=r->frameTiming();fenceSum+=gpuTiming.fenceWaitMs;renderPresentSum+=gpuTiming.renderPresentMs;++sampleCount;
         if(bench&&frameStart>=measureStart){
             if(benchmarkSamples.size()>=benchmark::maxSamples){std::cerr<<"BENCHMARK ABORT sample limit\n";return 1;}
+            if(benchmarkSamples.empty())firstMeasured=frameStart;
+            lastMeasured=frameEnd;
             benchmarkSamples.push_back({Millis(frameEnd-frameStart).count(),Millis(queueEnd-queueStart).count(),
                 Millis(presentEnd-presentStart).count(),gpuTiming.fenceWaitMs,gpuTiming.renderPresentMs,
-                draws.size(),visibleNodes,vis.unrestricted?indoor.rooms.size():vis.rooms.size()});
+                draws.size(),visibleNodes,vis.unrestricted?indoor.rooms.size():vis.rooms.size(),
+                Millis(frameStart-firstMeasured).count(),cam.yaw});
             if(frameEnd>=measureEnd){benchmarkComplete=true;break;}
         }
     }
@@ -959,11 +988,13 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
     if(bench){
         if(!benchmarkComplete){std::cerr<<"BENCHMARK ABORT interrupted\n";return 1;}
         benchmark::Summary summary;
-        if(!benchmark::summarize(benchmarkSamples,summary)||!benchmark::write(bench->output,benchmarkSamples,error)){
+        benchmarkInfo.wallMs=std::chrono::duration<double,std::milli>(lastMeasured-firstMeasured).count();
+        if(!benchmark::summarize(benchmarkSamples,summary)||!benchmark::write(bench->output,benchmarkSamples,error)||
+           !benchmark::writeMetadata(*bench,benchmarkInfo,summary,error)){
             std::cerr<<"BENCHMARK ERROR "<<error<<'\n';return 1;
         }
         std::cout<<std::fixed<<std::setprecision(3)<<"BENCHMARK PASS frames="<<summary.frames<<" measuredMs="<<summary.totalMs<<" fps="<<summary.fps
-            <<" meanMs="<<summary.meanMs<<" p50Ms="<<summary.p50Ms<<" p95Ms="<<summary.p95Ms<<" p99Ms="<<summary.p99Ms
+            <<" wallMs="<<benchmarkInfo.wallMs<<" wallFps="<<1000*summary.frames/benchmarkInfo.wallMs<<" meanMs="<<summary.meanMs<<" p50Ms="<<summary.p50Ms<<" p95Ms="<<summary.p95Ms<<" p99Ms="<<summary.p99Ms
             <<" maxMs="<<summary.maxMs<<" low1Fps="<<summary.low1Fps<<" csv="<<bench->output.string()<<'\n';
     }
     return 0;

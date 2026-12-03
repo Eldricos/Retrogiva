@@ -10,7 +10,7 @@ namespace retrogiva::benchmark {
 bool parse(std::span<const std::string_view> args,Options& out,std::string& error){
     Options o;
     auto fail=[&](const char* message){error=message;return false;};
-    if(args.size()!=5)return fail("Expected resolution, visibility, warmup seconds, measured seconds, CSV path");
+    if(args.size()!=5&&args.size()!=6)return fail("Expected resolution, visibility, warmup seconds, measured seconds, CSV path");
     if(args[0]=="640x480"){}else if(args[0]=="800x600"){o.width=800;o.height=600;}else return fail("Invalid benchmark resolution");
     if(args[1]=="on")o.visibility=true;else if(args[1]!="off")return fail("Invalid benchmark visibility");
     auto number=[](std::string_view s,unsigned& n){
@@ -23,12 +23,13 @@ bool parse(std::span<const std::string_view> args,Options& out,std::string& erro
     if(args[4].empty())return fail("Missing CSV path");
     o.output=std::filesystem::path(std::string(args[4]));
     if(o.output.extension()!=".csv")return fail("Output must have .csv extension");
+    if(args.size()==6){if(args[5]=="sweep")o.sweep=true;else if(args[5]!="spawn")return fail("Invalid workload (spawn or sweep)");}
     out=std::move(o);error.clear();return true;
 }
 static bool valid(const Sample& s){
     return std::isfinite(s.frameMs)&&s.frameMs>0&&
         std::isfinite(s.queueMs)&&s.queueMs>=0&&std::isfinite(s.endFrameMs)&&s.endFrameMs>=0&&
-        std::isfinite(s.fenceWaitMs)&&s.fenceWaitMs>=0&&std::isfinite(s.renderPresentMs)&&s.renderPresentMs>=0;
+        std::isfinite(s.fenceWaitMs)&&s.fenceWaitMs>=0&&std::isfinite(s.renderPresentMs)&&s.renderPresentMs>=0&&std::isfinite(s.elapsedMs)&&s.elapsedMs>=0&&std::isfinite(s.yaw);
 }
 bool summarize(std::span<const Sample> samples,Summary& out){
     if(samples.empty()||samples.size()>maxSamples)return false;
@@ -47,8 +48,8 @@ bool csv(std::ostream& out,std::span<const Sample> samples){
     if(samples.empty()||samples.size()>maxSamples)return false;
     for(const auto& s:samples)if(!valid(s))return false;
     out.imbue(std::locale::classic());out<<std::fixed<<std::setprecision(6);
-    out<<"frame,frameMs,queueMs,endFrameMs,fenceWaitMs,renderPresentMs,draws,nodes,rooms\n";
-    size_t i=0;for(const auto& s:samples)out<<++i<<','<<s.frameMs<<','<<s.queueMs<<','<<s.endFrameMs<<','<<s.fenceWaitMs<<','<<s.renderPresentMs<<','<<s.draws<<','<<s.nodes<<','<<s.rooms<<'\n';
+    out<<"frame,frameMs,queueMs,endFrameMs,fenceWaitMs,renderPresentMs,draws,nodes,rooms,elapsedMs,yaw\n";
+    size_t i=0;for(const auto& s:samples)out<<++i<<','<<s.frameMs<<','<<s.queueMs<<','<<s.endFrameMs<<','<<s.fenceWaitMs<<','<<s.renderPresentMs<<','<<s.draws<<','<<s.nodes<<','<<s.rooms<<','<<s.elapsedMs<<','<<s.yaw<<'\n';
     return bool(out);
 }
 bool write(const std::filesystem::path& path,std::span<const Sample> samples,std::string& error){
@@ -60,5 +61,44 @@ bool write(const std::filesystem::path& path,std::span<const Sample> samples,std
     bool ok=csv(out,samples);out.close();
     if(!ok||!out){error="Benchmark CSV write failed (partial output may remain)";return false;}
     error.clear();return true;
+}
+
+double sweepYaw(double seconds){
+    // One full revolution every ten seconds, independent of frame count.
+    return std::fmod(std::max(0.,seconds),10.)*0.6283185307179586477;
+}
+static void quoted(std::ostream& out,std::string_view value){
+    constexpr char hex[]="0123456789abcdef";
+    out<<'"';
+    for(unsigned char c:value){
+        if(c=='"'||c=='\\')out<<'\\'<<char(c);
+        else if(c<32)out<<"\\u00"<<hex[c>>4]<<hex[c&15];
+        else out<<char(c);
+    }
+    out<<'"';
+}
+bool metadata(std::ostream& out,const Options& o,const RunInfo& i,const Summary& s){
+    if(!s.frames||!std::isfinite(i.wallMs)||i.wallMs<s.totalMs||!std::isfinite(s.fps))return false;
+    out.imbue(std::locale::classic());out<<std::fixed<<std::setprecision(6);
+    out<<"{\n  \"schema\":2,\n  \"workload\":\""<<(o.sweep?"sweep":"spawn")<<"\",\n  \"width\":"<<o.width<<",\"height\":"<<o.height
+       <<",\"visibility\":"<<(o.visibility?"true":"false")<<",\"vsyncRequested\":false,\"warmupSeconds\":"<<o.warmup<<",\"seconds\":"<<o.seconds;
+    auto field=[&](const char* name,std::string_view value){out<<",\n  \""<<name<<"\":";quoted(out,value);};
+    field("scene",i.scene);field("avatar",i.avatar);field("gpu",i.gpu);field("platform",i.platform);field("presentation",i.presentation);
+    field("sceneFingerprint",i.sceneFingerprint);field("avatarFingerprint",i.avatarFingerprint);
+    out<<",\n  \"cpuThreads\":"<<i.cpuThreads<<",\"ramMiB\":"<<i.ramMiB<<",\"windowWidth\":"<<i.windowWidth<<",\"windowHeight\":"<<i.windowHeight
+       <<",\"audioAvailable\":"<<(i.audio?"true":"false")<<",\n  \"frames\":"<<s.frames<<",\"frameSumMs\":"<<s.totalMs<<",\"wallMs\":"<<i.wallMs
+       <<",\"wallFps\":"<<1000*s.frames/i.wallMs<<",\"processingFps\":"<<s.fps<<",\"interFrameMs\":"<<i.wallMs-s.totalMs
+       <<",\"meanMs\":"<<s.meanMs<<",\"p50Ms\":"<<s.p50Ms<<",\"p95Ms\":"<<s.p95Ms<<",\"p99Ms\":"<<s.p99Ms<<",\"maxMs\":"<<s.maxMs<<",\"low1Fps\":"<<s.low1Fps<<"\n}\n";
+    return bool(out);
+}
+bool writeMetadata(const Options& o,const RunInfo& i,const Summary& s,std::string& error){
+    auto path=o.output;path.replace_extension(".json");
+    std::error_code ec;
+    if(std::filesystem::exists(path,ec)||ec){error="Benchmark metadata already exists or cannot be checked";return false;}
+    std::ofstream out(path,std::ios::binary);
+    if(!out){error="Cannot create benchmark metadata";return false;}
+    bool ok=metadata(out,o,i,s);out.close();
+    if(!ok||!out){error="Benchmark metadata write failed (partial files may remain)";return false;}
+    return true;
 }
 }

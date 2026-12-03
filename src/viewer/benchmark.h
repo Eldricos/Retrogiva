@@ -9,7 +9,7 @@
 #include <vector>
 namespace retrogiva::benchmark {
 struct Options {
-    bool visibility=false;
+    bool visibility=false,sweep=false;
     int width=640,height=480;
     unsigned warmup=10,seconds=30;
     std::filesystem::path output;
@@ -18,6 +18,7 @@ bool parse(std::span<const std::string_view>,Options&,std::string&);
 struct Sample {
     double frameMs=0,queueMs=0,endFrameMs=0,fenceWaitMs=0,renderPresentMs=0;
     size_t draws=0,nodes=0,rooms=0;
+    double elapsedMs=0,yaw=0;
 };
 struct Summary {
     size_t frames=0;
@@ -25,6 +26,15 @@ struct Summary {
 };
 constexpr size_t maxSamples=1000000;
 bool summarize(std::span<const Sample>,Summary&);
+double sweepYaw(double seconds);
+struct RunInfo {
+    std::string scene,avatar,gpu,platform,presentation,sceneFingerprint,avatarFingerprint;
+    int cpuThreads=0,ramMiB=0,windowWidth=0,windowHeight=0;
+    bool audio=false;
+    double wallMs=0;
+};
+bool metadata(std::ostream&,const Options&,const RunInfo&,const Summary&);
+bool writeMetadata(const Options&,const RunInfo&,const Summary&,std::string&);
 bool csv(std::ostream&,std::span<const Sample>);
 bool write(const std::filesystem::path&,std::span<const Sample>,std::string&);
 }

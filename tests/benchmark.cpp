@@ -18,6 +18,11 @@ int main(){
     Summary s;
     if(!summarize(samples,s)||s.frames!=100||s.totalMs!=5050||s.meanMs!=50.5||s.p50Ms!=50||s.p95Ms!=95||s.p99Ms!=99||s.maxMs!=100||s.low1Fps!=10||std::abs(s.fps-1000/50.5)>1e-9)return 4;
     std::ostringstream out;if(!csv(out,samples)||!out.str().starts_with("frame,frameMs,queueMs,")||out.str().find("100,100.000000,")==std::string::npos)return 5;
+    const std::string_view sweep[]={"640x480","off","0","30","result.csv","sweep"};
+    if(!parse(sweep,o,error)||!o.sweep||sweepYaw(0)!=0||sweepYaw(10)!=0||std::abs(sweepYaw(5)-3.141592653589793)>1e-9)return 7;
+    RunInfo info;info.wallMs=5100;info.gpu="quote\"slash\\";
+    std::ostringstream json;if(!metadata(json,o,info,s)||json.str().find("\"wallFps\"")==std::string::npos||json.str().find("quote\\\"slash\\\\")==std::string::npos)return 8;
+    info.wallMs=1;if(metadata(json,o,info,s))return 9;
     samples[0].frameMs=std::numeric_limits<double>::quiet_NaN();
     if(summarize(samples,s)||csv(out,samples)||summarize({},s))return 6;
     std::cout<<"BENCHMARK TEST PASS\n";return 0;

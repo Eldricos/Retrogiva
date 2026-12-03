@@ -38,6 +38,7 @@ public:
     ///@{
     SDL_Window *window() const { return _window; }
     SDL_Renderer *renderer() const { return _renderer; }
+    const char* gpuPresentMode() const { return _gpuPresentMode; }
     ///@}
     /**
      * Drops the game's picture, sound and display settings, and gives the
@@ -124,6 +125,7 @@ private:
     SDL_JoystickID _joystickId = 0;
     bool _relativeMouse = false; // held by setRelativeMouse, held again when the window changes
     SDL_Renderer *_renderer = nullptr;
+    const char* _gpuPresentMode="unknown";
     SDL_GPUDevice *_gpu = nullptr; // set when _renderer runs on SDL's GPU API, which 3D needs
     std::unique_ptr<SdlGpuRenderer> _renderer3d;
     SDL_Texture *_gameTexture = nullptr;
