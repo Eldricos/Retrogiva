@@ -17,6 +17,9 @@ void config(){
     reluva::Config ini;auto c=preset(Profile::sharp);c.display.fullscreen=true;c.fog=2;c.steam=false;c.texture=ColorMode::dither565;
     writeConfig(ini,c);auto d=readConfig(ini);
     check(d.profile==c.profile&&d.display==c.display&&d.fog==2&&!d.steam&&d.texture==c.texture,"roundtrip");
+    ini.set("render","vsync","0");check(!readConfig(ini).display.vsync,"uncapped config");
+    ini.set("render","vsync","1");check(readConfig(ini).display.vsync,"synchronized config");
+    ini.set("render","vsync","invalid");check(readConfig(ini).display.vsync,"invalid vsync fallback");
     ini.set("render","width","799");ini.set("render","sampling","9");ini.set("render","fog","1oops");
     d=readConfig(ini);check(valid(d)&&d.width==640&&d.sampling==Sampling::nearestMip&&d.fog==1,"fallback");
 }

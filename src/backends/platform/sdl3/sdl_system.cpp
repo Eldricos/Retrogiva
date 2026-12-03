@@ -305,6 +305,30 @@ void SdlSystem::setDisplayOptions(const DisplayOptions &options) {
         SDL_SetTextureScaleMode(_gameTexture, options.smooth ? SDL_SCALEMODE_LINEAR : SDL_SCALEMODE_PIXELART);
         applyPresentation(_gameW, _gameH);
     }
+    // SDL 3.4's GPU renderer may choose MAILBOX for interval zero.
+    // Override only after SDL has applied its own presentation settings.
+    if (_gpu && _renderer3d && !options.vsync) {
+        const bool immediate=SDL_WindowSupportsGPUPresentMode(_gpu,_window,SDL_GPU_PRESENTMODE_IMMEDIATE);
+        const bool mailbox=SDL_WindowSupportsGPUPresentMode(_gpu,_window,SDL_GPU_PRESENTMODE_MAILBOX);
+        bool applied=false;
+        if(immediate){
+            applied=SDL_SetGPUSwapchainParameters(_gpu,_window,SDL_GPU_SWAPCHAINCOMPOSITION_SDR,SDL_GPU_PRESENTMODE_IMMEDIATE);
+            if(!applied)SDL_Log("Immediate swapchain request failed: %s",SDL_GetError());
+        }
+        const char* mode=applied?"immediate":"unknown";
+        if(!applied&&mailbox){
+            applied=SDL_SetGPUSwapchainParameters(_gpu,_window,SDL_GPU_SWAPCHAINCOMPOSITION_SDR,SDL_GPU_PRESENTMODE_MAILBOX);
+            if(applied)mode="mailbox";else SDL_Log("Mailbox swapchain request failed: %s",SDL_GetError());
+        }
+        if(!applied){
+            applied=SDL_SetGPUSwapchainParameters(_gpu,_window,SDL_GPU_SWAPCHAINCOMPOSITION_SDR,SDL_GPU_PRESENTMODE_VSYNC);
+            if(applied)mode="vsync-fallback";else SDL_Log("VSync fallback failed: %s",SDL_GetError());
+        }
+        SDL_Log("GPU_PRESENT requested=immediate supported=%d mailboxSupported=%d applied=%s accepted=%d",int(immediate),int(mailbox),mode,int(applied));
+    }else if(_gpu&&_renderer3d){
+        const bool applied=SDL_SetGPUSwapchainParameters(_gpu,_window,SDL_GPU_SWAPCHAINCOMPOSITION_SDR,SDL_GPU_PRESENTMODE_VSYNC);
+        SDL_Log("GPU_PRESENT requested=vsync applied=%s accepted=%d",applied?"vsync":"unknown",int(applied));
+    }
     if (_relativeMouse) SDL_SetWindowRelativeMouseMode(_window, true);
 }
 
@@ -371,7 +395,7 @@ bool SdlSystem::pollEvent(Event &out) {
             // Alt+Enter toggles fullscreen.
             if (ev.type == SDL_EVENT_KEY_DOWN && ev.key.key == SDLK_RETURN && (ev.key.mod & SDL_KMOD_ALT)) {
                 bool fs = SDL_GetWindowFlags(_window) & SDL_WINDOW_FULLSCREEN;
-                SDL_SetWindowFullscreen(_window, !fs);
+                auto options=_display;options.fullscreen=!fs;setDisplayOptions(options);
                 continue;
             }
             out.type = ev.type == SDL_EVENT_KEY_DOWN ? EventType::kKeyDown : EventType::kKeyUp;

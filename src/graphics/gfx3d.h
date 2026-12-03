@@ -370,6 +370,8 @@ struct TextureRegion {
  */
 enum class FrameColorMode : uint8_t { rgba8888 = 0, rgb565 = 1, dither565 = 2 };
 
+// CPU wall-clock durations, not GPU timestamps.
+struct FrameTiming {double fenceWaitMs=0,renderPresentMs=0;};
 class Renderer3D {
 public:
     virtual ~Renderer3D() = default;
@@ -557,6 +559,7 @@ public:
      * by its alpha) on top if given.
      */
     virtual void endFrame(const Surface *overlay) = 0;
+    virtual FrameTiming frameTiming() const { return {}; }
     /**
      * Keeps a copy of the next finished frame (as shown, brightness
      * included, without the overlay) for takeCapture().

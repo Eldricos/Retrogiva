@@ -96,6 +96,7 @@ public:
         _eye = eye;
     }
     void endFrame(const Surface *overlay) override;
+    gfx::FrameTiming frameTiming() const override { return _timing; }
     void captureNextFrame() override { _captureWanted = true; }
     bool takeCapture(std::vector<uint8_t> &rgba) override {
         if (_capture.empty())
@@ -162,6 +163,7 @@ private:
     int _texturesUnwaited = 0;                        // made since the last wait for everything
     SDL_GPUFence *_frameFences[kFramesInFlight] = {}; // the last frames sent, by _frameIndex
     unsigned _frameIndex = 0;
+    gfx::FrameTiming _timing{};
     SDL_GPUGraphicsPipeline *pipeline(const gfx::DrawState &state, bool skinned);
 
     SDL_GPUDevice *_device;

@@ -5,6 +5,7 @@
 #include "retrogiva_generated_shaders.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstddef>
 #include <cstring>
 #include <string>
@@ -970,7 +971,10 @@ void SdlGpuRenderer::beginFrame(const gfx::Mat4 &viewProj, const gfx::Vec3 &eye,
     _boundMesh = 0;
     // No more than kFramesInFlight frames on the GPU: each holds command
     // buffers, whose descriptor-set caches SDL keeps.
+    _timing={};
+    const auto waitStart=std::chrono::steady_clock::now();
     waitAndRelease(_device, _frameFences[_frameIndex % kFramesInFlight]);
+    _timing.fenceWaitMs=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-waitStart).count();
     _cmd = SDL_AcquireGPUCommandBuffer(_device);
     if (!_cmd)
         return;
@@ -1270,8 +1274,10 @@ void SdlGpuRenderer::endFrame(const Surface *overlay) {
     }
     if (_beforePresent)
         _beforePresent();
+    const auto presentStart=std::chrono::steady_clock::now();
     if (!SDL_RenderPresent(_renderer))
         SDL_Log("GPU presentation failed: %s", SDL_GetError());
+    _timing.renderPresentMs=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-presentStart).count();
 }
 
 } // namespace reluva

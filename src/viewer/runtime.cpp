@@ -241,9 +241,11 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
     bool lightmaps=true,cull=true,fog=false,capture=false,optimize=false,dynamicLights=true;unsigned captures=0,frames=0,fps=0;
     sys.setRelativeMouse(true);
     reluva::Surface overlay;overlay.create(config.width,config.height,reluva::PixelFormat::kRGBA32);
-    auto start=sys.getMillis(),last=start,report=start;
+    auto start=sys.getMillis(),report=start;
     using Clock=std::chrono::steady_clock;
+    auto lastTick=Clock::now();
     double frameSum=0,queueSum=0,presentSum=0,frameMs=0,queueMs=0,presentMs=0;
+    double fenceSum=0,renderPresentSum=0,fenceMs=0,renderPresentMs=0;
     size_t sampleCount=0;
     bool reportTiming=false,showNavigation=false,debugHud=false;
     int routeRequest=0;
@@ -301,7 +303,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                 switch(e.key){case 'w':w=pressed;break;case 's':s=pressed;break;case 'a':l=pressed;break;case 'd':d=pressed;break;case 'e':up=pressed;break;case 'q':down=pressed;break;default:break;}
                 if(pressed&&!e.repeat){
                     if(e.key=='r'||e.key=='v'||e.key=='h'||e.key=='m'||e.key=='o'||e.key=='t'){
-                        frames=0;sampleCount=0;frameSum=queueSum=presentSum=0;report=sys.getMillis();
+                        frames=0;sampleCount=0;frameSum=queueSum=presentSum=fenceSum=renderPresentSum=0;report=sys.getMillis();
                     }
                     switch(e.key){
                     case reluva::key::kEscape:quit=true;break;
@@ -365,9 +367,10 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
             std::cout<<"SAVE_STATE action="<<(saveRequest==1?"save":"load")<<" result="<<(ok?"PASS":"FAIL")<<" file="<<savePath.string();
             if(!ok)std::cout<<" reason="<<error;
             std::cout<<'\n';
-            saveUntil=sys.getMillis()+2500;saveRequest=0;last=sys.getMillis();
+            saveUntil=sys.getMillis()+2500;saveRequest=0;lastTick=Clock::now();
         }
-        auto now=sys.getMillis();const double dt=restored?0.:std::min(double(now-last)/1000.,.25);last=now;
+        auto now=sys.getMillis();const auto tick=Clock::now();
+        const double dt=restored?0.:std::min(std::chrono::duration<double>(tick-lastTick).count(),.25);lastTick=tick;
         shoulderClear=false;
         if(walkMode){
             const float f=playerAlive()?float(w)-float(s):0.f,side=playerAlive()?float(d)-float(l):0.f;
@@ -671,8 +674,8 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
         for(const auto &draw:draws)r->draw(draw);
         ++frames;if(now-report>=1000){
             fps=unsigned(frames*1000ull/(now-report));frames=0;report=now;
-            if(sampleCount){frameMs=frameSum/sampleCount;queueMs=queueSum/sampleCount;presentMs=presentSum/sampleCount;}
-            frameSum=queueSum=presentSum=0;sampleCount=0;
+            if(sampleCount){frameMs=frameSum/sampleCount;queueMs=queueSum/sampleCount;presentMs=presentSum/sampleCount;fenceMs=fenceSum/sampleCount;renderPresentMs=renderPresentSum/sampleCount;}
+            frameSum=queueSum=presentSum=fenceSum=renderPresentSum=0;sampleCount=0;
             if(reportTiming&&walkMode)std::cout<<"WALK mode="<<(thirdPerson?"third":"first")<<" feet="<<player.state().feet[0]<<","<<player.state().feet[1]<<","<<player.state().feet[2]<<" grounded="<<player.state().grounded<<" blocked="<<movement.blocked<<" stuck="<<movement.stuck<<" boom="<<cameraResult.distance<<" anchorBlocked="<<cameraResult.anchorBlocked<<" obstructed="<<cameraResult.obstructed<<" limit="<<cameraResult.limit<<" radius="<<cameraResult.radiusUsed<<" reducedRadius="<<cameraResult.reducedRadius<<" pitch="<<cam.pitch<<" effectivePitch="<<view.pitch<<" adjusted="<<followResult.adjusted<<" fallback="<<followResult.fallback<<'\n';
             if(reportTiming&&gameplay){
                 for(const auto& trigger:triggers.states())std::cout<<"TRIGGER_STATE id="<<entities->registry.get(trigger.entity)->spec.name<<" inside="<<trigger.inside<<" fired="<<trigger.fired<<'\n';
@@ -719,7 +722,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
             if(reportTiming&&effectsScene){const auto& p=effects.pool().stats();const auto& e=effects.stats();std::cout<<"FX_STATE live="<<effects.pool().live().size()<<" capacity="<<effects.pool().capacity()<<" emitters="<<effects.emitters()<<" shots="<<e.shots<<" world="<<e.world<<" targets="<<e.targets<<" misses="<<e.misses<<" enemyPulses="<<e.enemyPulses<<" deaths="<<e.deaths<<" dropped="<<p.dropped<<" draws="<<particleDraws<<'\n';}
             if(reportTiming&&particleDiagnostic){const auto& p=particlePool.stats();std::cout<<"PARTICLE_STATE live="<<particlePool.live().size()<<" capacity="<<particlePool.capacity()<<" spawned="<<p.spawned<<" expired="<<p.expired<<" dropped="<<p.dropped<<" ticks="<<p.ticks<<" draws="<<particleDraws<<'\n';}
             if(reportTiming)std::cout<<std::fixed<<std::setprecision(3)<<"SCENE_TIMING fps="<<fps<<" frameMs="<<frameMs<<" queueMs="<<queueMs
-                <<" endFrameMs="<<presentMs<<" nodes="<<visibleNodes<<" draws="<<draws.size()<<" rooms="<<(vis.unrestricted?indoor.rooms.size():vis.rooms.size())
+                <<" endFrameMs="<<presentMs<<" fenceWaitMs="<<fenceMs<<" renderPresentMs="<<renderPresentMs<<" vsync="<<(display.vsync?1:0)<<" nodes="<<visibleNodes<<" draws="<<draws.size()<<" rooms="<<(vis.unrestricted?indoor.rooms.size():vis.rooms.size())
                 <<" vis="<<(optimize?"on":"off")<<" lights="<<(dynamicLights?"on":"off")<<" maps="<<(lightmaps?"on":"off")
                 <<" eye="<<cam.eye[0]<<","<<cam.eye[1]<<","<<cam.eye[2]
                 <<" dir="<<view.forward()[0]<<","<<view.forward()[1]<<","<<view.forward()[2]
@@ -922,7 +925,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
         auto frameEnd=Clock::now();
         using Millis=std::chrono::duration<double,std::milli>;
         frameSum+=Millis(frameEnd-frameStart).count();queueSum+=Millis(queueEnd-queueStart).count();
-        presentSum+=Millis(presentEnd-presentStart).count();++sampleCount;
+        presentSum+=Millis(presentEnd-presentStart).count();const auto gpuTiming=r->frameTiming();fenceSum+=gpuTiming.fenceWaitMs;renderPresentSum+=gpuTiming.renderPresentMs;++sampleCount;
     }
     sys.setRelativeMouse(false);return 0;
 }
