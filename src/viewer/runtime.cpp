@@ -9,8 +9,6 @@
 #include "viewer/hud.h"
 #include "game/save_scene.h"
 #include <atomic>
-#include <cstdlib>
-#include <string_view>
 #include "navigation/navmesh.h"
 #include "navigation/follower.h"
 #include "game/interaction.h"
@@ -1016,12 +1014,6 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
         std::cerr<<"BENCHMARK SHUTDOWN drain_gpu_before_resources\n";
         if(!sys.quiesceGraphics())return 1;
         std::cerr<<"BENCHMARK SHUTDOWN release_scene_resources\n";
-        // Diagnostic only: bypass implicit destruction after reports and GPU drain.
-        if(const char* mode=std::getenv("RETROGIVA_BENCHMARK_IMMEDIATE_EXIT"); mode && std::string_view(mode)=="1"){
-            std::cout.flush();
-            std::cerr<<"BENCHMARK DIAGNOSTIC immediate_exit"<<std::endl;
-            std::_Exit(EXIT_SUCCESS);
-        }
     }
     return 0;
 }
