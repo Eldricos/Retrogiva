@@ -29,16 +29,25 @@ bool parse(std::span<const std::string_view> args,Options& out,std::string& erro
 static bool valid(const Sample& s){
     return std::isfinite(s.frameMs)&&s.frameMs>0&&
         std::isfinite(s.queueMs)&&s.queueMs>=0&&std::isfinite(s.endFrameMs)&&s.endFrameMs>=0&&
-        std::isfinite(s.fenceWaitMs)&&s.fenceWaitMs>=0&&std::isfinite(s.renderPresentMs)&&s.renderPresentMs>=0&&std::isfinite(s.elapsedMs)&&s.elapsedMs>=0&&std::isfinite(s.yaw);
+        std::isfinite(s.fenceWaitMs)&&s.fenceWaitMs>=0&&std::isfinite(s.renderPresentMs)&&s.renderPresentMs>=0&&std::isfinite(s.elapsedMs)&&s.elapsedMs>=0&&std::isfinite(s.yaw)&&
+        std::isfinite(s.visibilityMs)&&s.visibilityMs>=0&&
+        std::isfinite(s.maskMs)&&s.maskMs>=0&&
+        std::isfinite(s.sceneDrawMs)&&s.sceneDrawMs>=0&&
+        std::isfinite(s.extraDrawMs)&&s.extraDrawMs>=0&&
+        std::isfinite(s.submitMs)&&s.submitMs>=0;
 }
 bool summarize(std::span<const Sample> samples,Summary& out){
     if(samples.empty()||samples.size()>maxSamples)return false;
     Summary s;std::vector<double> times;times.reserve(samples.size());
-    for(const auto& f:samples){if(!valid(f))return false;times.push_back(f.frameMs);s.totalMs+=f.frameMs;}
+    for(const auto& f:samples){if(!valid(f))return false;times.push_back(f.frameMs);s.totalMs+=f.frameMs;
+        s.meanVisibilityMs+=f.visibilityMs; s.meanMaskMs+=f.maskMs; s.meanSceneDrawMs+=f.sceneDrawMs; s.meanExtraDrawMs+=f.extraDrawMs; s.meanSubmitMs+=f.submitMs;
+    }
     if(!std::isfinite(s.totalMs))return false;
     std::sort(times.begin(),times.end());
     auto percentile=[&](double p){return times[size_t(std::ceil(p*times.size()))-1];};
-    s.frames=times.size();s.meanMs=s.totalMs/s.frames;s.fps=1000/s.meanMs;
+    s.frames=times.size();
+    s.meanVisibilityMs/=s.frames; s.meanMaskMs/=s.frames; s.meanSceneDrawMs/=s.frames; s.meanExtraDrawMs/=s.frames; s.meanSubmitMs/=s.frames;
+    s.meanMs=s.totalMs/s.frames;s.fps=1000/s.meanMs;
     s.p50Ms=percentile(.50);s.p95Ms=percentile(.95);s.p99Ms=percentile(.99);s.maxMs=times.back();
     size_t slow=(s.frames+99)/100;double sum=0;
     for(size_t i=s.frames-slow;i<s.frames;++i)sum+=times[i];
@@ -48,8 +57,8 @@ bool csv(std::ostream& out,std::span<const Sample> samples){
     if(samples.empty()||samples.size()>maxSamples)return false;
     for(const auto& s:samples)if(!valid(s))return false;
     out.imbue(std::locale::classic());out<<std::fixed<<std::setprecision(6);
-    out<<"frame,frameMs,queueMs,endFrameMs,fenceWaitMs,renderPresentMs,draws,nodes,rooms,elapsedMs,yaw\n";
-    size_t i=0;for(const auto& s:samples)out<<++i<<','<<s.frameMs<<','<<s.queueMs<<','<<s.endFrameMs<<','<<s.fenceWaitMs<<','<<s.renderPresentMs<<','<<s.draws<<','<<s.nodes<<','<<s.rooms<<','<<s.elapsedMs<<','<<s.yaw<<'\n';
+    out<<"frame,frameMs,queueMs,endFrameMs,fenceWaitMs,renderPresentMs,draws,nodes,rooms,elapsedMs,yaw,visibilityMs,maskMs,sceneDrawMs,extraDrawMs,submitMs\n";
+    size_t i=0;for(const auto& s:samples)out<<++i<<','<<s.frameMs<<','<<s.queueMs<<','<<s.endFrameMs<<','<<s.fenceWaitMs<<','<<s.renderPresentMs<<','<<s.draws<<','<<s.nodes<<','<<s.rooms<<','<<s.elapsedMs<<','<<s.yaw<<','<<s.visibilityMs<<','<<s.maskMs<<','<<s.sceneDrawMs<<','<<s.extraDrawMs<<','<<s.submitMs<<'\n';
     return bool(out);
 }
 bool write(const std::filesystem::path& path,std::span<const Sample> samples,std::string& error){
@@ -80,7 +89,7 @@ static void quoted(std::ostream& out,std::string_view value){
 bool metadata(std::ostream& out,const Options& o,const RunInfo& i,const Summary& s){
     if(!s.frames||!std::isfinite(i.wallMs)||i.wallMs<s.totalMs||!std::isfinite(s.fps))return false;
     out.imbue(std::locale::classic());out<<std::fixed<<std::setprecision(6);
-    out<<"{\n  \"schema\":2,\n  \"workload\":\""<<(o.sweep?"sweep":"spawn")<<"\",\n  \"width\":"<<o.width<<",\"height\":"<<o.height
+    out<<"{\n  \"schema\":3,\n  \"workload\":\""<<(o.sweep?"sweep":"spawn")<<"\",\n  \"width\":"<<o.width<<",\"height\":"<<o.height
        <<",\"visibility\":"<<(o.visibility?"true":"false")<<",\"vsyncRequested\":false,\"warmupSeconds\":"<<o.warmup<<",\"seconds\":"<<o.seconds;
     auto field=[&](const char* name,std::string_view value){out<<",\n  \""<<name<<"\":";quoted(out,value);};
     field("scene",i.scene);field("avatar",i.avatar);field("gpu",i.gpu);field("platform",i.platform);field("presentation",i.presentation);
@@ -88,7 +97,12 @@ bool metadata(std::ostream& out,const Options& o,const RunInfo& i,const Summary&
     out<<",\n  \"cpuThreads\":"<<i.cpuThreads<<",\"ramMiB\":"<<i.ramMiB<<",\"windowWidth\":"<<i.windowWidth<<",\"windowHeight\":"<<i.windowHeight
        <<",\"audioAvailable\":"<<(i.audio?"true":"false")<<",\n  \"frames\":"<<s.frames<<",\"frameSumMs\":"<<s.totalMs<<",\"wallMs\":"<<i.wallMs
        <<",\"wallFps\":"<<1000*s.frames/i.wallMs<<",\"processingFps\":"<<s.fps<<",\"interFrameMs\":"<<i.wallMs-s.totalMs
-       <<",\"meanMs\":"<<s.meanMs<<",\"p50Ms\":"<<s.p50Ms<<",\"p95Ms\":"<<s.p95Ms<<",\"p99Ms\":"<<s.p99Ms<<",\"maxMs\":"<<s.maxMs<<",\"low1Fps\":"<<s.low1Fps<<"\n}\n";
+       <<",\"meanMs\":"<<s.meanMs<<",\"p50Ms\":"<<s.p50Ms<<",\"p95Ms\":"<<s.p95Ms<<",\"p99Ms\":"<<s.p99Ms<<",\"maxMs\":"<<s.maxMs<<",\"low1Fps\":"<<s.low1Fps
+       <<",\"meanVisibilityMs\":"<<s.meanVisibilityMs
+       <<",\"meanMaskMs\":"<<s.meanMaskMs
+       <<",\"meanSceneDrawMs\":"<<s.meanSceneDrawMs
+       <<",\"meanExtraDrawMs\":"<<s.meanExtraDrawMs
+       <<",\"meanSubmitMs\":"<<s.meanSubmitMs<<"\n}\n";
     return bool(out);
 }
 bool writeMetadata(const Options& o,const RunInfo& i,const Summary& s,std::string& error){

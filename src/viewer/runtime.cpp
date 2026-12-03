@@ -673,7 +673,9 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
         }
         material::Fog f;if(fog)f={{.10f,.12f,.15f},2,20};
         auto vp=view.viewProjection(float(config.width)/config.height);
+        const auto visibilityStart=bench?Clock::now():Clock::time_point{};
         auto selected=selectNodes(a.scene,indoor,currentRoom,view,float(config.width)/config.height,optimize&&worldValid,gameplay);
+        const auto visibilityEnd=bench?Clock::now():Clock::time_point{};
         const auto &vis=selected.rooms;auto &mask=selected.mask;auto &visibleNodes=selected.nodes;
         if(shutterControl&&indoor.portal(shutterPortal)->open){
             if(mask.empty())mask.assign(a.scene.nodes.size(),1);
@@ -691,6 +693,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
         auto queueStart=Clock::now();
         auto draws=res.draws(view.eye,view.forward(),float(now-start)/1000,f,lightmaps,cull,mask,
             dynamicLights?std::span<const world::SceneLight>(authoredLights):std::span<const world::SceneLight>{},&indoor,&activeLights,gameplay?std::span<const Vec3>(doors.offsets()):std::span<const Vec3>{});
+        const auto sceneDrawEnd=bench?Clock::now():Clock::time_point{};
         bool showAvatar=animated&&thirdPerson&&!followResult.fallback;
         if(showAvatar){
             if(!avatarRes.update(avatar,avatarMotion,player.state().feet,error)){std::cerr<<"AVATAR POSE ERROR "<<error<<'\n';return 1;}
@@ -731,6 +734,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
         auto queueEnd=Clock::now();
         r->beginFrame(vp,view.eye,{24,29,35});
         for(const auto &draw:draws)r->draw(draw);
+        const auto submitEnd=bench?Clock::now():Clock::time_point{};
         ++frames;if(now-report>=1000){
             fps=unsigned(frames*1000ull/(now-report));frames=0;report=now;
             if(sampleCount){frameMs=frameSum/sampleCount;queueMs=queueSum/sampleCount;presentMs=presentSum/sampleCount;fenceMs=fenceSum/sampleCount;renderPresentMs=renderPresentSum/sampleCount;}
@@ -992,7 +996,9 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
             benchmarkSamples.push_back({Millis(frameEnd-frameStart).count(),Millis(queueEnd-queueStart).count(),
                 Millis(presentEnd-presentStart).count(),gpuTiming.fenceWaitMs,gpuTiming.renderPresentMs,
                 draws.size(),visibleNodes,vis.unrestricted?indoor.rooms.size():vis.rooms.size(),
-                Millis(frameStart-firstMeasured).count(),cam.yaw});
+                Millis(frameStart-firstMeasured).count(),cam.yaw,
+                 Millis(visibilityEnd-visibilityStart).count(),Millis(queueStart-visibilityEnd).count(),
+                 Millis(sceneDrawEnd-queueStart).count(),Millis(queueEnd-sceneDrawEnd).count(),Millis(submitEnd-queueEnd).count()});
             if(frameEnd>=measureEnd){benchmarkComplete=true;break;}
         }
     }

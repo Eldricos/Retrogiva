@@ -42,7 +42,7 @@ try {
                 if($exitCode -ne 0){throw "Benchmark failed: $name (exit $exitCode)"}
                 if(!(Test-Path -LiteralPath $csv) -or !(Test-Path -LiteralPath (Join-Path $root.FullName "$name.json")) -or !(Test-Path -LiteralPath (Join-Path $root.FullName "$name.log"))){throw "Benchmark output missing: $name"}
                 $m=Get-Content (Join-Path $root.FullName "$name.json") -Raw | ConvertFrom-Json
-                $results+= [pscustomobject]@{case=$name;workload=$m.workload;width=$m.width;height=$m.height;visibility=$m.visibility;repeat=$run;frames=$m.frames;wallFps=$m.wallFps;processingFps=$m.processingFps;p99Ms=$m.p99Ms;low1Fps=$m.low1Fps}
+                $results+= [pscustomobject]@{case=$name;workload=$m.workload;width=$m.width;height=$m.height;visibility=$m.visibility;repeat=$run;frames=$m.frames;wallFps=$m.wallFps;processingFps=$m.processingFps;p99Ms=$m.p99Ms;low1Fps=$m.low1Fps;schema=$m.schema;meanVisibilityMs=$m.meanVisibilityMs;meanMaskMs=$m.meanMaskMs;meanSceneDrawMs=$m.meanSceneDrawMs;meanExtraDrawMs=$m.meanExtraDrawMs;meanSubmitMs=$m.meanSubmitMs}
                 $results | Export-Csv -NoTypeInformation (Join-Path $root.FullName "summary.csv")
             }
         }
