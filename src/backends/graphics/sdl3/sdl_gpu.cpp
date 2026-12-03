@@ -116,6 +116,8 @@ SdlGpuRenderer::~SdlGpuRenderer() {
             SDL_EndGPURenderPass(_pass);
         SDL_SubmitGPUCommandBuffer(_cmd);
     }
+    // SDL presentation shares this device. Flush any queued 2D work too.
+    SDL_FlushRenderer(_renderer);
     // Nothing may still be using the resources.
     SDL_WaitForGPUIdle(_device);
     for (SDL_GPUFence *&f : _frameFences)

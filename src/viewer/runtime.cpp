@@ -158,6 +158,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
         std::error_code ec;for(const auto& p:{bench->output,meta})if(std::filesystem::exists(p,ec)||ec){std::cerr<<"Benchmark output already exists or cannot be checked\n";return 2;}
     }
     reluva::SdlSystem sys;
+    sys.traceShutdown(bench!=nullptr);
     if(auto e=sys.init()){std::cerr<<e.message<<'\n';return 1;}
     sys.setWindowTitle("Retrogiva - imported scene");
     Renderer3D *r=nullptr;
@@ -984,6 +985,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
             if(frameEnd>=measureEnd){benchmarkComplete=true;break;}
         }
     }
+    if(bench)std::cerr<<"BENCHMARK SHUTDOWN measurement_finished\n";
     sys.setRelativeMouse(false);
     if(bench){
         if(!benchmarkComplete){std::cerr<<"BENCHMARK ABORT interrupted\n";return 1;}
@@ -995,7 +997,12 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
         }
         std::cout<<std::fixed<<std::setprecision(3)<<"BENCHMARK PASS frames="<<summary.frames<<" measuredMs="<<summary.totalMs<<" fps="<<summary.fps
             <<" wallMs="<<benchmarkInfo.wallMs<<" wallFps="<<1000*summary.frames/benchmarkInfo.wallMs<<" meanMs="<<summary.meanMs<<" p50Ms="<<summary.p50Ms<<" p95Ms="<<summary.p95Ms<<" p99Ms="<<summary.p99Ms
-            <<" maxMs="<<summary.maxMs<<" low1Fps="<<summary.low1Fps<<" csv="<<bench->output.string()<<'\n';
+            <<" maxMs="<<summary.maxMs<<" low1Fps="<<summary.low1Fps<<" csv="<<bench->output.string()<<std::endl;
+        std::cerr<<"BENCHMARK SHUTDOWN reports_written\n";
+        if(audioGuard.active){std::cerr<<"BENCHMARK SHUTDOWN stop_audio_callback\n";sys.stopAudio();audioGuard.active=false;}
+        std::cerr<<"BENCHMARK SHUTDOWN drain_gpu_before_resources\n";
+        if(!sys.quiesceGraphics())return 1;
+        std::cerr<<"BENCHMARK SHUTDOWN release_scene_resources\n";
     }
     return 0;
 }

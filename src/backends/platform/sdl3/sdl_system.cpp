@@ -2,6 +2,7 @@
 // Copyright (C) 2026 The Reluva contributors
 
 #include "backends/platform/sdl3/sdl_system.h"
+#include <cstdio>
 #include "backends/platform/sdl3/sdl_controller.h"
 #include "backends/graphics/sdl3/sdl_gpu.h"
 #include "backends/networking/sockets/socket_net.h"
@@ -112,22 +113,51 @@ MouseButton translateButton(uint8_t b) {
 
 SdlSystem::SdlSystem() = default;
 
+bool SdlSystem::quiesceGraphics() {
+    if (!_gpu) return true;
+    // Flush SDL's 2D commands before waiting on the shared GPU device.
+    if (_renderer && !SDL_FlushRenderer(_renderer)) {
+        SDL_Log("GPU shutdown flush failed: %s",SDL_GetError());return false;
+    }
+    if (!SDL_WaitForGPUIdle(_gpu)) {
+        SDL_Log("GPU shutdown idle wait failed: %s",SDL_GetError());return false;
+    }
+    return true;
+}
+
 SdlSystem::~SdlSystem() {
-    closeController();
-    stopAudio();
-    release3D();
-    releaseCursor();
+    auto stage=[&](const char* name){if(_traceShutdown)SDL_Log("BENCHMARK SHUTDOWN %s",name);};
+    stage("controller");closeController();
+    stage("audio");stopAudio();
+    stage("gpu_idle");quiesceGraphics();
+    // The immediate override bypasses SDL's renderer mode cache. Restore
+    // synchronized presentation before releasing the window/swapchain.
+    if (_gpu && _renderer && _window && !_display.vsync) {
+        stage("restore_vsync");
+        if (!SDL_SetRenderVSync(_renderer,1))
+            SDL_Log("Shutdown renderer VSync restore failed: %s",SDL_GetError());
+        if (!SDL_SetGPUSwapchainParameters(_gpu,_window,SDL_GPU_SWAPCHAINCOMPOSITION_SDR,SDL_GPU_PRESENTMODE_VSYNC))
+            SDL_Log("Shutdown swapchain VSync restore failed: %s",SDL_GetError());
+        quiesceGraphics();
+    }
+    stage("release_3d");release3D();
+    stage("cursor");releaseCursor();
     if (_gameTexture)
         SDL_DestroyTexture(_gameTexture);
     if (_joystick)
         SDL_CloseJoystick(_joystick);
+    stage("destroy_renderer");
     if (_renderer)
         SDL_DestroyRenderer(_renderer);
+    stage("destroy_device");
     if (_gpu)
         SDL_DestroyGPUDevice(_gpu);
+    stage("destroy_window");
     if (_window)
         SDL_DestroyWindow(_window);
-    SDL_Quit();
+    stage("sdl_quit");SDL_Quit();
+    // stderr is unbuffered by default; marker survives normal shutdown.
+    if(_traceShutdown){std::fputs("BENCHMARK SHUTDOWN complete\n",stderr);std::fflush(stderr);}
 }
 
 Error SdlSystem::init() {

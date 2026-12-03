@@ -64,7 +64,9 @@ int main(int argc,char **argv){
         const std::string_view args[]={argv[4],argv[5],argv[6],argv[7],argv[8],argc==10?argv[9]:"spawn"};
         retrogiva::benchmark::Options bench;std::string error;
         if(!retrogiva::benchmark::parse(args,bench,error)){std::cerr<<error<<'\n';return 2;}
-        return retrogiva::viewer::run(argv[2],true,argv[3],true,false,false,&bench);
+        const int result=retrogiva::viewer::run(argv[2],true,argv[3],true,false,false,&bench);
+        if(result==0)std::cout<<"BENCHMARK EXIT PASS"<<std::endl;
+        return result;
     }
     if(argc==4&&std::string_view(argv[1])=="--gameplay")return retrogiva::viewer::run(argv[2],true,argv[3],true);
     if(argc==4&&std::string_view(argv[1])=="--character")return retrogiva::viewer::run(argv[2],true,argv[3]);
