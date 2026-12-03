@@ -201,7 +201,7 @@ def generate(dest,combat=False,slice_mode=False):
             ("shaft_steam",(-2.8,32,.4),"shaft","particle_emitter","steam"),
             ("foundry_hiss",(-2.9,6,.4),"engineering","audio_emitter","steam"),
             ("foundry_machine",(2.65,8.5,1),"engineering","audio_emitter","machine"),
-            ("shaft_machine",(2.65,32.5,1),"shaft","audio_emitter","machine")]:
+            ("shaft_machine_sound",(2.65,32.5,1),"shaft","audio_emitter","machine")]:
             bpy.ops.object.empty_add(location=pos)
             tag(bpy.context.object,kind,name,room)["rg_resource"]=preset
     bpy.ops.object.empty_add(location=(0,-2,1.602));tag(bpy.context.object,"player_spawn","spawn","entrance")
