@@ -27,3 +27,21 @@ Native validators pass; mission completes; 10 cycles save/load/reset without new
 
 ## Uncapped presentation (M9.10 second increment)
 Create retrogiva.ini in working directory with [render] section and vsync=0 (default 1). SDL 3.4.14 retained. After SDL's display configuration, explicit GPU SDR IMMEDIATE mode is requested when supported; fall back to MAILBOX then VSYNC with logged result. Normal vsync=1 explicitly restores VSYNC. GPU_PRESENT reports successful request, not independent confirmation of physical display behavior. Reapplied on U/Alt+Enter display changes. Existing two-frame fences retained; no unsafe queue growth. SCENE_TIMING adds fenceWaitMs (beginFrame CPU fence wait), renderPresentMs (CPU SDL_RenderPresent duration, subset of endFrameMs), vsync (requested configuration). Simulation delta uses steady_clock submillisecond precision, clamped as before; no gameplay rate tied to render FPS. Repeat P1–P4 with both vsync=1 and 0, record GPU_PRESENT and startup video driver. If immediate is accepted but FPS remains refresh-bound, investigate compositor/driver or offscreen benchmark; no guarantee of uncapped physical presentation. CI and actual GPU verification pending.
+
+## Uncapped hardware acceptance — 2026-12-02
+Owner reports 11/11 PASS: immediate mode accepted, FPS above 144, new timing fields, window/fullscreen, movement, enemy/combat timing, audio/particles, save/load/restart, synchronized mode restoration, no corruption/crashes. Tested code revision assumed 93e512a (owner did not explicitly supply build SHA). CI success independently verified: 47022562436.
+Owner-provided log 1615 lines, 66 one-second SCENE_TIMING samples, 640x480, vsync=0, lights/maps on, two manual successful mission playthroughs (different paths/combat and sample counts; not matched-camera benchmark). Arithmetic mean of reported interval values; not per-frame percentiles.
+
+| Metric | Visibility off (38 samples) | Visibility on (28 samples) |
+|---|---:|---:|
+| FPS mean (range) | 373.316 (311–404) | 494.250 (359–681) |
+| frameMs mean (range) | 2.67384 (2.464–3.187) | 2.07114 (1.467–2.779) |
+| queueMs mean | 0.84158 | 0.57414 |
+| endFrameMs mean | 0.60226 | 0.55236 |
+| fenceWaitMs mean | 0.02084 | 0.02018 |
+| renderPresentMs mean | 0.30095 | 0.27818 |
+| draws mean (range) | 608.895 (603–611) | 298.393 (72–585) |
+| nodes mean | 259.526 | 122.393 |
+| rooms mean | 6 | 3.571 |
+
+Observed mean FPS +32.4%, frame time -22.5%, draws -51.0% with visibility on (descriptive comparison, not isolated causal speedup). Both VERTICAL SLICE OBJECTIVE PASS, eight shots/eight target hits/two defeated enemies each, red key, lift and final plate progression; final HP90 and HP100, ammo 2/20 and 4/18. Audio maximum sampled 5/32 voices, zero dropped/rejected; particles 168/1024 sampled maximum, zero drops, max two draws. Moving mechanism interval mean up to 0.401ms, up to 510 rebuilds in an interval; candidate for M10 profiling, not blocking. Existing off-mesh navigation limitation remains. No SAVE_STATE lines in this log; save/load test relies on owner's report. No GPU model, 800x600 or synchronized timing samples supplied. Remaining M9.10: controlled stationary P1–P4, repeated lifecycle and specific filesystem/audio restoration regression checklist. No new gameplay code needed for uncapped acceptance.

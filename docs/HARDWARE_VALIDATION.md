@@ -145,3 +145,5 @@ Owner reports all ten final quality review items PASS on 6392a39, including comp
 Run packaged `./retrogiva-tool.exe --validate-save-filesystem`, `--validate-save-codec`, `--validate-save-scene game-audio-diagnostic.glb`, and `--validate-vertical-slice vertical-slice.glb`. See M9_INTEGRATION.md for controlled timing capture, repeated save/reset/load, audio preferences and lifecycle checks. No gameplay feature expansion.
 
 M9.10 uncapped test: `[render]` then `vsync=0` in retrogiva.ini. Compare startup GPU_PRESENT and SCENE_TIMING including fenceWaitMs/renderPresentMs at both resolutions and visibility settings. Test U/Alt+Enter, restore vsync=1 and restart, verify normal gameplay and no instability. Actual refresh cap removal must be hardware confirmed.
+
+M9.10 uncapped presentation acceptance: owner 11/11 PASS, two logged mission completions at 640x480, 66 samples, 311–681 FPS, no sampled audio/particle drops. See M9_INTEGRATION.md for quantitative baseline and remaining checks.
