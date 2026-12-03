@@ -9,7 +9,7 @@
 - M6: Skeletal animation, glTF skinning and blending (accepted on tested Windows hardware; see docs/M6_ACCEPTANCE.md and docs/ANIMATION.md).
 - M7: Entities, doors, elevators, keycards, triggers and inventory (accepted on tested Windows hardware; see docs/ENTITIES.md and docs/M7_ACCEPTANCE.md).
 - M8: Combat, navigation and enemy AI (accepted on tested Windows hardware; see docs/COMBAT.md and docs/M8_ACCEPTANCE.md).
-- M9: Navigation refinement, particles, spatial audio, HUD, save/load and vertical slice (M9.8 runtime integration in progress; see docs/COMBAT.md, docs/PARTICLES.md, docs/SPATIAL_AUDIO.md and docs/HUD.md).
+- M9: Navigation refinement, particles, spatial audio, HUD, save/load and vertical slice (M9.9 vertical slice in progress; see docs/COMBAT.md, docs/PARTICLES.md, docs/SPATIAL_AUDIO.md docs/HUD.md, docs/SAVE.md and docs/VERTICAL_SLICE.md).
 - M10: Optimization, packaging, tools and production readiness.
 
 No game title selected. Avoid claiming completion until acceptance tests pass.

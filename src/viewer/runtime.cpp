@@ -68,7 +68,8 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
     if(gameplay&&!saveAvailable)std::cerr<<"SAVE UNAVAILABLE "<<saveError<<'\n';
     bool completed=false;
     int hudPreviousHp=-1;double hudDamage=0;
-    const bool integrated=gameplay&&entities->registry.find("ai_automaton_engineering")&&entities->registry.find("ai_automaton_storage");
+    const bool verticalSlice=gameplay&&entities->registry.find("ai_automaton_refined_engineering")&&entities->registry.find("ai_automaton_refined_storage");
+    const bool integrated=verticalSlice||(gameplay&&entities->registry.find("ai_automaton_engineering")&&entities->registry.find("ai_automaton_storage"));
     bool shoulderAim=true;
     bool shoulderClear=false;
     game::ScreenAim currentAim;
@@ -263,7 +264,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
             auto motion=enemy.motion;auto follower=enemy.follower;auto brain=enemy.brain;
             if(!motion.reset(enemyAsset,double(i%5)/5,error)||!follower.reset(it->feet)||
                (enemy.autonomous&&(!brain.reset(entities->registry,enemy.id,enemy.home,enemy.refined)||!brain.restorePosition(it->feet)))||
-               !motion.update(it->hp==0,false,false,0,error))return false;
+               (it->hp==0&&!motion.restoreDefeated(enemyAsset,error)))return false;
             motions.push_back(std::move(motion));followers.push_back(std::move(follower));brains.push_back(std::move(brain));
         }
         if(!game::save::restore(snap,*entities,actor,health,weapon,inventory,doors,triggers,collisionTree,player,error))return false;
@@ -469,7 +470,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                     if(binding){
                         const auto& n=a.scene.nodes[binding->node];bool inside=n.hasBounds;
                         for(int j=0;j<3;++j)inside=inside&&player.state().feet[j]>=n.minimum[j]&&player.state().feet[j]<=n.maximum[j];
-                        if(inside){completed=true;std::cout<<(integrated?"INTEGRATED OBJECTIVE PASS":"COMBINED OBJECTIVE PASS")<<'\n';}
+                        if(inside){completed=true;std::cout<<(verticalSlice?"VERTICAL SLICE OBJECTIVE PASS":integrated?"INTEGRATED OBJECTIVE PASS":"COMBINED OBJECTIVE PASS")<<'\n';}
                     }
                 }
             }

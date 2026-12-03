@@ -51,7 +51,8 @@ bool draw(reluva::Surface& s,const State& v){
     c.text(margin+10*u,top+6*u,w-20*u,"OBJECTIVE",brass);
     c.text(margin+10*u,top+19*u,w-20*u,v.objective.empty()?"EXPLORE THE FACILITY":v.objective,light);
     int roomY=top+topH+4*u;
-    c.text(margin,roomY,w,"SECTOR: "+(v.room.empty()?std::string("UNKNOWN"):v.room),light);
+    c.rect(margin,roomY,w,11*u,ink,215);
+    c.text(margin+3*u,roomY+2*u,w-6*u,"SECTOR: "+(v.room.empty()?std::string("UNKNOWN"):v.room),light);
     int bottom=s.h-margin-62*u;
     c.panel(margin,bottom,w,62*u);
     int leftW=w*35/100,rightW=w*35/100,middleW=w-leftW-rightW;
@@ -59,7 +60,7 @@ bool draw(reluva::Surface& s,const State& v){
     c.rect(mid,bottom+7*u,u,48*u,brass);c.rect(right,bottom+7*u,u,48*u,brass);
     auto hpColor=v.hp*4<=v.maxHp?red:green;
     c.text(margin+9*u,bottom+7*u,leftW-18*u,"VITALITY",brass);
-    c.text(margin+9*u,bottom+21*u,leftW-18*u,std::to_string(v.hp)+"/"+std::to_string(v.maxHp),hpColor,1);
+    c.text(margin+9*u,bottom+21*u,leftW-18*u,std::to_string(v.hp)+"/"+std::to_string(v.maxHp),hpColor,2);
     c.meter(margin+9*u,bottom+37*u,leftW-18*u,8*u,double(v.hp)/v.maxHp,hpColor);
     c.text(mid+7*u,bottom+7*u,middleW-14*u,"ACCESS KEYS",brass);
     int cardX=mid+8*u,cardY=bottom+23*u;
@@ -71,7 +72,7 @@ bool draw(reluva::Surface& s,const State& v){
     }
     c.text(mid+7*u,bottom+39*u,middleW-14*u,v.keys.empty()?"NONE":std::to_string(v.keys.size())+" HELD",muted);
     c.text(right+9*u,bottom+7*u,rightW-18*u,"PULSE",brass);
-    c.text(right+9*u,bottom+21*u,rightW-18*u,std::to_string(v.loaded)+" / "+std::to_string(v.reserve),v.loaded?cyan:red);
+    c.text(right+9*u,bottom+21*u,rightW-18*u,std::to_string(v.loaded)+" / "+std::to_string(v.reserve),v.loaded?cyan:red,2);
     if(v.reloadLeft>0&&!v.dead){
         c.meter(right+9*u,bottom+36*u,rightW-18*u,6*u,1-v.reloadLeft/v.reloadSeconds,amber);
         c.text(right+9*u,bottom+45*u,rightW-18*u,"RELOADING",amber);

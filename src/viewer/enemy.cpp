@@ -27,6 +27,11 @@ bool EnemyMotion::reset(const EnemyAsset& a,double phase,std::string& error){
     if(!animation_.reset(a.avatar.rig,{a.avatar.idle,phase*a.avatar.rig.clips[a.avatar.idle].duration,1,assets::Playback::loop},error))return false;
     asset_=&a;state_=EnemyMotionState::idle;return true;
 }
+bool EnemyMotion::restoreDefeated(const EnemyAsset& a,std::string& error){
+    if(a.death>=a.avatar.rig.clips.size()){error="Invalid death clip";return false;}
+    if(!animation_.reset(a.avatar.rig,{a.death,a.avatar.rig.clips[a.death].duration,1,assets::Playback::clamp},error))return false;
+    asset_=&a;state_=EnemyMotionState::death;return true;
+}
 bool EnemyMotion::update(bool dead,bool hit,bool walking,double dt,std::string& error,double attackTime){
     if(!asset_||!std::isfinite(dt)||dt<0||dt>.25){error="Invalid enemy update";return false;}
     auto next=animation_;auto state=state_;

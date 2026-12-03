@@ -47,7 +47,7 @@ bool restore(const Snapshot& s,EntityScene& e,EntityId player,Health& health,Pul
         auto g=std::find_if(ds.begin(),ds.end(),[&](const auto& d){return d.entity==gate;});
         auto k=std::find_if(ds.begin(),ds.end(),[&](const auto& d){return d.entity==security;});
         if(!finish||g==ds.end()||k==ds.end()||k->locked||!keys.contains("red")||
-           (r.find("ai_automaton_engineering")&&r.find("ai_automaton_storage")&&std::any_of(s.enemies.begin(),s.enemies.end(),[](const auto& a){return a.hp!=0;})))return fail("Invalid completed objective");
+           (((r.find("ai_automaton_engineering")&&r.find("ai_automaton_storage"))||(r.find("ai_automaton_refined_engineering")&&r.find("ai_automaton_refined_storage")))&&std::any_of(s.enemies.begin(),s.enemies.end(),[](const auto& a){return a.hp!=0;})))return fail("Invalid completed objective");
     }
     Doors staged=doors;collision::Bvh fresh;
     if(!staged.restore(ds,fresh,error))return false;

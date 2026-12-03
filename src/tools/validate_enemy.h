@@ -36,6 +36,11 @@ inline bool validateEnemy(const assets::StaticScene& scene,const std::filesystem
         }
     }
     if(first.state()!=EnemyMotionState::death||first.animation().playback().time<a.avatar.rig.clips[a.death].duration-1e-6)return fail("Death hold");
+    EnemyMotion restored;
+    if(!restored.restoreDefeated(a,error)||restored.state()!=EnemyMotionState::death||
+       restored.animation().transitioning()||restored.animation().playback().time!=a.avatar.rig.clips[a.death].duration||
+       !restored.update(true,false,false,.1,error)||restored.animation().playback().time!=a.avatar.rig.clips[a.death].duration)
+        return fail("Restored death pose");
     hp.reset(r);combat.reset();
     if(!first.reset(a,0,error)||hp.find(r,near)->current!=100||first.state()!=EnemyMotionState::idle)return fail("Enemy reset");
     std::cout<<"ENEMY PASS instances=5 clips="<<a.avatar.rig.clips.size()<<" independent=1 death=1 reset=1\n";return true;

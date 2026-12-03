@@ -13,6 +13,7 @@ bool loadEnemy(const std::filesystem::path&,EnemyAsset&,std::string&);
 class EnemyMotion {
 public:
     bool reset(const EnemyAsset&,double phase,std::string&);
+    bool restoreDefeated(const EnemyAsset&,std::string&);
     bool update(bool dead,bool hit,bool walking,double dt,std::string&,double attackTime=-1);
     const assets::AnimationPlayer& animation()const{return animation_;}
     EnemyMotionState state()const{return state_;}
