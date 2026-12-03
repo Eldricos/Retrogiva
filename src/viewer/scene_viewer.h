@@ -3,6 +3,7 @@
 #include "world/visibility.h"
 #include "world/scene_lights.h"
 #include <filesystem>
+#include "viewer/benchmark.h"
 namespace retrogiva::viewer {
 using namespace reluva::gfx;
 bool load(const std::filesystem::path &path,assets::StaticAsset &asset,std::string &error);
@@ -42,5 +43,5 @@ private:
     std::vector<TextureId> ownedTextures_;
     std::vector<Item> items_;
 };
-int run(const std::filesystem::path &path,bool walkMode=false,const std::filesystem::path& avatarPath={},bool gameplay=false,bool particleDiagnostic=false,bool audioDiagnostic=false);
+int run(const std::filesystem::path &path,bool walkMode=false,const std::filesystem::path& avatarPath={},bool gameplay=false,bool particleDiagnostic=false,bool audioDiagnostic=false,const benchmark::Options* bench=nullptr);
 }

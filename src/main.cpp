@@ -59,6 +59,13 @@ int main(int argc,char **argv){
         return 0;
     }
 #if RETROGIVA_HAS_SDL3
+    if(argc>1&&std::string_view(argv[1])=="--benchmark"){
+        if(argc!=9){std::cerr<<"Usage: retrogiva --benchmark scene.glb avatar.glb 640x480|800x600 off|on warmupSeconds seconds output.csv\n";return 2;}
+        const std::string_view args[]={argv[4],argv[5],argv[6],argv[7],argv[8]};
+        retrogiva::benchmark::Options bench;std::string error;
+        if(!retrogiva::benchmark::parse(args,bench,error)){std::cerr<<error<<'\n';return 2;}
+        return retrogiva::viewer::run(argv[2],true,argv[3],true,false,false,&bench);
+    }
     if(argc==4&&std::string_view(argv[1])=="--gameplay")return retrogiva::viewer::run(argv[2],true,argv[3],true);
     if(argc==4&&std::string_view(argv[1])=="--character")return retrogiva::viewer::run(argv[2],true,argv[3]);
     if(argc==3&&std::string_view(argv[1])=="--walk")return retrogiva::viewer::run(argv[2],true);
@@ -76,7 +83,7 @@ int main(int argc,char **argv){
 #endif
     std::cerr<<"Usage: retrogiva [--version|--backend";
 #if RETROGIVA_HAS_SDL3
-    std::cerr<<"|--demo|--demo-640|--demo-800|--gpu-verify|--gpu-skin-verify|--platform-smoke|--spatial-audio file.glb|--particles file.glb|--scene file.glb|--walk file.glb|--character scene.glb avatar.glb|--gameplay scene.glb avatar.glb";
+    std::cerr<<"|--demo|--demo-640|--demo-800|--gpu-verify|--gpu-skin-verify|--platform-smoke|--spatial-audio file.glb|--particles file.glb|--scene file.glb|--walk file.glb|--character scene.glb avatar.glb|--gameplay scene.glb avatar.glb|--benchmark scene.glb avatar.glb resolution visibility warmup seconds output.csv";
 #endif
     std::cerr<<"]\n";return 2;
 }

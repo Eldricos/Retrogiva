@@ -32,7 +32,7 @@
 #include <chrono>
 #include <iomanip>
 namespace retrogiva::viewer {
-int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::path& avatarPath,bool gameplay,bool particleDiagnostic,bool audioDiagnostic){
+int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::path& avatarPath,bool gameplay,bool particleDiagnostic,bool audioDiagnostic,const benchmark::Options* bench){
     assets::StaticAsset a;std::string error;
     if(!load(path,a,error)){std::cerr<<error<<'\n';return 1;}
     const bool effectsScene=gameplay&&std::any_of(a.scene.nodes.begin(),a.scene.nodes.end(),[](const auto& n){return n.active&&n.metadata.kind==assets::ObjectKind::particle_emitter;});
@@ -150,6 +150,12 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
     const bool shutterControl=shutterPortal&&shutterNode<a.scene.nodes.size();
     world::RoomId currentRoom=world::noRoom;
     reluva::Config ini;ini.load("retrogiva.ini");auto config=retro::readConfig(ini);
+    if(bench){
+        config=retro::preset(retro::Profile::late90s);
+        config.width=bench->width;config.height=bench->height;
+        config.display.fullscreen=false;config.display.vsync=false;config.display.windowScale=1;
+        std::error_code ec;if(std::filesystem::exists(bench->output,ec)||ec){std::cerr<<"Benchmark output already exists or cannot be checked\n";return 2;}
+    }
     reluva::SdlSystem sys;
     if(auto e=sys.init()){std::cerr<<e.message<<'\n';return 1;}
     sys.setWindowTitle("Retrogiva - imported scene");
@@ -239,7 +245,8 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
     r->setFrameColorMode(config.frame);int color=int(config.frame);
     bool quit=false,relative=true,w=false,s=false,l=false,d=false,up=false,down=false;
     bool lightmaps=true,cull=true,fog=false,capture=false,optimize=false,dynamicLights=true;unsigned captures=0,frames=0,fps=0;
-    sys.setRelativeMouse(true);
+    if(bench){optimize=bench->visibility;relative=false;}
+    sys.setRelativeMouse(relative);
     reluva::Surface overlay;overlay.create(config.width,config.height,reluva::PixelFormat::kRGBA32);
     auto start=sys.getMillis(),report=start;
     using Clock=std::chrono::steady_clock;
@@ -290,11 +297,22 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
         return true;
     };
     double mechanismSum=0;size_t mechanismSamples=0,lastRebuilds=0;
+    std::vector<benchmark::Sample> benchmarkSamples;
+    if(bench)benchmarkSamples.reserve(benchmark::maxSamples);
+    const auto benchmarkStart=Clock::now();
+    const auto measureStart=benchmarkStart+std::chrono::seconds(bench?bench->warmup:0);
+    const auto measureEnd=measureStart+std::chrono::seconds(bench?bench->seconds:0);
+    if(bench)std::cout<<"BENCHMARK START mode=spawn width="<<config.width<<" height="<<config.height<<" visibility="<<bench->visibility<<" vsync=0 warmup="<<bench->warmup<<" seconds="<<bench->seconds<<" gpu="<<r->deviceName()<<'\n';
+    bool benchmarkComplete=false;
     while(!quit&&!sys.quitRequested()){
         auto frameStart=Clock::now();
         reluva::Event e;
         while(sys.pollEvent(e)){
             if(e.type==reluva::EventType::kQuit||e.type==reluva::EventType::kReturnToLauncher)quit=true;
+            if(bench){
+                if(e.type==reluva::EventType::kKeyDown&&e.key==reluva::key::kEscape)quit=true;
+                continue;
+            }
             if(e.type==reluva::EventType::kFocusLost){w=s=l=d=up=down=false;useRequested=fireRequested=reloadRequested=false;}
             if(e.type==reluva::EventType::kMouseDown&&e.button==reluva::MouseButton::kLeft&&gameplay&&relative&&playerAlive())fireRequested=true;
             if(e.type==reluva::EventType::kMouseMove&&relative)cam.turn(e.moveX*.0025f,-e.moveY*.0025f);
@@ -352,6 +370,9 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
             }
         }
         if(quit||sys.quitRequested())break;
+        if(bench&&((SDL_GetWindowFlags(sys.window())&SDL_WINDOW_FULLSCREEN)!=0)){
+            std::cerr<<"BENCHMARK ABORT display mode changed\n";return 1;
+        }
         bool restored=false;
         if(saveRequest){
             error.clear();bool ok=false;
@@ -926,7 +947,25 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
         using Millis=std::chrono::duration<double,std::milli>;
         frameSum+=Millis(frameEnd-frameStart).count();queueSum+=Millis(queueEnd-queueStart).count();
         presentSum+=Millis(presentEnd-presentStart).count();const auto gpuTiming=r->frameTiming();fenceSum+=gpuTiming.fenceWaitMs;renderPresentSum+=gpuTiming.renderPresentMs;++sampleCount;
+        if(bench&&frameStart>=measureStart){
+            if(benchmarkSamples.size()>=benchmark::maxSamples){std::cerr<<"BENCHMARK ABORT sample limit\n";return 1;}
+            benchmarkSamples.push_back({Millis(frameEnd-frameStart).count(),Millis(queueEnd-queueStart).count(),
+                Millis(presentEnd-presentStart).count(),gpuTiming.fenceWaitMs,gpuTiming.renderPresentMs,
+                draws.size(),visibleNodes,vis.unrestricted?indoor.rooms.size():vis.rooms.size()});
+            if(frameEnd>=measureEnd){benchmarkComplete=true;break;}
+        }
     }
-    sys.setRelativeMouse(false);return 0;
+    sys.setRelativeMouse(false);
+    if(bench){
+        if(!benchmarkComplete){std::cerr<<"BENCHMARK ABORT interrupted\n";return 1;}
+        benchmark::Summary summary;
+        if(!benchmark::summarize(benchmarkSamples,summary)||!benchmark::write(bench->output,benchmarkSamples,error)){
+            std::cerr<<"BENCHMARK ERROR "<<error<<'\n';return 1;
+        }
+        std::cout<<std::fixed<<std::setprecision(3)<<"BENCHMARK PASS frames="<<summary.frames<<" measuredMs="<<summary.totalMs<<" fps="<<summary.fps
+            <<" meanMs="<<summary.meanMs<<" p50Ms="<<summary.p50Ms<<" p95Ms="<<summary.p95Ms<<" p99Ms="<<summary.p99Ms
+            <<" maxMs="<<summary.maxMs<<" low1Fps="<<summary.low1Fps<<" csv="<<bench->output.string()<<'\n';
+    }
+    return 0;
 }
 }

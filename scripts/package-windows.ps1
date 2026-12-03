@@ -82,6 +82,8 @@ Copy-Item "generated/vertical-slice.glb" "$dest/vertical-slice.glb"
 if ($LASTEXITCODE -ne 0) { throw "Packaged vertical slice failed" }
 Copy-Item docs/VERTICAL_SLICE.md "$dest/VERTICAL_SLICE.md"
 Copy-Item docs/M9_INTEGRATION.md "$dest/M9_INTEGRATION.md"
+Copy-Item docs/M9_ACCEPTANCE.md "$dest/M9_ACCEPTANCE.md"
+Copy-Item docs/BENCHMARK.md "$dest/BENCHMARK.md"
 & "$dest/retrogiva-tool.exe" --validate-hud
 if ($LASTEXITCODE -ne 0) { throw "Packaged HUD validation failed" }
 Copy-Item docs/HUD.md "$dest/HUD.md"

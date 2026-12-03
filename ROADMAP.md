@@ -10,6 +10,6 @@
 - M7: Entities, doors, elevators, keycards, triggers and inventory (accepted on tested Windows hardware; see docs/ENTITIES.md and docs/M7_ACCEPTANCE.md).
 - M8: Combat, navigation and enemy AI (accepted on tested Windows hardware; see docs/COMBAT.md and docs/M8_ACCEPTANCE.md).
 - M9: Navigation refinement, particles, spatial audio, HUD, save/load and vertical slice (M9.1–M9.10 accepted on tested Windows hardware; see docs/COMBAT.md, docs/PARTICLES.md, docs/SPATIAL_AUDIO.md, docs/HUD.md, docs/SAVE.md, docs/VERTICAL_SLICE.md and docs/M9_ACCEPTANCE.md).
-- M10: Optimization, packaging, tools and production readiness.
+- M10: Optimization, packaging, tools and production readiness (M10.1 benchmark infrastructure in progress; see docs/BENCHMARK.md).
 
 No game title selected. Avoid claiming completion until acceptance tests pass.

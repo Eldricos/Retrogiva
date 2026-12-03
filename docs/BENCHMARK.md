@@ -1,0 +1,11 @@
+# M10.1 — Automated benchmark infrastructure
+Initial increment: stationary gameplay spawn benchmark. M9 baseline in M9_ACCEPTANCE.md. No changes to normal gameplay defaults.
+
+```powershell
+.\retrogiva.exe --benchmark vertical-slice.glb blender-avatar.glb 640x480 off 10 30 P1.csv
+.\retrogiva.exe --benchmark vertical-slice.glb blender-avatar.glb 640x480 on 10 30 P2.csv
+.\retrogiva.exe --benchmark vertical-slice.glb blender-avatar.glb 800x600 off 10 30 P3.csv
+.\retrogiva.exe --benchmark vertical-slice.glb blender-avatar.glb 800x600 on 10 30 P4.csv
+```
+
+Arguments: scene, avatar, resolution, visibility, warmup seconds (0–60), measurement seconds (1–120), new CSV filename. Benchmark overrides INI with late90s preset, windowed 1x, VSync off, default gameplay camera and features, no interactive gameplay input. Escape or close aborts without a successful report. Alt+Enter aborts if fullscreen detected. Keep window focused and unchanged; do not resize or minimize. Actual presentation mode is reported by existing GPU_PRESENT log; fallback may cap FPS. Audio availability reported by existing startup logs. Output CSV path must not already exist; single writer assumed. A write failure may leave partial CSV. No per-frame console printing or disk IO in measured region. Up to one million samples in RAM, write after measurement. Each frame starting after warmup is included through first completed frame crossing measurement deadline. CPU wall time frame duration excludes the tiny inter-frame recorder overhead; FPS is 1000 / mean frame duration, not exact wall-clock throughput. Percentiles nearest rank; 1% low is reciprocal of mean of slowest ceil(N/100) frames. CPU fence/present measurements overlap their containing stages as documented in M9. No GPU timestamps. CSV raw frame records plus stdout summary; capture stdout separately with Tee-Object. This first increment measures stationary spawn, not moving route, and does not reproduce manually enabled T telemetry overhead. Do not equate directly to M9 interval averages. Next increment: machine-readable metadata, comparison runner, additional controlled workload and interruption handling. CTest viewer.benchmark covers parsing, stats and CSV. Hardware CI and benchmark execution pending.
