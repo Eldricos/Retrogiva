@@ -8,3 +8,5 @@ Third increment: F5/F9 in gameplay, one slot retrogiva-quicksave.rgs in working 
 
 ## M9.8 acceptance
 Owner reports 35/35 hardware checks PASS on f8739e3, including persistent file replacement, relaunch, invalid/missing/incompatible save rejection, reload, living/dead enemies, elevator support, triggers, objectives and audio/particle regression. No timing logs supplied; CI provenance not independently rechecked. Observation: enemy death clip replayed after loading defeated enemies. M9.9 introduces direct terminal-pose restoration without save format changes; regression pending.
+
+M9.9 regression: owner confirms defeated enemy death animation no longer replays on load on 6392a39. Presentation defect closed; v1 save format unchanged.

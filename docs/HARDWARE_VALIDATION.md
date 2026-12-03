@@ -137,3 +137,6 @@ Run `./retrogiva-tool.exe --validate-save-codec` and `./retrogiva-tool.exe --val
 
 ## M9.9 vertical slice
 After successful CI and scanned package, run `./retrogiva-tool.exe --validate-vertical-slice vertical-slice.glb` and `./retrogiva.exe --gameplay vertical-slice.glb blender-avatar.glb`. Complete both encounters, collect red card, open security, ascend lift, cross final plate and reach exit; verify VERTICAL SLICE OBJECTIVE PASS. Inspect signage, textures, room differentiation, lighting, audio/particles, HUD at both resolutions, camera modes, save/load during reload and lift, corpse final pose on load, completed save, reset and legacy diagnostics. T telemetry, V visibility comparison. Report any visual clipping or performance regression.
+
+### M9.9 acceptance result
+Owner reports all ten final quality review items PASS on 6392a39, including complete mission and comparable performance (qualitative, no new timing logs). Previous gameplay features and final death pose on load also reported working. CI push run 47011698433 independently confirmed success. Close-range enemy attacks versus ranged player weapon are a nonblocking combat design observation, deferred. See VERTICAL_SLICE.md.
