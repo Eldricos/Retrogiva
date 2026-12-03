@@ -28,8 +28,19 @@ try {
             foreach($case in $matrix){
                 $name="$workload-$($case[0])-$($case[1])-r$run"
                 $csv=Join-Path $root.FullName "$name.csv"
-                & $exe --benchmark vertical-slice.glb blender-avatar.glb $case[0] $case[1] $Warmup $Seconds $csv $workload 2>&1 | Tee-Object -FilePath (Join-Path $root.FullName "$name.log")
-                if($LASTEXITCODE -ne 0){throw "Benchmark failed: $name"}
+                # Windows PowerShell 5.1 wraps native stderr as ErrorRecord.
+                # SDL uses stderr for ordinary diagnostics. Keep strict handling
+                # elsewhere and check the native exit code explicitly.
+                $previousPreference=$ErrorActionPreference
+                try {
+                    $ErrorActionPreference="Continue"
+                    & $exe --benchmark vertical-slice.glb blender-avatar.glb $case[0] $case[1] $Warmup $Seconds $csv $workload 2>&1 | ForEach-Object { $_.ToString() } | Tee-Object -FilePath (Join-Path $root.FullName "$name.log")
+                    $exitCode=$LASTEXITCODE
+                } finally {
+                    $ErrorActionPreference=$previousPreference
+                }
+                if($exitCode -ne 0){throw "Benchmark failed: $name (exit $exitCode)"}
+                if(!(Test-Path -LiteralPath $csv) -or !(Test-Path -LiteralPath (Join-Path $root.FullName "$name.json")) -or !(Test-Path -LiteralPath (Join-Path $root.FullName "$name.log"))){throw "Benchmark output missing: $name"}
                 $m=Get-Content (Join-Path $root.FullName "$name.json") -Raw | ConvertFrom-Json
                 $results+= [pscustomobject]@{case=$name;workload=$m.workload;width=$m.width;height=$m.height;visibility=$m.visibility;repeat=$run;frames=$m.frames;wallFps=$m.wallFps;processingFps=$m.processingFps;p99Ms=$m.p99Ms;low1Fps=$m.low1Fps}
                 $results | Export-Csv -NoTypeInformation (Join-Path $root.FullName "summary.csv")
