@@ -190,6 +190,17 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
     std::cout<<"SCENE PASS GPU="<<r->deviceName()<<" meshes="<<res.meshCount()<<" textures="<<res.textureCount()<<" primitives="<<res.instances()<<" objects="<<a.scene.objects.size()<<'\n';
     AvatarResources avatarRes(*r);
     if(animated&&!avatarRes.upload(avatar,error)){std::cerr<<"AVATAR ERROR "<<error<<'\n';return 1;}
+    // Enemy instances are declared before SdlSystem, but their GPU resources
+    // must be destroyed while the renderer is still alive, including early returns.
+    struct EnemyResourceGuard {
+        std::vector<EnemyInstance>& instances;
+        bool trace;
+        ~EnemyResourceGuard(){
+            if(trace)std::cerr<<"BENCHMARK SHUTDOWN enemy_resources_begin count="<<instances.size()<<std::endl;
+            for(auto& enemy:instances)enemy.resources.reset();
+            if(trace)std::cerr<<"BENCHMARK SHUTDOWN enemy_resources_end"<<std::endl;
+        }
+    } enemyResourceGuard{enemies,bench!=nullptr};
     for(auto& enemy:enemies){
         enemy.resources=std::make_unique<AvatarResources>(*r);
         if(!enemy.resources->upload(enemyAsset.avatar,error)){std::cerr<<"ENEMY ERROR "<<error<<'\n';return 1;}
