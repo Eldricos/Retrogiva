@@ -77,6 +77,7 @@ HealthEvent Health::heal(const Registry& r,EntityId id,int amount){
     out.result=out.after==out.before?HealthResult::unchanged:HealthResult::healed;
     return out;
 }
+bool Health::restore(const Registry& r,EntityId id,int current){auto* e=lookup(r,id);if(!e||current<0||current>e->state.maximum)return false;e->state.current=current;return true;}
 void Health::prune(const Registry& r){
     if(owner_!=&r)return;
     std::erase_if(entries_,[&](const auto& pair){return !r.alive(pair.second.state.entity);});

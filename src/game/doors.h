@@ -26,6 +26,7 @@ public:
     bool advanceWithPlayer(double dt,collision::CharacterController&,collision::Bvh&,std::string&,std::span<const collision::Capsule> enemies={});
     bool advance(double dt,const collision::Capsule& player,collision::Bvh&,std::string&,std::span<const collision::Capsule> enemies);
     bool reset(collision::Bvh&,std::string&);
+    bool restore(const std::vector<DoorState>&,collision::Bvh&,std::string&);
     size_t rebuildCount()const{return rebuildCount_;}
     const std::vector<DoorState>& states()const{return states_;}
     const DoorState* find(EntityId)const;

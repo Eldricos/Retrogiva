@@ -23,6 +23,10 @@ bool EnemyBrain::reset(const Registry& r,EntityId id,const Position& home,bool r
     owner_=&r;id_=id;home_=lastSeen_=home;state_=BrainState::idle;
     cooldown_=memory_=replan_=0;yaw_=3.14159265f;refined_=refined;attackTime_=-1;cueSent_=false;navRevision_=0;return true;
 }
+bool EnemyBrain::restorePosition(const Position& feet){
+    if(!owner_||!owner_->alive(id_)||!follower_.reset(feet))return false;
+    lastSeen_=home_;state_=BrainState::idle;cooldown_=1.2;memory_=replan_=0;navRevision_=0;interruptAttack();return true;
+}
 void EnemyBrain::interruptAttack(){attackTime_=-1;cueSent_=false;}
 bool EnemyBrain::advance(Registry& r,Health& hp,EntityId player,const navigation::NavMesh& nav,
                          const collision::Bvh& tree,double dt,BrainReport& out){

@@ -27,6 +27,7 @@ public:
     WeaponReply fire(const Registry&,const Health&,const AimRay&);
     WeaponResult reload(const Registry&,const Health&);
     void cancelReload();
+    bool restore(const Registry&,const WeaponState&);
     const WeaponState& state()const{return state_;}
     const PulseConfig& config()const{return config_;}
 private:

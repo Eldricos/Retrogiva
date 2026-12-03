@@ -12,6 +12,7 @@ class EnemyBrain {
 public:
     bool reset(const Registry&,EntityId,const Position& home,bool refined=false);
     void interruptAttack();
+    bool restorePosition(const Position& feet);
     bool attacking()const{return attackTime_>=0;}
     double attackTime()const{return attackTime_;}
     bool advance(Registry&,Health&,EntityId player,const navigation::NavMesh&,const collision::Bvh&,double dt,BrainReport&);

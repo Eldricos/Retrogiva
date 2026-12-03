@@ -93,6 +93,15 @@ bool read(const std::filesystem::path& path,std::string_view scene,Snapshot& out
     if(i.bad()||n>std::streamsize(maxBytes))return fail(error,"Cannot read save or size exceeded");
     bytes.resize(size_t(n));return decode(bytes,scene,out,error);
 }
+bool fingerprint(const std::filesystem::path& path,std::string& out,std::string& error){
+    std::ifstream i(path,std::ios::binary);if(!i)return fail(error,"Cannot fingerprint scene");
+    uint64_t hash=14695981039346656037ull,size=0;char buf[16384];
+    while(i){i.read(buf,sizeof buf);auto n=i.gcount();size+=uint64_t(n);if(size>64ull*1024*1024)return fail(error,"Scene size exceeded");
+        for(std::streamsize k=0;k<n;++k){hash^=static_cast<unsigned char>(buf[k]);hash*=1099511628211ull;}}
+    if(i.bad()||!i.eof()||!size)return fail(error,"Cannot read scene fingerprint");
+    std::ostringstream o;o.imbue(std::locale::classic());o<<"glb-fnv1a64-"<<std::hex<<std::setw(16)<<std::setfill('0')<<hash<<"-"<<size;
+    out=o.str();error.clear();return true;
+}
 bool validate(std::string& error){
     Snapshot a;a.scene="test-scene";a.player={"spawn",{1,2,3},70};a.yaw=.4f;a.pitch=-.2f;a.thirdPerson=false;a.weapon={2,19,.12,.6,7};
     a.enemies.push_back({"enemy",{0,0,-3},0});a.mechanisms.push_back({"gate",.6,true,false});a.triggers.push_back({"plate",false,true});a.pickups={"card"};a.keys={"red"};

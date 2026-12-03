@@ -36,6 +36,7 @@ public:
     // of destroyed entity handles. Disabled state is independently owned.
     void reset(const Registry&);
     void prune(const Registry&);
+    bool restore(const Registry&,EntityId,int current);
 private:
     struct Entry {HealthState state;int initial=100;};
     const Registry* owner_=nullptr;

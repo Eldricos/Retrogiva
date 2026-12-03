@@ -56,7 +56,7 @@ add_library(retrogiva_game STATIC src/game/entity.cpp src/game/health.cpp src/ga
 target_include_directories(retrogiva_game PUBLIC ${PROJECT_SOURCE_DIR}/src)
 add_library(retrogiva_viewer STATIC src/viewer/scene_viewer.cpp src/viewer/avatar.cpp src/viewer/enemy.cpp src/viewer/hud.cpp)
 target_link_libraries(retrogiva_viewer PUBLIC retrogiva_world retrogiva_collision)
-add_library(retrogiva_game_import STATIC src/game/entity_scene.cpp src/game/interaction.cpp src/game/doors.cpp src/game/inventory.cpp src/game/triggers.cpp src/game/combat.cpp src/game/enemy_brain.cpp src/game/aim.cpp src/game/effects.cpp src/game/gameplay_audio.cpp)
+add_library(retrogiva_game_import STATIC src/game/entity_scene.cpp src/game/interaction.cpp src/game/doors.cpp src/game/inventory.cpp src/game/triggers.cpp src/game/combat.cpp src/game/enemy_brain.cpp src/game/aim.cpp src/game/effects.cpp src/game/gameplay_audio.cpp src/game/save_scene.cpp)
 target_link_libraries(retrogiva_game_import PUBLIC retrogiva_game retrogiva_assets retrogiva_collision retrogiva_audio)
 add_executable(retrogiva-tool src/tools/validate_glb.cpp)
 target_link_libraries(retrogiva-tool PRIVATE retrogiva_viewer retrogiva_collision retrogiva_game_import retrogiva_audio)

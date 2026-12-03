@@ -169,6 +169,17 @@ bool Doors::advanceImpl(double dt,const collision::Capsule& initial,collision::C
     if(player&&carry!=0)*player=staged;
     states_=std::move(next);return true;
 }
+bool Doors::restore(const std::vector<DoorState>& states,collision::Bvh& tree,std::string& error){
+    if(states.size()!=states_.size()){error="Mechanism count mismatch";return false;}
+    auto next=states_;
+    for(size_t i=0;i<states.size();++i){
+        const auto& s=states[i];auto& d=next[i];
+        if(s.entity!=d.entity||!std::isfinite(s.fraction)||s.fraction<0||s.fraction>1||(s.locked&&(!d.initiallyLocked||s.openRequested||s.fraction!=0))){error="Invalid mechanism state";return false;}
+        d.fraction=s.fraction;d.openRequested=s.openRequested;d.locked=s.locked;d.blocked=d.carrying=false;
+    }
+    if(!rebuild(next,tree,offsets_,error))return false;
+    states_=std::move(next);++rebuildCount_;return true;
+}
 bool Doors::reset(collision::Bvh& tree,std::string& error){
     auto next=states_;for(auto& d:next){d.fraction=0;d.openRequested=false;d.blocked=false;d.carrying=false;d.locked=d.initiallyLocked;}
     if(!rebuild(next,tree,offsets_,error))return false;

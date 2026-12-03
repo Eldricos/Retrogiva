@@ -55,6 +55,12 @@ bool Triggers::update(const Registry& registry,const Position& feet,Doors& doors
     }
     return true;
 }
+bool Triggers::restore(const std::vector<TriggerState>& states){
+    if(states.size()!=states_.size())return false;
+    for(size_t i=0;i<states.size();++i)if(states[i].entity!=states_[i].entity||(states[i].fired&&states_[i].mode!=Mode::once))return false;
+    for(size_t i=0;i<states.size();++i){states_[i].inside=states[i].inside;states_[i].fired=states[i].fired;}
+    return true;
+}
 void Triggers::reset(){for(auto& t:states_){t.inside=false;t.fired=false;}}
 const char* triggerResult(DoorResult result){
     switch(result){

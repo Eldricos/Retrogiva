@@ -34,6 +34,14 @@ bool PulseWeapon::reset(const Registry& r){
     if(owner_!=&r||!r.alive(actor_))return false;
     state_={config_.capacity,config_.reserve,0,0,0};return true;
 }
+bool PulseWeapon::restore(const Registry& r,const WeaponState& s){
+    if(owner_!=&r||!r.alive(actor_)||s.loaded<0||s.loaded>config_.capacity||s.reserve<0||s.reserve>config_.reserve||
+       s.loaded+s.reserve>config_.capacity+config_.reserve||s.sequence!=uint64_t(config_.capacity+config_.reserve-s.loaded-s.reserve)||
+       !std::isfinite(s.cooldownLeft)||s.cooldownLeft<0||s.cooldownLeft>config_.cooldown||
+       !std::isfinite(s.reloadLeft)||s.reloadLeft<0||s.reloadLeft>config_.reloadSeconds||
+       (s.reloadLeft>0&&(s.loaded==config_.capacity||!s.reserve)))return false;
+    state_=s;return true;
+}
 void PulseWeapon::cancelReload(){state_.reloadLeft=0;}
 WeaponResult PulseWeapon::advance(const Registry& r,const Health& h,double dt){
     if(owner_!=&r||!std::isfinite(dt)||dt<0||dt>.25)return WeaponResult::invalid;

@@ -21,6 +21,7 @@ public:
     bool has(std::string_view key)const{return keys_.find(key)!=keys_.end();}
     const std::set<std::string,std::less<>>& keys()const{return keys_;}
     bool collected(EntityId id)const;
+    bool restore(EntityScene&,const std::vector<EntityId>&,const std::set<std::string,std::less<>>&);
     // Mask only collected pickup render nodes; never revive a hidden node.
     void applyVisibility(std::span<uint8_t> mask,size_t& visibleNodes,const EntityScene&)const;
 private:

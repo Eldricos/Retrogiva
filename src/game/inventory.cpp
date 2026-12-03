@@ -61,6 +61,20 @@ bool Inventory::reset(EntityScene& scene){
     for(auto id:collected_)if(scene.registry.alive(id))scene.registry.setEnabled(id,true);
     collected_.clear();keys_.clear();return true;
 }
+bool Inventory::restore(EntityScene& scene,const std::vector<EntityId>& ids,const std::set<std::string,std::less<>>& keys){
+    if(!scene.registry.alive(actor_)||keys.size()>maxKeys)return false;
+    std::set<std::string,std::less<>> derived;
+    std::vector<EntityId> seen;
+    for(auto id:ids){
+        const auto* e=scene.registry.get(id);const auto* b=scene.binding(id);
+        if(!e||e->spec.kind!=EntityKind::pickup||!b||!validKey(b->resource)||std::find(seen.begin(),seen.end(),id)!=seen.end())return false;
+        seen.push_back(id);derived.insert(b->resource);
+    }
+    if(derived!=keys)return false;
+    if(!reset(scene))return false;
+    for(auto id:ids)scene.registry.setEnabled(id,false);
+    collected_=ids;keys_=keys;return true;
+}
 void Inventory::applyVisibility(std::span<uint8_t> mask,size_t& visibleNodes,const EntityScene& scene)const{
     for(auto id:collected_){
         const auto* b=scene.binding(id);

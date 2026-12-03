@@ -22,6 +22,7 @@ public:
     bool initialize(const assets::StaticScene&,const EntityScene&,std::string&);
     bool update(const Registry&,const Position& feet,Doors&,std::vector<TriggerEvent>&);
     void reset();
+    bool restore(const std::vector<TriggerState>&);
     const std::vector<TriggerState>& states()const{return states_;}
 private:
     std::vector<TriggerState> states_;
