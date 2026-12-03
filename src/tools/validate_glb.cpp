@@ -29,6 +29,7 @@
 #include <cmath>
 int main(int argc,char **argv){
     const std::string_view cmd=argc>1?argv[1]:"";
+    if(argc==2&&cmd=="--validate-save-filesystem"){std::string error;if(!retrogiva::game::save::validateFilesystem(error)){std::cerr<<error<<'\n';return 1;}std::cout<<"SAVE FILESYSTEM PASS create=1 replace=1 reject=1 preserve=1 cleanup=1 fingerprint=1\n";return 0;}
     if(argc==2&&cmd=="--validate-save-codec"){std::string error;if(!retrogiva::game::save::validate(error)){std::cerr<<error<<'\n';return 1;}std::cout<<"SAVE CODEC PASS roundtrip=1 version=1 scene=1 malformed=1 duplicate=1 transactional=1\n";return 0;}
     if(argc==2&&cmd=="--validate-hud"){std::string error;if(!retrogiva::hud::validate(error)){std::cerr<<error<<'\n';return 1;}std::cout<<"HUD PASS layout=1 reticle=1 damage=1 reload=1 defeat=1 completion=1\n";return 0;}
     if(argc==2&&cmd=="--validate-spatial"){std::string error;if(!retrogiva::spatial::validate(error)){std::cerr<<error<<'\n';return 1;}std::cout<<"SPATIAL PASS pan=1 attenuation=1 pcm=1 lifecycle=1 capacity=1 reset=1\n";return 0;}

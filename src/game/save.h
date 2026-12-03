@@ -29,4 +29,6 @@ bool write(const std::filesystem::path&,const Snapshot&,std::string&);
 bool read(const std::filesystem::path&,std::string_view expectedScene,Snapshot&,std::string&);
 bool fingerprint(const std::filesystem::path&,std::string&,std::string&);
 bool validate(std::string&);
+// Creates and removes only an isolated, uniquely reserved temporary directory.
+bool validateFilesystem(std::string&);
 }

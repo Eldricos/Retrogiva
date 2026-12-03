@@ -92,6 +92,9 @@ void GameplayAudio::access(AccessResult r,const Position& p){
     else if(r==AccessResult::granted)cue(Cue::grant,p);
     else if(r==AccessResult::denied)cue(Cue::deny,p);
 }
+void GameplayAudio::seedMechanism(size_t node,double fraction){
+    auto& m=mechanisms_[node];if(m.handle)space_.stop(m.handle);m={fraction,0};
+}
 void GameplayAudio::mechanism(size_t node,bool elevator,double fraction,const Position& p){
     auto& m=mechanisms_[node];bool moving=std::abs(fraction-m.fraction)>1e-9;m.fraction=fraction;
     auto c=elevator?Cue::lift:Cue::door;
@@ -130,6 +133,12 @@ bool validateGameplayAudio(const assets::StaticScene& scene,std::string& error){
     audio.mechanism(1,false,.2,{});audio.mechanism(2,true,.1,{});audio.ambient(false);
     if(!space.voices().empty())return fail("Loop stop");
     audio.reset({},ambient);if(space.voices().size()!=2||audio.stats().events[size_t(Cue::pulse)])return fail("Reset");
+    audio.seedMechanism(42,.75);audio.mechanism(42,false,.75,{});
+    if(space.voices().size()!=2||audio.stats().events[size_t(Cue::door)])return fail("Restored stationary mechanism cue");
+    audio.mechanism(42,false,.8,{});
+    if(space.voices().size()!=3||audio.stats().events[size_t(Cue::door)]!=1)return fail("Restored moving mechanism cue");
+    audio.mechanism(42,false,.8,{});
+    if(space.voices().size()!=2)return fail("Restored mechanism stop");
     for(int i=0;i<64;++i)audio.cue(Cue::pulse,{});
     if(space.voices().size()!=32||space.stats().dropped!=34||audio.stats().rejected!=34)return fail("Capacity");
     return true;

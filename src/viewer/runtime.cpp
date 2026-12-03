@@ -278,7 +278,13 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
         useRequested=fireRequested=reloadRequested=false;routeRequest=0;w=s=l=d=up=down=false;
         interactionConfig.sources=doors.sources();syncNavigation();combat.reset();
         if(effectsScene){particleEmit=particleVisible=true;}
-        if(gameplaySound&&audioGuard.active)gameSound.reset({cam.eye,{std::sin(cam.yaw),0,-std::cos(cam.yaw)}},gameplaySources);
+        if(gameplaySound&&audioGuard.active){
+            // User-facing mute/ambient settings are session preferences, not save data.
+            const bool muted=soundSpace.muted(),ambient=gameSound.ambientEnabled();
+            gameSound.reset({cam.eye,{std::sin(cam.yaw),0,-std::cos(cam.yaw)}},gameplaySources);
+            soundSpace.mute(muted);gameSound.ambient(ambient);
+            for(const auto& door:doors.states())gameSound.seedMechanism(door.node,door.fraction);
+        }
         return true;
     };
     double mechanismSum=0;size_t mechanismSamples=0,lastRebuilds=0;

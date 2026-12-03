@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "game/save.h"
 #include <cmath>
+#include <chrono>
 #include <fstream>
 #include <iomanip>
+#include <iterator>
 #include <limits>
 #include <locale>
 #include <set>
@@ -88,9 +90,11 @@ bool write(const std::filesystem::path& path,const Snapshot& s,std::string& erro
     error.clear();return true;
 }
 bool read(const std::filesystem::path& path,std::string_view scene,Snapshot& out,std::string& error){
+    std::error_code ec;
+    if(!std::filesystem::is_regular_file(path,ec)||ec)return fail(error,"Save is not a regular file");
     std::ifstream i(path,std::ios::binary);if(!i)return fail(error,"Cannot open save");
     std::string bytes(maxBytes+1,'\0');i.read(bytes.data(),std::streamsize(bytes.size()));auto n=i.gcount();
-    if(i.bad()||n>std::streamsize(maxBytes))return fail(error,"Cannot read save or size exceeded");
+    if(i.bad()||(!i.eof()&&i.fail())||n>std::streamsize(maxBytes))return fail(error,"Cannot read save or size exceeded");
     bytes.resize(size_t(n));return decode(bytes,scene,out,error);
 }
 bool fingerprint(const std::filesystem::path& path,std::string& out,std::string& error){
@@ -111,6 +115,60 @@ bool validate(std::string& error){
     if(!unchanged(bytes,"wrong")||!unchanged(bytes.substr(0,bytes.size()-5),a.scene)||!unchanged(bytes+"junk",a.scene)||!unchanged(std::string(maxBytes+1,'x'),a.scene))return fail(error,"Invalid save acceptance");
     auto bad=bytes;bad.replace(bad.find("SAVE 1"),6,"SAVE 2");if(!unchanged(bad,a.scene))return fail(error,"Version acceptance");
     a.enemies.push_back(a.enemies.front());if(encode(a,again,error))return fail(error,"Duplicate ID acceptance");
+    error.clear();return true;
+}
+
+// Filesystem tests use real OS replacement semantics, not mocked streams.
+bool validateFilesystem(std::string& error){
+    namespace fs=std::filesystem;
+    std::error_code ec;auto root=fs::temp_directory_path(ec);
+    if(ec)return fail(error,"Cannot locate test temporary directory");
+    auto stamp=std::chrono::steady_clock::now().time_since_epoch().count();
+    fs::path dir;
+    for(unsigned i=0;i<100;++i){
+        auto candidate=root/("retrogiva-save-test-"+std::to_string(stamp)+"-"+std::to_string(i));
+        ec.clear();if(fs::create_directory(candidate,ec)){dir=candidate;break;}
+        if(ec&&ec!=std::errc::file_exists)return fail(error,"Cannot create test directory");
+    }
+    if(dir.empty())return fail(error,"Cannot reserve test directory");
+    struct Cleanup{fs::path path;~Cleanup(){std::error_code e;fs::remove_all(path,e);}} cleanup{dir};
+    const auto path=dir/"slot.rgs",tmp=dir/"slot.rgs.tmp";
+    Snapshot a;a.scene="filesystem-test";a.player={"spawn",{1,0,2},70};a.weapon={5,24,.1,0,1};
+    Snapshot b=a;b.player.hp=40;b.weapon={4,24,.2,0,2};
+    std::string aa,bb,actual;if(!encode(a,aa,error)||!encode(b,bb,error))return false;
+    auto raw=[&](const fs::path& p,const std::string& data){std::ofstream out(p,std::ios::binary|std::ios::trunc);out.write(data.data(),std::streamsize(data.size()));out.close();return bool(out);};
+    auto same=[&](const fs::path& p,const std::string& expected){
+        std::ifstream in(p,std::ios::binary);if(!in)return false;
+        std::string bytes((std::istreambuf_iterator<char>(in)),std::istreambuf_iterator<char>());return !in.bad()&&bytes==expected;
+    };
+    Snapshot loaded=a;
+    auto rejected=[&](const fs::path& p,std::string_view scene){
+        return !read(p,scene,loaded,error)&&encode(loaded,actual,error)&&actual==aa;
+    };
+    if(!rejected(path,a.scene)||!rejected(dir,a.scene))return fail(error,"Missing or directory save accepted");
+    if(!write(path,a,error)||!same(path,aa)||fs::exists(tmp,ec))return fail(error,"Initial save");
+    if(!write(path,b,error)||!same(path,bb)||fs::exists(tmp,ec))return fail(error,"Replacement save");
+    if(!read(path,b.scene,loaded,error)||!encode(loaded,actual,error)||actual!=bb)return fail(error,"Filesystem round trip");
+    loaded=a;
+    if(!rejected(path,"other-scene"))return fail(error,"Wrong scene changed output");
+    auto invalid=b;invalid.player.hp=-1;
+    if(write(path,invalid,error)||!same(path,bb))return fail(error,"Invalid write changed slot");
+    if(!raw(tmp,"stale")||write(path,a,error)||!same(path,bb)||!same(tmp,"stale"))return fail(error,"Stale temporary file protection");
+    if(!fs::remove(tmp,ec)||ec)return fail(error,"Remove test temp");
+    if(!fs::create_directory(tmp,ec)||ec||write(path,a,error)||!same(path,bb)||!fs::is_directory(tmp,ec))return fail(error,"Temporary directory protection");
+    if(!fs::remove(tmp,ec)||ec)return fail(error,"Remove test temp directory");
+    const auto blocked=dir/"blocked.rgs";auto blockedTmp=blocked;blockedTmp+=".tmp";
+    if(!fs::create_directory(blocked,ec)||ec||write(blocked,a,error)||!fs::is_directory(blocked,ec)||fs::exists(blockedTmp,ec))return fail(error,"Replacement failure cleanup");
+    if(write(dir/"missing-parent"/"slot.rgs",a,error)||!same(path,bb))return fail(error,"Missing parent write");
+    const auto malformed=dir/"invalid.rgs";
+    if(!raw(malformed,aa.substr(0,aa.size()-5))||!rejected(malformed,a.scene)||
+       !raw(malformed,std::string(maxBytes+1,'x'))||!rejected(malformed,a.scene))return fail(error,"Malformed or oversized file");
+    const auto asset=dir/"scene.glb",renamed=dir/"renamed.glb";std::string first,second,changed;
+    if(!raw(asset,"original bytes")||!fingerprint(asset,first,error))return fail(error,"Fingerprint initial");
+    fs::rename(asset,renamed,ec);
+    if(ec||!fingerprint(renamed,second,error)||first!=second||!raw(renamed,"changed! bytes")||
+       !fingerprint(renamed,changed,error)||first==changed)return fail(error,"Fingerprint compatibility");
+    fs::remove_all(dir,ec);if(ec)return fail(error,"Test cleanup");
     error.clear();return true;
 }
 }

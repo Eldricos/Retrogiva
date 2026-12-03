@@ -1,0 +1,26 @@
+# M9.10 — Final integration baseline
+Status: in progress. M9.1–M9.9 accepted; last tested gameplay revision 6392a39 (CI 47011698433, owner 10/10 final quality). This milestone consolidates, not expands gameplay.
+
+## Integration audit
+- Save codec/scene validation: bounded v1 snapshot, staged collision, registry handles preserved; filesystem tests now added. Single shared slot, grounded save only; no power-loss/concurrent writer guarantee.
+- Restore: navigation gate links resynchronized, collision source span refreshed, event ledgers cleared, dead animation terminal pose. Audio reset previously treated restored nonzero gate fraction as movement and cleared mute/ambient preferences: seed positions and preserve session preferences on load. R reset retains its existing policy.
+- Particle pool capped at 1024, two blend draws; audio capped at 32 voices. AudioGuard stops SDL callback before mixer/space destruction (source audit; repeated lifecycle hardware verification still needed). GPU avatar/scene resources RAII; no new GPU resources allocated on load.
+- Vertical slice native route exercises combat, mechanisms, completed save and reset. Legacy diagnostics retained. Existing SHA-256 provenance and security scan retained, no bypass.
+- Scope limits: room-local navigation in slice, linear topology, synthetic lightmaps, some render-only decoration, close-range automata, transient AI/animation/audio/particle state reconstructed, no new enemy archetypes.
+- Remaining audit: actual cross-platform CI, repeated hardware lifecycle, quantitative performance, documentation closure. Source inspection not proof of leak-free execution.
+
+## Run
+From scanned package working directory:
+```powershell
+.\retrogiva-tool.exe --validate-save-filesystem
+.\retrogiva-tool.exe --validate-save-codec
+.\retrogiva-tool.exe --validate-save-scene game-audio-diagnostic.glb
+.\retrogiva-tool.exe --validate-vertical-slice vertical-slice.glb
+.\retrogiva.exe --gameplay vertical-slice.glb blender-avatar.glb
+```
+WASD move, mouse aim, left click pulse, E interact, F reload, B camera, X shoulder, F5 save/F9 load, R restart, Esc exit, Tab mouse capture. 5 legacy HUD, T console timing, Y navigation, V visibility, H lights, M lightmaps, 6 mute, 7 ambience, I emitters, Z particle visibility, U fullscreen; J/N diagnostic damage/heal. K scene-only capture.
+
+## Controlled performance baseline
+Record CPU/GPU/OS, internal resolution, window/fullscreen, refresh/pacing, visibility/lights/lightmaps settings. Use identical spawn and stationary camera, wait 5 seconds, T telemetry, collect at least 30 SCENE_TIMING records per configuration at 640x480 and 800x600, visibility off/on, lights and maps on. Reset timing via toggles, avoid transition samples. Also record one full mission with telemetry and repeat save/load/reset ten times; report crashes, stuck state, voice/particle drops and any drift. Include raw logs, not just FPS. Frame time is paced, not isolated GPU/CPU throughput; compare queueMs/endFrameMs separately. No fixed performance threshold until actual baseline collected.
+## Hardware checklist
+Native validators pass; mission completes; 10 cycles save/load/reset without new errors; reload and moving lift restore; stationary open gate does not emit phantom movement sound after load; mute and ambient disabled remain disabled across F9; reenable audio; corpses remain final pose; wrong/missing/malformed save rejected without mutation; legacy diagnostics smoke; both resolutions/cameras and fullscreen; clean quit/relaunch; collect timing and capacity telemetry. Back up real save before destructive tests. Final acceptance requires CI and owner confirmation.

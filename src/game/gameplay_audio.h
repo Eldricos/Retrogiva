@@ -22,6 +22,8 @@ public:
     void weapon(WeaponResult,const Position&);
     void access(AccessResult,const Position&);
     void mechanism(size_t node,bool elevator,double fraction,const Position&);
+    // Establish restored position without treating the discontinuity as movement.
+    void seedMechanism(size_t node,double fraction);
     void footsteps(EntityId,const Position&,bool walking,double dt);
     const AudioStats& stats()const{return stats_;}
 private:

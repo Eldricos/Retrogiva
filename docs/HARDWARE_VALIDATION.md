@@ -140,3 +140,6 @@ After successful CI and scanned package, run `./retrogiva-tool.exe --validate-ve
 
 ### M9.9 acceptance result
 Owner reports all ten final quality review items PASS on 6392a39, including complete mission and comparable performance (qualitative, no new timing logs). Previous gameplay features and final death pose on load also reported working. CI push run 47011698433 independently confirmed success. Close-range enemy attacks versus ranged player weapon are a nonblocking combat design observation, deferred. See VERTICAL_SLICE.md.
+
+## M9.10 integration baseline (pending)
+Run packaged `./retrogiva-tool.exe --validate-save-filesystem`, `--validate-save-codec`, `--validate-save-scene game-audio-diagnostic.glb`, and `--validate-vertical-slice vertical-slice.glb`. See M9_INTEGRATION.md for controlled timing capture, repeated save/reset/load, audio preferences and lifecycle checks. No gameplay feature expansion.

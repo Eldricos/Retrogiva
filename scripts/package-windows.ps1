@@ -70,6 +70,8 @@ if ($LASTEXITCODE -ne 0) { throw "Packaged audio scene failed" }
 Copy-Item "generated/game-audio-diagnostic.glb" "$dest/game-audio-diagnostic.glb"
 & "$dest/retrogiva-tool.exe" --validate-game-audio "$dest/game-audio-diagnostic.glb"
 if ($LASTEXITCODE -ne 0) { throw "Packaged gameplay audio failed" }
+& "$dest/retrogiva-tool.exe" --validate-save-filesystem
+if ($LASTEXITCODE -ne 0) { throw "Packaged save filesystem failed" }
 & "$dest/retrogiva-tool.exe" --validate-save-codec
 if ($LASTEXITCODE -ne 0) { throw "Packaged save codec failed" }
 & "$dest/retrogiva-tool.exe" --validate-save-scene "$dest/game-audio-diagnostic.glb"
@@ -79,6 +81,7 @@ Copy-Item "generated/vertical-slice.glb" "$dest/vertical-slice.glb"
 & "$dest/retrogiva-tool.exe" --validate-vertical-slice "$dest/vertical-slice.glb"
 if ($LASTEXITCODE -ne 0) { throw "Packaged vertical slice failed" }
 Copy-Item docs/VERTICAL_SLICE.md "$dest/VERTICAL_SLICE.md"
+Copy-Item docs/M9_INTEGRATION.md "$dest/M9_INTEGRATION.md"
 & "$dest/retrogiva-tool.exe" --validate-hud
 if ($LASTEXITCODE -ne 0) { throw "Packaged HUD validation failed" }
 Copy-Item docs/HUD.md "$dest/HUD.md"
