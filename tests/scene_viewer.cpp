@@ -69,7 +69,56 @@ void indicators(){
     auto on=x.draws({},{0,0,-1},.5f,{},true,true,{},lights);
     check(off.size()==5&&on.size()==6&&on[2].color[3]==1,"emission layer follows light factor");
 }
+void containmentEquivalence(){
+    using namespace retrogiva;
+    assets::StaticScene s;
+    world::IndoorWorld w;
+    for(int i=0;i<2;++i){
+        world::Room r;r.id=world::RoomId(i+1);
+        auto& b=r.boundary;b.minimum={-2,-2,-2};b.maximum={2,2,2};
+        b.origin={0,0,-double(i)*4};b.inverse={1,0,0,0,1,0,0,0,1};b.rowLength={1,1,1};b.volume=64;
+        w.rooms.push_back(r);
+    }
+    world::Portal p;p.id=1;p.from=1;p.to=2;p.normal={0,0,-1};p.distance=2;
+    p.polygon={{-.5f,-.5f,-2},{.5f,-.5f,-2},{.5f,.5f,-2},{-.5f,.5f,-2}};
+    w.portals.push_back(p);w.rooms[0].portals={1};w.rooms[1].portals={1};
+    s.nodes.resize(8);w.nodeRooms={1,2,1,0,2,2,2,1};
+    for(size_t i=0;i<s.nodes.size();++i){
+        s.renderInstances.push_back(i);auto& n=s.nodes[i];n.hasBounds=true;
+        float z=w.nodeRooms[i]==2?-4.f:-1.f;
+        n.minimum={-.2f,-.2f,z-.2f};n.maximum={.2f,.2f,z+.2f};
+    }
+    s.nodes[2].maximum[0]=3; // spans room boundary
+    s.nodes[4].hasBounds=false;
+    s.nodes[5].metadata.kind=assets::ObjectKind::door;
+    s.nodes[6].metadata.kind=assets::ObjectKind::elevator;
+    s.nodes[7].minimum[2]=.5f;s.nodes[7].maximum[2]=1; // behind camera
+    StaticContainment cache(s,w);
+    check(cache.contains(0)&&cache.contains(1)&&!cache.contains(2)&&!cache.contains(3)&&!cache.contains(4)&&cache.contains(5)&&cache.contains(6), "containment flags");
+    Camera c;
+    w.setOpen(1,false);
+    auto closed=selectNodes(s,w,1,c,1,true,true,&cache);
+    check(!closed.rooms.unrestricted&&closed.mask==std::vector<uint8_t>{1,0,1,1,1,1,1,0},"closed portal and conservative nodes");
+    for(bool open:{false,true}){
+        w.setOpen(1,open);
+        for(bool moving:{false,true})for(bool optimize:{false,true})
+        for(float aspect:{1.f,4.f/3.f})for(auto room:{world::RoomId(0),world::RoomId(1),world::RoomId(2)})
+        for(int angle=0;angle<16;++angle){
+            c.eye=room==2?Vec3{0,0,-4}:Vec3{0,0,0};c.yaw=float(angle)*.3926990817f;
+            auto a=selectNodes(s,w,room,c,aspect,optimize,moving);
+            auto b=selectNodes(s,w,room,c,aspect,optimize,moving,&cache);
+            check(a.mask==b.mask&&a.nodes==b.nodes&&a.rooms.rooms==b.rooms.rooms&&a.rooms.unrestricted==b.rooms.unrestricted&&a.rooms.traversals==b.rooms.traversals,"cached visibility equivalence");
+        }
+    }
+    auto other=s;other.nodes[0].maximum[0]=9;
+    check(!cache.matches(other,w),"different scene rejected");
+    c.eye={};c.yaw=0;
+    auto a=selectNodes(other,w,1,c,1,true,false);
+    auto b=selectNodes(other,w,1,c,1,true,false,&cache);
+    check(a.mask==b.mask&&a.nodes==b.nodes,"foreign cache fallback");
+}
 void visibility(){
+    containmentEquivalence();
     Mock r;Resources x(r);std::string e;check(x.upload(fixture(),e),"upload");
     std::vector<uint8_t> mask{0,1,1};
     auto d=x.draws({},{0,0,-1},0,{},true,true,mask);

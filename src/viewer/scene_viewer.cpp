@@ -54,22 +54,36 @@ Camera cameraFor(const assets::StaticScene &s){
     }
     c.reset();return c;
 }
-NodeVisibility selectNodes(const assets::StaticScene &s,const world::IndoorWorld &w,world::RoomId current,const Camera &cam,float aspect,bool optimize,bool movingMechanisms){
+static bool containedInRoom(const assets::StaticScene& s,const world::IndoorWorld& w,size_t k){
+    const auto& n=s.nodes[k];
+    auto id=k<w.nodeRooms.size()?w.nodeRooms[k]:world::noRoom;
+    const auto* r=w.find(id);
+    if(!r||!n.hasBounds)return false;
+    for(unsigned c=0;c<8;++c){
+        Vec3 p{};for(int j=0;j<3;++j)p[j]=(c&(1u<<j))?n.maximum[j]:n.minimum[j];
+        if(!r->boundary.contains(p,.02))return false;
+    }
+    return true;
+}
+StaticContainment::StaticContainment(const assets::StaticScene& s,const world::IndoorWorld& w)
+    :scene_(&s),world_(&w),contained_(s.nodes.size(),0){
+    for(auto k:s.renderInstances)if(k<s.nodes.size())contained_[k]=uint8_t(containedInRoom(s,w,k));
+}
+bool StaticContainment::matches(const assets::StaticScene& s,const world::IndoorWorld& w)const{
+    return scene_==&s&&world_==&w&&contained_.size()==s.nodes.size();
+}
+NodeVisibility selectNodes(const assets::StaticScene &s,const world::IndoorWorld &w,world::RoomId current,const Camera &cam,float aspect,bool optimize,bool movingMechanisms,const StaticContainment* cache){
     NodeVisibility out;out.nodes=s.renderInstances.size();
     if(!optimize)return out;
     auto vp=cam.viewProjection(aspect);out.rooms=world::visibleRooms(w,current,cam.eye,vp);
     if(out.rooms.unrestricted)return out;
+    const bool cached=cache&&cache->matches(s,w);
     out.mask.assign(s.nodes.size(),1);out.nodes=0;
     for(auto k:s.renderInstances){
         const auto &n=s.nodes[k];
         if(movingMechanisms&&(n.metadata.kind==assets::ObjectKind::door||n.metadata.kind==assets::ObjectKind::elevator)){++out.nodes;continue;}
         auto id=k<w.nodeRooms.size()?w.nodeRooms[k]:world::noRoom;
-        const auto *r=w.find(id);
-        bool contained=r&&n.hasBounds;
-        if(contained)for(unsigned c=0;c<8;++c){
-            Vec3 p{};for(int j=0;j<3;++j)p[j]=(c&(1u<<j))?n.maximum[j]:n.minimum[j];
-            if(!r->boundary.contains(p,.02)){contained=false;break;}
-        }
+        const bool contained=cached?cache->contains(k):containedInRoom(s,w,k);
         if(contained)out.mask[k]=uint8_t(out.rooms.includes(id)&&world::intersectsFrustum(vp,n.minimum,n.maximum));
         if(out.mask[k])++out.nodes;
     }

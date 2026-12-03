@@ -19,7 +19,19 @@ struct Camera {
 Camera cameraFor(const assets::StaticScene &scene);
 // Shared viewer and native diagnostic selection; empty mask means unrestricted.
 struct NodeVisibility {world::Visibility rooms;std::vector<uint8_t> mask;size_t nodes=0;};
-NodeVisibility selectNodes(const assets::StaticScene&,const world::IndoorWorld&,world::RoomId,const Camera&,float aspect,bool optimize,bool movingMechanisms=false);
+// Scene/world geometry must remain unchanged while this cache is used.
+// Portal open states and camera changes do not invalidate containment.
+class StaticContainment {
+public:
+    StaticContainment(const assets::StaticScene&,const world::IndoorWorld&);
+    bool matches(const assets::StaticScene&,const world::IndoorWorld&)const;
+    bool contains(size_t node)const{return node<contained_.size()&&contained_[node]!=0;}
+private:
+    const assets::StaticScene* scene_;
+    const world::IndoorWorld* world_;
+    std::vector<uint8_t> contained_;
+};
+NodeVisibility selectNodes(const assets::StaticScene&,const world::IndoorWorld&,world::RoomId,const Camera&,float aspect,bool optimize,bool movingMechanisms=false,const StaticContainment* cache=nullptr);
 float indicatorFactor(std::string_view id,std::span<const world::SceneLight> lights,float seconds);
 // Owns GPU handles; renderer must outlive this object.
 class Resources {

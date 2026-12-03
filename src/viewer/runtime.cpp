@@ -143,6 +143,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
         }
         std::cout<<"COLLISION triangles="<<collisionTree.triangleCount()<<'\n';
     }
+    const StaticContainment containment(a.scene,indoor);
     auto authoredLights=world::sceneLights(a.scene,indoor);
     const auto shutterPortal=indoor.portal("portal_hall_security");
     size_t shutterNode=a.scene.nodes.size();
@@ -674,7 +675,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
         material::Fog f;if(fog)f={{.10f,.12f,.15f},2,20};
         auto vp=view.viewProjection(float(config.width)/config.height);
         const auto visibilityStart=bench?Clock::now():Clock::time_point{};
-        auto selected=selectNodes(a.scene,indoor,currentRoom,view,float(config.width)/config.height,optimize&&worldValid,gameplay);
+        auto selected=selectNodes(a.scene,indoor,currentRoom,view,float(config.width)/config.height,optimize&&worldValid,gameplay,&containment);
         const auto visibilityEnd=bench?Clock::now():Clock::time_point{};
         const auto &vis=selected.rooms;auto &mask=selected.mask;auto &visibleNodes=selected.nodes;
         if(shutterControl&&indoor.portal(shutterPortal)->open){
