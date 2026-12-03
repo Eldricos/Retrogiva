@@ -16,7 +16,7 @@
 #include "viewer/scene_viewer.h"
 #include "viewer/avatar.h"
 #include "viewer/hud.h"
-#include "game/save.h"
+#include "game/save_scene.h"
 #include "collision/collision_world.h"
 #include "collision/bvh.h"
 #include "collision/sweep.h"
@@ -33,7 +33,7 @@ int main(int argc,char **argv){
     if(argc==2&&cmd=="--validate-hud"){std::string error;if(!retrogiva::hud::validate(error)){std::cerr<<error<<'\n';return 1;}std::cout<<"HUD PASS layout=1 reticle=1 damage=1 reload=1 defeat=1 completion=1\n";return 0;}
     if(argc==2&&cmd=="--validate-spatial"){std::string error;if(!retrogiva::spatial::validate(error)){std::cerr<<error<<'\n';return 1;}std::cout<<"SPATIAL PASS pan=1 attenuation=1 pcm=1 lifecycle=1 capacity=1 reset=1\n";return 0;}
     if(argc==2&&cmd=="--validate-particles"){std::string error;if(!retrogiva::particles::validate(error)){std::cerr<<error<<'\n';return 1;}std::cout<<"PARTICLE PASS lifecycle=1 deterministic=1 capacity=1 sorting=1 batching=1 reset=1\n";return 0;}
-    if(!((argc==3&&(cmd=="--validate-game-audio"||cmd=="--validate-audio-scene"||cmd=="--validate-effects"||cmd=="--validate-refined"||cmd=="--validate-integrated"||cmd=="--validate-behaviour"||cmd=="--inspect-navigation"||cmd=="--validate-navigation"||cmd=="--validate-enemy"||cmd=="--validate-combat"||cmd=="--validate-combined"||cmd=="--inspect-entities"||cmd=="--validate-weighted-avatar"||cmd=="--validate-avatar"||cmd=="--inspect-skin"||cmd=="--validate-glb"||cmd=="--inspect-world"||cmd=="--inspect-lightmaps"||cmd=="--inspect-lights"||cmd=="--inspect-spawn"||cmd=="--inspect-collision"))||(argc==6&&cmd=="--locate-room")||(argc==4&&cmd=="--connected-rooms")||(argc==9&&(cmd=="--visible-rooms"||cmd=="--collision-box"||cmd=="--collision-segment"))||(argc==10&&cmd=="--collision-ray")||(argc==10&&cmd=="--sweep-sphere")||(argc==13&&cmd=="--sweep-capsule")||(argc==9&&cmd=="--simulate-character"))){
+    if(!((argc==3&&(cmd=="--validate-save-scene"||cmd=="--validate-game-audio"||cmd=="--validate-audio-scene"||cmd=="--validate-effects"||cmd=="--validate-refined"||cmd=="--validate-integrated"||cmd=="--validate-behaviour"||cmd=="--inspect-navigation"||cmd=="--validate-navigation"||cmd=="--validate-enemy"||cmd=="--validate-combat"||cmd=="--validate-combined"||cmd=="--inspect-entities"||cmd=="--validate-weighted-avatar"||cmd=="--validate-avatar"||cmd=="--inspect-skin"||cmd=="--validate-glb"||cmd=="--inspect-world"||cmd=="--inspect-lightmaps"||cmd=="--inspect-lights"||cmd=="--inspect-spawn"||cmd=="--inspect-collision"))||(argc==6&&cmd=="--locate-room")||(argc==4&&cmd=="--connected-rooms")||(argc==9&&(cmd=="--visible-rooms"||cmd=="--collision-box"||cmd=="--collision-segment"))||(argc==10&&cmd=="--collision-ray")||(argc==10&&cmd=="--sweep-sphere")||(argc==13&&cmd=="--sweep-capsule")||(argc==9&&cmd=="--simulate-character"))){
         std::cerr<<"Usage: retrogiva-tool [--validate-effects|--validate-refined|--validate-integrated|--validate-behaviour|--inspect-navigation|--validate-navigation|--validate-enemy|--validate-combat|--validate-combined|--inspect-entities|--validate-weighted-avatar|--validate-avatar|--inspect-skin|--validate-glb|--inspect-world|--inspect-lightmaps|--inspect-lights|--inspect-spawn|--inspect-collision] file.glb or --locate-room file.glb x y z or --connected-rooms file.glb room_id or --visible-rooms file.glb x y z dx dy dz or --collision-box file.glb minx miny minz maxx maxy maxz or --collision-segment file.glb ax ay az bx by bz or --collision-ray file.glb x y z dx dy dz distance or --sweep-sphere file.glb x y z radius dx dy dz or --sweep-capsule file.glb ax ay az bx by bz radius dx dy dz or --simulate-character file.glb x y z inputX inputZ ticks\n";return 2;
     }
     std::ifstream in(std::filesystem::path(argv[2]),std::ios::binary|std::ios::ate);
@@ -112,6 +112,7 @@ int main(int argc,char **argv){
         return 0;
     }
     if(!retrogiva::assets::importStaticAsset(bytes,asset,error)){std::cerr<<error<<'\n';return 1;}
+    if(cmd=="--validate-save-scene"){if(!retrogiva::game::save::validateScene(asset.scene,error)){std::cerr<<error<<'\n';return 1;}std::cout<<"SAVE SCENE PASS restore=1 health=1 weapon=1 collision=1 rejection=1\n";return 0;}
     if(cmd=="--validate-game-audio"){if(!retrogiva::game::validateGameplayAudio(asset.scene,error)){std::cerr<<error<<'\n';return 1;}std::cout<<"GAME AUDIO PASS resources=15 events=1 loops=1 pcm=1 capacity=1 reset=1\n";return 0;}
     if(cmd=="--validate-audio-scene"){std::vector<retrogiva::spatial::Authored> sources;if(!retrogiva::spatial::import(asset.scene,sources,error)||sources.size()!=2||sources[0].preset==sources[1].preset){std::cerr<<"Audio scene: "<<error<<'\n';return 1;}std::cout<<"AUDIO SCENE PASS emitters=2 presets=2\n";return 0;}
     if(cmd=="--validate-effects"){if(!retrogiva::game::validateEffects(asset.scene,error)){std::cerr<<error<<'\n';return 1;}std::cout<<"EFFECTS PASS emitters=1 world=1 target=1 miss=1 enemy=1 death=1 duplicate=1 capacity=1 reset=1\n";return 0;}

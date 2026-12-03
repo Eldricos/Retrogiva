@@ -435,6 +435,8 @@ jobs:
           set -euo pipefail
           blender --background --factory-startup --python-exit-code 1 --python tools/blender/generate_game_audio_diagnostic.py -- generated/game-audio-diagnostic.glb
           exporter-build/retrogiva-tool --validate-game-audio generated/game-audio-diagnostic.glb | tee generated/game-audio-report.txt
+          exporter-build/retrogiva-tool --validate-save-codec
+          exporter-build/retrogiva-tool --validate-save-scene generated/game-audio-diagnostic.glb
           grep -Fx 'GAME AUDIO PASS resources=15 events=1 loops=1 pcm=1 capacity=1 reset=1' generated/game-audio-report.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: github.event_name != 'pull_request'

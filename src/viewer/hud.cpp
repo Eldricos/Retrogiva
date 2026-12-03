@@ -86,7 +86,7 @@ bool draw(reluva::Surface& s,const State& v){
         int boxW=std::min(w,280*u),x=(s.w-boxW)/2,y=s.h/2-26*u;
         c.panel(x,y,boxW,52*u);
         c.text(x+6*u,y+8*u,boxW-12*u,v.dead?"SIGNAL LOST":"MISSION COMPLETE",v.dead?red:green,1,true);
-        c.text(x+6*u,y+28*u,boxW-12*u,"R - RESTART",light,1,true);
+        c.text(x+6*u,y+28*u,boxW-12*u,"R RESTART | F9 LOAD",light,1,true);
         return true;
     }
     if(v.aim!=Aim::none){

@@ -7,6 +7,7 @@
 #include "audio/spatial_scene.h"
 #include "game/gameplay_audio.h"
 #include "viewer/hud.h"
+#include "game/save_scene.h"
 #include <atomic>
 #include "navigation/navmesh.h"
 #include "navigation/follower.h"
@@ -61,6 +62,10 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
         if(!inventory.initialize(*entities,actor)){std::cerr<<"Inventory initialization failed\n";return 1;}
         std::cout<<"GAMEPLAY PASS entities="<<entities->registry.size()<<'\n';
     }
+    std::string saveScene,saveError;
+    const bool saveAvailable=gameplay&&game::save::fingerprint(path,saveScene,saveError);
+    const auto savePath=std::filesystem::path("retrogiva-quicksave.rgs");
+    if(gameplay&&!saveAvailable)std::cerr<<"SAVE UNAVAILABLE "<<saveError<<'\n';
     bool completed=false;
     int hudPreviousHp=-1;double hudDamage=0;
     const bool integrated=gameplay&&entities->registry.find("ai_automaton_engineering")&&entities->registry.find("ai_automaton_storage");
@@ -241,6 +246,40 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
     size_t sampleCount=0;
     bool reportTiming=false,showNavigation=false,debugHud=false;
     int routeRequest=0;
+    int saveRequest=0;
+    std::string saveNotice;uint64_t saveUntil=0;
+    auto snapshot=[&](){return game::save::capture(saveScene,*entities,actor,health,weapon,inventory,doors,triggers,player.state().feet,cam.yaw,cam.pitch,thirdPerson,completed);};
+    auto loadSnapshot=[&](const game::save::Snapshot& snap){
+        // Stage CPU presentation before applying gameplay. No GPU allocations.
+        auto nextAvatar=avatarMotion;
+        if(animated&&!nextAvatar.reset(avatar,snap.yaw,error))return false;
+        auto nextEffects=effects;
+        if(effectsScene&&!nextEffects.reset(a.scene,error))return false;
+        std::vector<EnemyMotion> motions;std::vector<navigation::RouteFollower> followers;std::vector<game::EnemyBrain> brains;
+        for(size_t i=0;i<enemies.size();++i){
+            auto& enemy=enemies[i];auto name=entities->registry.get(enemy.id)->spec.name;
+            auto it=std::find_if(snap.enemies.begin(),snap.enemies.end(),[&](const auto& x){return x.id==name;});
+            if(it==snap.enemies.end()){error="Missing enemy";return false;}
+            auto motion=enemy.motion;auto follower=enemy.follower;auto brain=enemy.brain;
+            if(!motion.reset(enemyAsset,double(i%5)/5,error)||!follower.reset(it->feet)||
+               (enemy.autonomous&&(!brain.reset(entities->registry,enemy.id,enemy.home,enemy.refined)||!brain.restorePosition(it->feet)))||
+               !motion.update(it->hp==0,false,false,0,error))return false;
+            motions.push_back(std::move(motion));followers.push_back(std::move(follower));brains.push_back(std::move(brain));
+        }
+        if(!game::save::restore(snap,*entities,actor,health,weapon,inventory,doors,triggers,collisionTree,player,error))return false;
+        avatarMotion=std::move(nextAvatar);effects=std::move(nextEffects);
+        for(size_t i=0;i<enemies.size();++i){auto& e=enemies[i];e.motion=std::move(motions[i]);e.follower=std::move(followers[i]);e.brain=std::move(brains[i]);e.hit=e.seesPlayer=false;}
+        cam.yaw=snap.yaw;cam.pitch=snap.pitch;cam.eye=player.state().feet;cam.eye[1]+=1.6f;
+        thirdPerson=snap.thirdPerson;completed=snap.complete;
+        boom={};followState={};followResult={};cameraResult={};movement={};interaction={};currentAim={};
+        aimValid=shoulderClear=false;currentRoom=world::noRoom;hudPreviousHp=snap.player.hp;hudDamage=0;
+        interactionFeedback.clear();weaponFeedback.clear();feedbackUntil=weaponFeedbackUntil=0;triggerEvents.clear();
+        useRequested=fireRequested=reloadRequested=false;routeRequest=0;w=s=l=d=up=down=false;
+        interactionConfig.sources=doors.sources();syncNavigation();combat.reset();
+        if(effectsScene){particleEmit=particleVisible=true;}
+        if(gameplaySound&&audioGuard.active)gameSound.reset({cam.eye,{std::sin(cam.yaw),0,-std::cos(cam.yaw)}},gameplaySources);
+        return true;
+    };
     double mechanismSum=0;size_t mechanismSamples=0,lastRebuilds=0;
     while(!quit&&!sys.quitRequested()){
         auto frameStart=Clock::now();
@@ -282,6 +321,8 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                     case 'o':if(shutterControl){auto p=indoor.portal(shutterPortal);indoor.setOpen(shutterPortal,!p->open);
                         std::cout<<"SHUTTER "<<(indoor.portal(shutterPortal)->open?"OPEN":"CLOSED")<<'\n';}break;
                     case 't':reportTiming=!reportTiming;break;
+                    case reluva::key::kF1+4:if(gameplay)saveRequest=1;break;
+                    case reluva::key::kF1+8:if(gameplay)saveRequest=2;break;
                     case '5':if(gameplay)debugHud=!debugHud;break;
                     case '6':if(gameplaySound&&audioGuard.active)soundSpace.mute(!soundSpace.muted());break;
                     case '7':if(gameplaySound&&audioGuard.active)gameSound.ambient(!gameSound.ambientEnabled());break;
@@ -302,7 +343,24 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
             }
         }
         if(quit||sys.quitRequested())break;
-        auto now=sys.getMillis();const double dt=std::min(double(now-last)/1000.,.25);last=now;
+        bool restored=false;
+        if(saveRequest){
+            error.clear();bool ok=false;
+            if(!saveAvailable)error=saveError;
+            else if(saveRequest==1){
+                if(!player.state().grounded)error="Save requires grounded player";
+                else ok=game::save::write(savePath,snapshot(),error);
+            }else{
+                game::save::Snapshot snap;
+                if(game::save::read(savePath,saveScene,snap,error))ok=restored=loadSnapshot(snap);
+            }
+            saveNotice=saveRequest==1?(ok?"GAME SAVED":"SAVE FAILED"):(ok?"GAME LOADED":"LOAD FAILED");
+            std::cout<<"SAVE_STATE action="<<(saveRequest==1?"save":"load")<<" result="<<(ok?"PASS":"FAIL")<<" file="<<savePath.string();
+            if(!ok)std::cout<<" reason="<<error;
+            std::cout<<'\n';
+            saveUntil=sys.getMillis()+2500;saveRequest=0;last=sys.getMillis();
+        }
+        auto now=sys.getMillis();const double dt=restored?0.:std::min(double(now-last)/1000.,.25);last=now;
         shoulderClear=false;
         if(walkMode){
             const float f=playerAlive()?float(w)-float(s):0.f,side=playerAlive()?float(d)-float(l):0.f;
@@ -840,9 +898,11 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                 if(now<feedbackUntil)model.feedback=interactionFeedback;
                 else if(now<weaponFeedbackUntil)model.feedback=weaponFeedback;
                 for(const auto& door:doors.states())if(door.blocked){model.feedback=door.elevator?"LIFT BLOCKED - CLEAR PATH":"DOOR BLOCKED - CLEAR PATH";break;}
+                if(completed)model.objective="OBJECTIVE COMPLETE";
                 if(!hud::draw(overlay,model)){std::cerr<<"HUD ERROR\n";return 1;}
             }
         }
+        if(gameplay&&now<saveUntil)reluva::font::drawText(overlay,8,config.height/2-42,saveNotice,{255,220,160});
         if(capture)r->captureNextFrame();
         auto presentStart=Clock::now();r->endFrame(&overlay);auto presentEnd=Clock::now();
         if(capture){
