@@ -50,3 +50,21 @@ Run the packaged Windows runner from a fresh matching build with the supplied as
 ```
 
 This executes 24 cases (spawn/sweep x two resolutions x two visibility modes x three repeats). Keep the window focused and unchanged, and retain the entire output directory, including machine.json, summary.csv and each CSV/JSON/log. Any nonzero process exit is a failure; do not accept partial matrices as complete. Compare wallFps and tail frame times across matched workloads and repeats.
+
+## Full repeated Windows baseline — 2026-12-03
+Accepted owner archive benchmark-20261203-154553.zip: 74 files, 24/24 runs, 296725 sequential frames, 720003.216 ms combined measured wall time. Packaged revision d09ee21380307f0f5a025bb4895f943aba4ce343; executable SHA256 29FDD7DFF36FEDBD3F6204CED3BC97671199274AA832C298A5BC10D8C7907AF9. Windows 10 Home 19045, i7-6700K (4 cores/8 threads), RTX 2080 Vulkan driver 610.74, 32669 MiB reported RAM. Schema 2, immediate presentation, VSync off, 10 s warmup, 30 s measurement, three repeats. CSV counts, finite values, positive frame durations, sequential indices, monotonic elapsed time, frame sum, nearest-rank p99, 1% low, wall FPS, summary and configuration checked; scene/avatar fingerprints consistent. All logs contain enemy cleanup end, shutdown complete and BENCHMARK EXIT PASS; no abort or immediate-exit marker. Completed runner summary implies all native exit checks passed. Windows shutdown regression resolved for this matrix.
+
+Arithmetic means of per-run statistics (draws/nodes are means of per-run frame means; p99 and 1% low are means of per-run metrics, not pooled percentiles):
+
+| Workload | Resolution | Vis | Wall FPS | FPS range | p99 ms | 1% low FPS | Draws | Nodes | Queue ms |
+|---|---|---|---:|---|---:|---:|---:|---:|---:|
+| Spawn | 640x480 | off | 374.371 | 371.361–379.992 | 4.109 | 213.900 | 611 | 260 | .871 |
+| Spawn | 640x480 | on | 349.356 | 321.696–369.869 | 4.478 | 203.122 | 588 | 250 | .933 |
+| Spawn | 800x600 | off | 346.111 | 312.763–366.226 | 4.482 | 200.865 | 611 | 260 | .969 |
+| Spawn | 800x600 | on | 341.378 | 335.867–346.230 | 4.376 | 202.155 | 588 | 250 | .900 |
+| Sweep | 640x480 | off | 365.329 | 341.637–378.721 | 4.450 | 197.437 | 609.024 | 260 | .933 |
+| Sweep | 640x480 | on | 598.862 | 567.008–622.834 | 3.349 | 261.820 | 138.661 | 53.312 | .476 |
+| Sweep | 800x600 | off | 345.373 | 312.925–383.619 | 4.539 | 200.013 | 609.029 | 260 | .984 |
+| Sweep | 800x600 | on | 576.143 | 566.354–585.897 | 3.259 | 272.124 | 139.731 | 53.775 | .465 |
+
+Visibility changes mean wall FPS by -6.68%/-1.37% at spawn and +63.92%/+66.82% in sweep (640/800 respectively). Sweep draw count falls about 77%, queue CPU time about 49–53%; no GPU timestamps, so no definitive GPU/CPU bottleneck attribution. All sweep-on runs beat all matched sweep-off runs. Spawn savings only 23 draws; variability and small sample size limit inference about overhead, especially 800x600. Next: profile visibility traversal separately from submission and consider conservative fallback/caching only after evidence and correctness tests. Sweep is a stationary rotating camera, not traversal or combat. No default changes or cross-engine claims. Hardware baseline accepted; CI not independently checked in this analysis.
