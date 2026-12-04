@@ -123,6 +123,11 @@ void visibility(){
     std::vector<uint8_t> mask{0,1,1};
     auto d=x.draws({},{0,0,-1},0,{},true,true,mask);
     check(d.size()==2&&d[0].state.cull==Cull::kFront&&d[1].state.cull==Cull::kFront,"filter every material pass");
+    SceneDrawTiming timing;timing.lightingMs=timing.materialMs=timing.orderingMs=-1;
+    auto profiled=x.draws({},{0,0,-1},0,{},true,true,mask,{},nullptr,nullptr,{},&timing);
+    check(profiled.size()==d.size(),"profiled draw count");
+    for(size_t i=0;i<d.size();++i)check(profiled[i].mesh==d[i].mesh&&profiled[i].texture==d[i].texture&&profiled[i].state.cull==d[i].state.cull,"profiled draw order");
+    check(timing.lightingMs>=0&&timing.materialMs>=0&&timing.orderingMs>=0,"profile timing reset");
     mask={1};check(x.draws({},{0,0,-1},0,{},true,true,mask).size()==4,"short mask conservative");
     check(x.draws({},{0,0,-1},0,{}).size()==4,"unrestricted");
 }

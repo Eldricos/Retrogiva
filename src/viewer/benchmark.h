@@ -20,11 +20,13 @@ struct Sample {
     size_t draws=0,nodes=0,rooms=0;
     double elapsedMs=0,yaw=0;
     double visibilityMs=0,maskMs=0,sceneDrawMs=0,extraDrawMs=0,submitMs=0;
+    double lightingMs=0,materialMs=0,orderingMs=0;
 };
 struct Summary {
     size_t frames=0;
     double totalMs=0,fps=0,meanMs=0,p50Ms=0,p95Ms=0,p99Ms=0,maxMs=0,low1Fps=0;
     double meanVisibilityMs=0,meanMaskMs=0,meanSceneDrawMs=0,meanExtraDrawMs=0,meanSubmitMs=0;
+    double meanLightingMs=0,meanMaterialMs=0,meanOrderingMs=0;
 };
 constexpr size_t maxSamples=1000000;
 bool summarize(std::span<const Sample>,Summary&);

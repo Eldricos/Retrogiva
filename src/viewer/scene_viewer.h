@@ -33,6 +33,8 @@ private:
 };
 NodeVisibility selectNodes(const assets::StaticScene&,const world::IndoorWorld&,world::RoomId,const Camera&,float aspect,bool optimize,bool movingMechanisms=false,const StaticContainment* cache=nullptr);
 float indicatorFactor(std::string_view id,std::span<const world::SceneLight> lights,float seconds);
+// Optional CPU timing for static scene draw-list construction; reset per call.
+struct SceneDrawTiming {double lightingMs=0,materialMs=0,orderingMs=0;};
 // Owns GPU handles; renderer must outlive this object.
 class Resources {
 public:
@@ -44,7 +46,7 @@ public:
     void clear();
     std::vector<DrawCall> draws(const Vec3 &eye,const Vec3 &forward,float seconds,const material::Fog &fog,bool lightmaps=true,bool cull=true,
         std::span<const uint8_t> visibleNodes={},std::span<const world::SceneLight> lights={},
-        const world::IndoorWorld *indoor=nullptr,size_t *activeLights=nullptr,std::span<const Vec3> nodeOffsets={}) const;
+        const world::IndoorWorld *indoor=nullptr,size_t *activeLights=nullptr,std::span<const Vec3> nodeOffsets={},SceneDrawTiming* timing=nullptr) const;
     size_t instances()const{return items_.size();}
     size_t meshCount()const{return ownedMeshes_.size();}
     size_t textureCount()const{return ownedTextures_.size();}

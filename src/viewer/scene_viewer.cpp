@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <fstream>
+#include <chrono>
 namespace retrogiva::viewer {
 bool load(const std::filesystem::path &path,assets::StaticAsset &asset,std::string &error){
     asset={};error.clear();
@@ -173,13 +174,18 @@ bool Resources::upload(const assets::StaticAsset &a,std::string &error){
     if(items_.empty())return fail("Scene contains no visible mesh primitives");
     return true;
 }
-std::vector<DrawCall> Resources::draws(const Vec3 &eye,const Vec3 &forward,float seconds,const material::Fog &fog,bool lightmaps,bool cull,std::span<const uint8_t> visibleNodes,std::span<const world::SceneLight> lights,const world::IndoorWorld *indoor,size_t *activeLights,std::span<const Vec3> nodeOffsets)const{
+std::vector<DrawCall> Resources::draws(const Vec3 &eye,const Vec3 &forward,float seconds,const material::Fog &fog,bool lightmaps,bool cull,std::span<const uint8_t> visibleNodes,std::span<const world::SceneLight> lights,const world::IndoorWorld *indoor,size_t *activeLights,std::span<const Vec3> nodeOffsets,SceneDrawTiming* timing)const{
+    using Clock=std::chrono::steady_clock;
+    using Millis=std::chrono::duration<double,std::milli>;
+    if(timing)*timing={};
     material::Queue q;if(activeLights)*activeLights=0;
     for(const auto &i:items_){
         if(i.node<visibleNodes.size()&&!visibleNodes[i.node])continue;
+        const auto materialStart=timing?Clock::now():Clock::time_point{};
         auto instance=i.instance;auto lo=i.lo,hi=i.hi;
         if(i.node<nodeOffsets.size())for(int j=0;j<3;++j){float x=nodeOffsets[i.node][j];instance.model[12+j]+=x;instance.center[j]+=x;lo[j]+=x;hi[j]+=x;}
         auto m=i.material;if(!lightmaps)m.lightmap=0;if(!cull)m.doubleSided=true;
+        const auto lightStart=timing?Clock::now():Clock::time_point{};
         if(!lights.empty()&&i.bounds&&m.lighting!=material::Lighting::unlit&&m.surface==material::SurfaceMode::opaque){
             auto room=indoor&&i.node<indoor->nodeRooms.size()?indoor->nodeRooms[i.node]:world::noRoom;
             m.lights=world::lightsFor(lights,room,lo,hi,seconds);
@@ -187,8 +193,17 @@ std::vector<DrawCall> Resources::draws(const Vec3 &eye,const Vec3 &forward,float
             if(activeLights)*activeLights=std::max(*activeLights,m.lights.size());
         }
         if(m.emissive)m.emission*=indicatorFactor(i.id,lights,seconds);
+        const auto lightEnd=timing?Clock::now():Clock::time_point{};
         q.add(m,instance,seconds,fog);
+        if(timing){
+            const auto materialEnd=Clock::now();
+            timing->lightingMs+=Millis(lightEnd-lightStart).count();
+            timing->materialMs+=Millis(lightStart-materialStart).count()+Millis(materialEnd-lightEnd).count();
+        }
     }
-    return q.ordered(eye,forward);
+    const auto orderStart=timing?Clock::now():Clock::time_point{};
+    auto ordered=q.ordered(eye,forward);
+    if(timing)timing->orderingMs=Millis(Clock::now()-orderStart).count();
+    return ordered;
 }
 }

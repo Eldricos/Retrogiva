@@ -691,9 +691,10 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
             combat.applyVisibility(*entities,health,mask,visibleNodes);
         }
         size_t activeLights=0;
+        SceneDrawTiming sceneTiming;
         auto queueStart=Clock::now();
         auto draws=res.draws(view.eye,view.forward(),float(now-start)/1000,f,lightmaps,cull,mask,
-            dynamicLights?std::span<const world::SceneLight>(authoredLights):std::span<const world::SceneLight>{},&indoor,&activeLights,gameplay?std::span<const Vec3>(doors.offsets()):std::span<const Vec3>{});
+            dynamicLights?std::span<const world::SceneLight>(authoredLights):std::span<const world::SceneLight>{},&indoor,&activeLights,gameplay?std::span<const Vec3>(doors.offsets()):std::span<const Vec3>{},bench?&sceneTiming:nullptr);
         const auto sceneDrawEnd=bench?Clock::now():Clock::time_point{};
         bool showAvatar=animated&&thirdPerson&&!followResult.fallback;
         if(showAvatar){
@@ -999,7 +1000,8 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                 draws.size(),visibleNodes,vis.unrestricted?indoor.rooms.size():vis.rooms.size(),
                 Millis(frameStart-firstMeasured).count(),cam.yaw,
                  Millis(visibilityEnd-visibilityStart).count(),Millis(queueStart-visibilityEnd).count(),
-                 Millis(sceneDrawEnd-queueStart).count(),Millis(queueEnd-sceneDrawEnd).count(),Millis(submitEnd-queueEnd).count()});
+                 Millis(sceneDrawEnd-queueStart).count(),Millis(queueEnd-sceneDrawEnd).count(),Millis(submitEnd-queueEnd).count(),
+                 sceneTiming.lightingMs,sceneTiming.materialMs,sceneTiming.orderingMs});
             if(frameEnd>=measureEnd){benchmarkComplete=true;break;}
         }
     }
