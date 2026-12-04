@@ -113,3 +113,21 @@ Visibility-on mean stage time reductions versus 3f11dcf: spawn 15.69%/15.73%, sw
 
 ## Prepared frustum CPU optimisation
 Prepare matrix validation and double coefficients once per restricted visibility selection. The new PreparedFrustum uses the original homogeneous clip-space corner arithmetic, six planes and scale-dependent epsilon, but removes the per-box heap allocation and repeated epsilon evaluations, tracking common outside-plane bits and exiting as soon as no plane excludes every corner. Portal traversal is unchanged. Original intersectsFrustum remains the independent reference. The frustum test adds 32768 deterministic randomized box/camera comparisons plus explicit near/far boundaries, degenerate, invalid and extreme inputs; existing viewer visibility tests remain. No approximate plane extraction or changed culling tolerances. Schema 3 unchanged; CI and hardware performance pending. Repeat the same benchmark matrix and compare with containment revision c1d095e.
+
+### Prepared frustum hardware validation — 2026-12-04
+Owner archive benchmark-20261204-135919.zip, revision 9ec9f786936cee375f2fe173f79e1591567ddc7e, executable SHA256 7A82A0897B349EF288AFC5DB7C2F06B7F54B4AFFD7233794758110590F2714C0. ZIP CRC passed, 74 files, 24 runs, 317437 frames, 719987.3343 ms total measured wall interval. Same asset hashes and scene/avatar fingerprints as prior schema 3 archives. All raw CSV counts, sequential indices, finite timings, positive frame durations, monotonic elapsed time, frame sums, wall FPS, p99, 1% low, new stage means and queue stage sums checked; all passed. All logs contain enemy cleanup end, shutdown complete and BENCHMARK EXIT PASS, no abort. Schema, workload, width, visibility, warmup and measurement settings checked. CI not independently verified.
+
+Means of three runs, times in ms:
+
+| Workload | Width | Vis | Wall FPS | Visibility | Scene draws | Extra draws | Submit | P99 | 1% low FPS |
+|---|---:|---|---:|---:|---:|---:|---:|---:|---:|
+| Spawn | 640 | off | 359.405 | .000244 | .587295 | .395918 | .894244 | 4.6139 | 186.784 |
+| Spawn | 640 | on | 389.052 | .033480 | .490345 | .372134 | .800597 | 4.1206 | 215.679 |
+| Spawn | 800 | off | 377.552 | .000206 | .491583 | .349413 | .832199 | 4.1284 | 217.609 |
+| Spawn | 800 | on | 370.793 | .032970 | .496354 | .357803 | .818305 | 4.2484 | 202.417 |
+| Sweep | 640 | off | 380.676 | .000216 | .602270 | .313253 | .824231 | 4.3069 | 207.048 |
+| Sweep | 640 | on | 652.194 | .027897 | .127304 | .359303 | .227401 | 3.0245 | 284.325 |
+| Sweep | 800 | off | 379.251 | .000210 | .522051 | .304746 | .829605 | 4.1939 | 210.238 |
+| Sweep | 800 | on | 618.233 | .025912 | .118542 | .350323 | .227046 | 3.0742 | 285.675 |
+
+Compared with c1d095e, visibility-on stage means reduced 75.23%, 73.05%, 47.42%, 45.73% (spawn 640/800 then sweep 640/800); every new individual on-run stage mean below every matched prior run. Cumulative reductions vs original schema 3 ~79.12%, 77.29%, 70.94%, 70.55%. On FPS changes +19.67%, +6.01%, +5.14%, +5.06%; off controls -2.30%, +10.50%, +1.76%, +3.54%, so whole-frame gains cannot all be attributed to frustum. New on/off FPS deltas +8.25%, -1.79%, +71.33%, +63.01%. Spawn draws/nodes remain 611/260 off and 588/250 on. Sweep on all runs min/max 52–591 draws, 16–251 nodes, consistent with prior; aggregate counts do not prove pixel or exact mask equivalence. Retain prepared frustum based on repeatable stage reductions; visual and independent CI checks outstanding. Next: separate static scene draw preparation into lighting selection, material/pass construction and ordering profiling without changing output; keep renderer submission and animated preparation as subsequent targets. No engine behavior changes in this documentation increment.
