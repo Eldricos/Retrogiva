@@ -67,6 +67,27 @@ bool intersectsFrustum(const reluva::gfx::Mat4 &m,const reluva::gfx::Vec3 &lo,co
         auto c=project(m,v);if(!finiteClip(c))return true;p.push_back(c);}
     return !excluded(p,6);
 }
+PreparedFrustum::PreparedFrustum(const reluva::gfx::Mat4& m):valid_(finite(m)){
+    for(size_t i=0;i<matrix_.size();++i)matrix_[i]=m[i];
+}
+bool PreparedFrustum::intersects(const reluva::gfx::Vec3& lo,const reluva::gfx::Vec3& hi)const{
+    if(!valid_)return true;
+    for(int i=0;i<3;++i)if(!std::isfinite(lo[i])||!std::isfinite(hi[i])||lo[i]>hi[i])return true;
+    // A box is excluded only if every corner is outside the same plane.
+    // Accumulate the common outside-plane bits; no heap allocation and
+    // compute the original scale-dependent epsilon only once per corner.
+    // Finite float inputs multiplied in double cannot overflow double.
+    unsigned common=63;
+    for(unsigned k=0;k<8;++k){
+        Vec3 v{};for(int i=0;i<3;++i)v[i]=(k&(1u<<i))?hi[i]:lo[i];
+        Clip c{};
+        for(int i=0;i<4;++i)c[i]=matrix_[i]*v[0]+matrix_[4+i]*v[1]+matrix_[8+i]*v[2]+matrix_[12+i];
+        const double threshold=-eps(c);
+        for(int i=0;i<6;++i)if((common&(1u<<i))&&plane(c,i)>=threshold)common&=~(1u<<i);
+        if(!common)return true;
+    }
+    return false;
+}
 Visibility visibleRooms(const IndoorWorld &w,RoomId current,const reluva::gfx::Vec3 &eye,const reluva::gfx::Mat4 &m,size_t budget){
     Visibility result;
     auto fallback=[&]{result.unrestricted=true;result.rooms.clear();for(const auto &r:w.rooms)result.rooms.push_back(r.id);return result;};

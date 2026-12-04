@@ -78,13 +78,14 @@ NodeVisibility selectNodes(const assets::StaticScene &s,const world::IndoorWorld
     auto vp=cam.viewProjection(aspect);out.rooms=world::visibleRooms(w,current,cam.eye,vp);
     if(out.rooms.unrestricted)return out;
     const bool cached=cache&&cache->matches(s,w);
+    const world::PreparedFrustum frustum(vp);
     out.mask.assign(s.nodes.size(),1);out.nodes=0;
     for(auto k:s.renderInstances){
         const auto &n=s.nodes[k];
         if(movingMechanisms&&(n.metadata.kind==assets::ObjectKind::door||n.metadata.kind==assets::ObjectKind::elevator)){++out.nodes;continue;}
         auto id=k<w.nodeRooms.size()?w.nodeRooms[k]:world::noRoom;
         const bool contained=cached?cache->contains(k):containedInRoom(s,w,k);
-        if(contained)out.mask[k]=uint8_t(out.rooms.includes(id)&&world::intersectsFrustum(vp,n.minimum,n.maximum));
+        if(contained)out.mask[k]=uint8_t(out.rooms.includes(id)&&frustum.intersects(n.minimum,n.maximum));
         if(out.mask[k])++out.nodes;
     }
     return out;

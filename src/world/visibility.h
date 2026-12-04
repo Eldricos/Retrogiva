@@ -12,7 +12,17 @@ struct Visibility {
 // Outside, invalid input, ambiguous camera room, or budget exhaustion => all rooms.
 Visibility visibleRooms(const IndoorWorld &world,RoomId current,const reluva::gfx::Vec3 &eye,
                         const reluva::gfx::Mat4 &viewProjection,size_t budget=16384);
-// Conservative homogeneous frustum test; invalid bounds/matrix => visible.
+// Prepare once per frame; retains the reference clip-space tolerance and
+// corner arithmetic. Invalid bounds/matrix => visible.
+class PreparedFrustum {
+public:
+    explicit PreparedFrustum(const reluva::gfx::Mat4&);
+    bool intersects(const reluva::gfx::Vec3& minimum,const reluva::gfx::Vec3& maximum)const;
+private:
+    std::array<double,16> matrix_{};
+    bool valid_=false;
+};
+// Reference homogeneous frustum test; invalid bounds/matrix => visible.
 bool intersectsFrustum(const reluva::gfx::Mat4 &viewProjection,const reluva::gfx::Vec3 &minimum,
                        const reluva::gfx::Vec3 &maximum);
 }

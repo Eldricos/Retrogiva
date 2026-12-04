@@ -3,6 +3,9 @@
 #include <iostream>
 #include <stdexcept>
 #include <limits>
+#include <random>
+#include <cmath>
+#include <algorithm>
 using namespace retrogiva::world;
 using namespace reluva::gfx;
 void check(bool b,const char *m){if(!b)throw std::runtime_error(m);}
@@ -21,7 +24,37 @@ void link(IndoorWorld &w,RoomId a,RoomId b,float x,float z,float half=.25f){
     w.rooms[a-1].portals.push_back(p.id);w.rooms[b-1].portals.push_back(p.id);w.portals.push_back(p);
 }
 Mat4 vp(){return perspective(1.57079632679f,1,.1f,100);}
+void preparedEquivalence(){
+    std::mt19937 rng(0x5247);
+    std::uniform_real_distribution<float> pos(-150,150),extent(0,20),angle(-3.14f,3.14f);
+    auto compare=[](const Mat4& m,const Vec3& lo,const Vec3& hi){
+        check(PreparedFrustum(m).intersects(lo,hi)==intersectsFrustum(m,lo,hi),"prepared/reference frustum mismatch");
+    };
+    auto m=vp();
+    for(float z:{-.1f,-.100001f,-.099999f,-100.f,-100.0001f,0.f,1.f})
+        for(float x:{0.f,1.f,-1.f,z,-z})compare(m,{x,0,z},{x,0,z});
+    compare(m,{-1,-1,-1},{1,1,1});
+    compare(m,{1,0,0},{0,1,1});
+    compare(m,{std::numeric_limits<float>::quiet_NaN(),0,0},{1,1,1});
+    compare(m,{0,0,0},{1,1,std::numeric_limits<float>::infinity()});
+    auto invalid=m;invalid[0]=std::numeric_limits<float>::infinity();compare(invalid,{0,0,0},{1,1,1});
+    compare(Mat4{}, {-1,-1,-1},{1,1,1});
+    const float large=std::numeric_limits<float>::max();
+    auto extreme=m;extreme[0]=large;compare(extreme,{-large,-large,-large},{large,large,large});
+    for(int camera=0;camera<64;++camera){
+        float yaw=angle(rng);
+        Vec3 eye{pos(rng),pos(rng),pos(rng)};
+        auto matrix=multiply(perspective(1.04719755f,camera%2?1.f:4.f/3.f,.05f,200.f),lookAlong(eye,{std::sin(yaw),0,-std::cos(yaw)},{0,1,0}));
+        PreparedFrustum prepared(matrix);
+        for(int box=0;box<512;++box){
+            Vec3 lo{pos(rng),pos(rng),pos(rng)},hi=lo;
+            for(int j=0;j<3;++j)hi[j]+=extent(rng);
+            check(prepared.intersects(lo,hi)==intersectsFrustum(matrix,lo,hi),"random prepared/reference mismatch");
+        }
+    }
+}
 void frustum(){
+    preparedEquivalence();
     auto m=vp();
     check(intersectsFrustum(m,{-1,-1,-3},{1,1,-2}),"inside");
     check(!intersectsFrustum(m,{10,0,-3},{11,1,-2}),"side");
