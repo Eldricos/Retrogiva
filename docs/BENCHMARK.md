@@ -92,3 +92,21 @@ Visibility FPS changes: spawn -5.66%/-10.26%; sweep +62.67%/+54.63% (640/800). S
 
 ## Static containment caching
 Viewer constructs one StaticContainment cache after indoor world build, before frame processing. Cache records the existing eight-corner room containment predicate for each render node using the same .02 world tolerance. Camera-dependent portal traversal and frustum tests remain live. Door/elevator exemption, unassigned/boundary-spanning/unbounded nodes, visibility-off and unrestricted fallback unchanged. Cache is valid only for unchanged static scene/world geometry; portal open state does not invalidate it. Uncached selection retained for diagnostics and equivalence testing; foreign scene/world cache rejected. Existing viewer visibility test now compares masks, node counts, room lists, traversal counts and fallback across camera angles, aspects, room IDs, portal states and moving-mechanism toggles, plus explicit conservative cases. Schema 3 unchanged. CI and hardware measurement pending; rerun matched matrix before claiming improvement.
+
+### Static containment hardware validation — 2026-12-03
+Owner archive benchmark-20261203-231334.zip, revision c1d095e32a38ed45e029161fe9a39737ebb64461. Reopened prior schema 3 archive (3f11dcf) for comparison. Both ZIP CRC checks pass, identical asset SHA256 and scene/avatar fingerprints, same reported hardware and configuration. New archive 74 files, 24 runs, 300027 frames, 720005.4069 ms total measured wall time. Checked sequential frame indices, finite values, positive durations, elapsed monotonicity, configuration, queue stage sum, timing means, wall FPS, p99, 1% low and frame sums against CSV/JSON/summary; all passed. All 24 UTF-16 logs show enemy cleanup end, shutdown complete and BENCHMARK EXIT PASS with no abort. Runner completion implies successful exit checks. CI not independently verified.
+
+Mean of three runs (ms except FPS/counts):
+
+| Workload | Width | Vis | Wall FPS | Visibility ms | Scene draw ms | Extra draw ms | Submit ms | P99 ms | 1% low FPS | Draws | Nodes |
+|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Spawn | 640 | off | 367.858 | .000298 | .555065 | .384515 | .878207 | 4.186567 | 224.245 | 611 | 260 |
+| Spawn | 640 | on | 325.097 | .135157 | .663770 | .405593 | .898768 | 4.897833 | 182.295 | 588 | 250 |
+| Spawn | 800 | off | 341.683 | .000280 | .572395 | .378517 | .919235 | 4.736633 | 188.758 | 611 | 260 |
+| Spawn | 800 | on | 349.788 | .122319 | .483421 | .367612 | .861639 | 4.464167 | 200.973 | 588 | 250 |
+| Sweep | 640 | off | 374.097 | .000289 | .533062 | .335275 | .885100 | 4.428667 | 196.828 | 609.023 | 260 |
+| Sweep | 640 | on | 620.326 | .053057 | .118922 | .360042 | .242472 | 3.185767 | 269.516 | 139.039 | 53.483 |
+| Sweep | 800 | off | 366.281 | .000288 | .526357 | .316629 | .868984 | 4.220700 | 211.531 | 609.029 | 260 |
+| Sweep | 800 | on | 588.482 | .047751 | .114084 | .352789 | .241415 | 3.251033 | 271.362 | 139.578 | 53.715 |
+
+Visibility-on mean stage time reductions versus 3f11dcf: spawn 15.69%/15.73%, sweep 44.74%/45.74% (640/800). Every cached on-run stage mean below every matched prior on-run stage mean. Overall on FPS changes -6.06%, +6.59%, -2.38%, +0.29% respectively; off controls also vary (+0.29%, -6.57%, -4.23%, -3.47%). No uniform end-to-end improvement established. Spawn counts identical; sweep min/max draw/node counts identical (on 52–591 draws, 16–251 nodes), small frame-weighted mean differences expected with different temporal sampling; not proof of exact per-camera mask or pixel equivalence. Retain cache based on stage gains; visual checks and CI still required. Next proposed increment: inspect frustum testing and reuse per-frame view-projection/plane calculations with conservative invalid/near-plane handling and exact reference-mask tests. No algorithm changes in this analysis.
