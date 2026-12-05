@@ -4,6 +4,8 @@
 #include <stdexcept>
 #include <string_view>
 #include <limits>
+#include <algorithm>
+#include <random>
 using namespace retrogiva::material;
 void check(bool b,const char *msg){if(!b)throw std::runtime_error(msg);}
 Material fixture(){Material m;m.name="fixture";m.base=10;return m;}
@@ -45,7 +47,48 @@ void animation(){
     m.uvScroll={0,0};m.uvRotation=1.57079632679f;p=passes(m,instance(),0);
     check(std::abs(p[0].postRow0[1]+1)<1e-5f&&std::abs(p[0].postRow0[2]-1)<1e-5f,"centered rotation");
 }
+// Independent reconstruction of the previous queue ordering, using the
+// public pass generator and original stable depth comparator.
+void orderingReference(){
+    struct Entry {Material material;Instance object;float time;Fog fog;};
+    std::mt19937 rng(0x5247);
+    std::vector<Entry> entries;
+    Queue q;
+    for(unsigned k=0;k<128;++k){
+        auto m=fixture();m.base=10+k;m.surface=static_cast<SurfaceMode>(k%4);
+        if(m.surface==SurfaceMode::opaque){m.lightmap=500+k;m.emissive=800+k;m.environment=1000+k;}
+        m.uvScroll={.125f,-.25f};
+        auto i=instance(k+1,float(int(rng()%9)-4));i.center[0]=float(int(rng()%7)-3);i.mirrored=k%2!=0;
+        Entry e{m,i,float(k)*.125f,{{.1f,.2f,.3f},1,10}};
+        check(q.add(e.material,e.object,e.time,e.fog),"reference queue add");
+        entries.push_back(e);
+    }
+    check(!q.add(fixture(),Instance{},0),"invalid queue add");
+    auto compare=[&](Vec3 eye,Vec3 forward,bool sortable){
+        std::vector<const Entry*> opaque,blended;
+        for(const auto& e:entries)(transparent(e.material.surface)?blended:opaque).push_back(&e);
+        auto depth=[&](const Entry* e){double d=0;for(int k=0;k<3;++k)d+=(double(e->object.center[k])-eye[k])*forward[k];return d;};
+        if(sortable)std::stable_sort(blended.begin(),blended.end(),[&](auto a,auto b){return depth(a)>depth(b);});
+        std::vector<DrawCall> expected;
+        for(auto list:{&opaque,&blended})for(auto e:*list){
+            auto p=passes(e->material,e->object,e->time,e->fog);expected.insert(expected.end(),p.begin(),p.end());
+        }
+        auto actual=q.ordered(eye,forward);
+        check(actual.size()==expected.size(),"reference draw count");
+        for(size_t k=0;k<actual.size();++k){
+            const auto& a=actual[k];const auto& b=expected[k];
+            check(a.mesh==b.mesh&&a.firstIndex==b.firstIndex&&a.indexCount==b.indexCount&&a.model==b.model&&a.texture==b.texture&&a.texGen==b.texGen&&a.color==b.color&&a.time==b.time&&a.postRow0==b.postRow0&&a.postRow1==b.postRow1&&a.rgbSource==b.rgbSource&&a.alphaSource==b.alphaSource&&a.fogColor==b.fogColor&&a.fogNear==b.fogNear&&a.fogFar==b.fogFar&&a.fogOverlay==b.fogOverlay&&a.state.cull==b.state.cull&&a.state.src==b.state.src&&a.state.dst==b.state.dst&&a.state.depthWrite==b.state.depthWrite&&a.state.depthEqual==b.state.depthEqual&&a.state.alphaTest==b.state.alphaTest&&a.alphaRef==b.alphaRef&&a.alphaFunc==b.alphaFunc,"reference pass order and fields");
+        }
+    };
+    compare({},{0,0,-1},true);compare({2,1,3},{1,0,1},true);compare({},{0,0,0},true);
+    compare({std::numeric_limits<float>::quiet_NaN(),0,0},{0,0,-1},false);
+    compare({},{0,std::numeric_limits<float>::infinity(),0},false);
+    for(int k=0;k<32;++k)compare({float(k),0,0},{float(int(rng()%7)-3),0,float(int(rng()%7)-3)},true);
+    q.clear();check(q.ordered({},{0,0,-1}).empty(),"reference clear");
+    check(q.add(fixture(),instance(),0)&&q.ordered({},{0,0,-1}).size()==1,"reuse after clear");
+}
 void ordering(){
+    orderingReference();
     Queue q;auto m=fixture();m.surface=SurfaceMode::translucent;
     check(q.add(m,instance(1,-2),0)&&q.add(m,instance(2,-8),0)&&q.add(m,instance(3,-8),0),"queue alpha");
     m.surface=SurfaceMode::opaque;m.lightmap=4;check(q.add(m,instance(4,-3),0),"queue opaque");

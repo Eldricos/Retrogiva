@@ -116,14 +116,23 @@ bool Queue::add(const Material &m,const Instance &i,float t,const Fog &f){
     items_.push_back({transparent(m.surface),i.center,std::move(d)});return true;
 }
 std::vector<DrawCall> Queue::ordered(const Vec3 &eye,const Vec3 &forward)const{
-    std::vector<const Item*> opaque,blended;
-    for(const auto &i:items_)(i.transparent?blended:opaque).push_back(&i);
-    auto depth=[&](const Item *i){
-        double d=0;for(int k=0;k<3;++k)d+=(double(i->center[k])-eye[k])*forward[k];return d;
-    };
-    if(finite(eye)&&finite(forward))std::stable_sort(blended.begin(),blended.end(),[&](auto a,auto b){return depth(a)>depth(b);});
+    struct Ranked {const Item* item;double depth;};
+    size_t count=0,blendedCount=0;
+    for(const auto& i:items_){count+=i.draws.size();if(i.transparent)++blendedCount;}
     std::vector<DrawCall> out;
-    for(auto list:{&opaque,&blended})for(auto i:*list)out.insert(out.end(),i->draws.begin(),i->draws.end());
+    out.reserve(count);
+    std::vector<Ranked> blended;
+    blended.reserve(blendedCount);
+    const bool sortable=finite(eye)&&finite(forward);
+    for(const auto& i:items_){
+        if(!i.transparent){out.insert(out.end(),i.draws.begin(),i.draws.end());continue;}
+        double depth=0;
+        if(sortable)for(int k=0;k<3;++k)depth+=(double(i.center[k])-eye[k])*forward[k];
+        blended.push_back({&i,depth});
+    }
+    if(sortable&&blended.size()>1)
+        std::stable_sort(blended.begin(),blended.end(),[](const Ranked& a,const Ranked& b){return a.depth>b.depth;});
+    for(const auto& r:blended)out.insert(out.end(),r.item->draws.begin(),r.item->draws.end());
     return out;
 }
 }
