@@ -134,3 +134,21 @@ Compared with c1d095e, visibility-on stage means reduced 75.23%, 73.05%, 47.42%,
 
 ## Material, lighting and draw ordering profiling — schema 4
 Static Resources::draws accepts optional SceneDrawTiming. Benchmark mode records lightingMs (local light selection, light-layer bookkeeping and emissive indicator modulation), materialMs (instance/offset and material preparation plus Queue::add pass construction), orderingMs (Queue::ordered including output vector construction). These are nested inside sceneDrawMs, not additional frame stages; filtering, loop overhead, timer calls, queue lifetime and unmeasured gaps remain in sceneDrawMs. Per-item clock reads can perturb performance, so schema 4 is a diagnostic baseline rather than an unbiased FPS comparison with schema 3. Normal interactive mode performs no additional clock reads. No material, lighting, sorting or workload algorithm changes. CSV appends three stage timings; JSON and runner summary append their means. Tests cover serialization, averages, invalid timings and basic profiled/unprofiled draw equivalence. CI and hardware validation pending. Run the same 24-case matrix; compare relative stage costs and retain schema 3 as prior performance baseline.
+
+### Schema 4 hardware profiling — 2026-12-04
+Owner archive benchmark-20261204-181342.zip, revision e78e15a13101e4e06252c930faefe32595cce546, executable SHA256 B9E34AE8BC5CD173049A9D5FAB34546DE16042622F6948E9BBBB4201E9349BB5. ZIP CRC passed, 74 files, 24 runs, 312983 frames, 719998.8967 ms total measured wall time. i7-6700K, RTX 2080 Vulkan 610.74, Windows 10 Home 19045. Raw CSV frame counts, sequential indices, finite values, positive frame durations, monotonic elapsed times, frame sums, wall FPS, p99, 1% low, stage means, nested stage bounds and queue stage sums checked; no failures. All logs contain enemy cleanup end, shutdown complete and BENCHMARK EXIT PASS, no abort. Schema 4, 10 s warmup, 30 s measurement verified. Summary contains 24 rows with matching wall FPS. Scene/avatar fingerprints consistent across runs. CI not independently verified.
+
+Arithmetic means of three runs; timings in ms:
+
+| Workload | Width | Vis | Wall FPS | Scene draw | Lighting | Material | Ordering | Residual | P99 | 1% low FPS |
+|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Spawn | 640 | off | 358.007 | .627216 | .056989 | .272403 | .263505 | .034320 | 4.462333 | 202.323 |
+| Spawn | 640 | on | 377.979 | .513058 | .050001 | .245999 | .185579 | .031479 | 4.139733 | 213.550 |
+| Spawn | 800 | off | 354.784 | .603827 | .051783 | .260326 | .259030 | .032687 | 4.260233 | 213.132 |
+| Spawn | 800 | on | 361.157 | .566328 | .061390 | .262757 | .208365 | .033817 | 4.251233 | 210.539 |
+| Sweep | 640 | off | 390.867 | .529674 | .050681 | .254833 | .192470 | .031689 | 4.150067 | 223.150 |
+| Sweep | 640 | on | 637.051 | .132315 | .013190 | .068476 | .039882 | .010767 | 3.247300 | 267.563 |
+| Sweep | 800 | off | 376.263 | .546446 | .048054 | .252498 | .214264 | .031631 | 4.106967 | 222.985 |
+| Sweep | 800 | on | 621.476 | .118152 | .012297 | .062207 | .034098 | .009550 | 3.072500 | 289.646 |
+
+At 640 spawn on, material and ordering constitute 84.1% of scene preparation, lighting 9.7%; material means .237676–.252794 ms across repeats, ordering .112013–.317103 ms. Material preparation is the more repeatable target. Ordering includes output-vector construction, not merely sorting. Material includes instance/offset handling, copies, validation and pass construction; nested timings include clock overhead. Schema 4 diagnostic instrumentation prevents clean FPS attribution against schema 3. Spawn counts 611/260 off, 588/250 on; sweep on draw extrema 52–591. No evidence of count regression, not pixel equivalence. Next proposed increment: eliminate avoidable draw-list allocations/copies, initially reserve exact final capacity and preserve opaque insertion/transparent stable depth ordering; then investigate contiguous pass storage and material pass construction independently. Reference tests for pass fields and ordering required. Static light influence caching lower priority. No engine code changed during analysis.
