@@ -103,7 +103,7 @@ float indicatorFactor(std::string_view id,std::span<const world::SceneLight> lig
     return 1;
 }
 void Resources::clear(){
-    items_.clear();
+    items_.clear();cacheTemplateBytes_=0;
     for(auto id:ownedMeshes_)r_.destroyMesh(id);
     for(auto id:ownedTextures_)r_.destroyTexture(id);
     ownedMeshes_.clear();ownedTextures_.clear();
@@ -201,19 +201,24 @@ std::vector<DrawCall> Resources::draws(const Vec3 &eye,const Vec3 &forward,float
         // including lights entering/leaving an object's bounds. Emissive
         // modulation and UV animation always use the reference generator.
         const bool unchangedTransform=instance.model==i.instance.model&&instance.center==i.instance.center;
-        const bool eligible=cacheMaterials&&unchangedTransform&&std::isfinite(seconds)&&
+        const bool eligible=(cacheMaterials||timing)&&unchangedTransform&&std::isfinite(seconds)&&
             !m.emissive&&!m.animatedEmission&&m.lighting!=material::Lighting::local&&
             m.lights.empty()&&!m.additiveLocalLights&&m.uvSpin==0&&m.uvScroll[0]==0&&m.uvScroll[1]==0;
-        if(eligible){
+        if(timing){++timing->cacheVisible;if(eligible)++timing->cacheEligible;}
+        if(cacheMaterials&&eligible){
             auto& cache=i.cache;
             const bool sameFog=cache.fog.color==fog.color&&cache.fog.nearDistance==fog.nearDistance&&
                 cache.fog.farDistance==fog.farDistance&&cache.fog.density==fog.density;
             if(!cache.ready||cache.lightmaps!=lightmaps||cache.cull!=cull||!sameFog){
+                const auto oldBytes=cache.passes.capacity()*sizeof(DrawCall);
                 cache.passes=material::passes(m,instance,0,fog);
+                cacheTemplateBytes_-=oldBytes;
+                cacheTemplateBytes_+=cache.passes.capacity()*sizeof(DrawCall);
+                if(timing)++timing->cacheRebuilds;
                 cache.fog=fog;cache.lightmaps=lightmaps;cache.cull=cull;cache.ready=true;
-            }
+            }else if(timing)++timing->cacheHits;
             q.addPrepared(m.surface,instance.center,cache.passes,seconds);
-        }else q.add(m,instance,seconds,fog);
+        }else {if(timing)++timing->cacheFallbacks;q.add(m,instance,seconds,fog);}
         if(timing){
             const auto materialEnd=Clock::now();
             timing->lightingMs+=Millis(lightEnd-lightStart).count();
@@ -222,7 +227,7 @@ std::vector<DrawCall> Resources::draws(const Vec3 &eye,const Vec3 &forward,float
     }
     const auto orderStart=timing?Clock::now():Clock::time_point{};
     auto ordered=q.ordered(eye,forward);
-    if(timing)timing->orderingMs=Millis(Clock::now()-orderStart).count();
+    if(timing){timing->orderingMs=Millis(Clock::now()-orderStart).count();timing->cacheTemplateBytes=cacheTemplateBytes_;}
     return ordered;
 }
 }

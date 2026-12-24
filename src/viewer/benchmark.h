@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <ostream>
 #include <span>
@@ -9,7 +10,7 @@
 #include <vector>
 namespace retrogiva::benchmark {
 struct Options {
-    bool visibility=false,sweep=false;
+    bool visibility=false,sweep=false,materialCache=true;
     int width=640,height=480;
     unsigned warmup=10,seconds=30;
     std::filesystem::path output;
@@ -21,12 +22,14 @@ struct Sample {
     double elapsedMs=0,yaw=0;
     double visibilityMs=0,maskMs=0,sceneDrawMs=0,extraDrawMs=0,submitMs=0;
     double lightingMs=0,materialMs=0,orderingMs=0;
+    uint64_t cacheVisible=0,cacheEligible=0,cacheHits=0,cacheRebuilds=0,cacheFallbacks=0,cacheTemplateBytes=0;
 };
 struct Summary {
     size_t frames=0;
     double totalMs=0,fps=0,meanMs=0,p50Ms=0,p95Ms=0,p99Ms=0,maxMs=0,low1Fps=0;
     double meanVisibilityMs=0,meanMaskMs=0,meanSceneDrawMs=0,meanExtraDrawMs=0,meanSubmitMs=0;
     double meanLightingMs=0,meanMaterialMs=0,meanOrderingMs=0;
+    uint64_t totalCacheVisible=0,totalCacheEligible=0,totalCacheHits=0,totalCacheRebuilds=0,totalCacheFallbacks=0,peakCacheTemplateBytes=0;
 };
 constexpr size_t maxSamples=1000000;
 bool summarize(std::span<const Sample>,Summary&);

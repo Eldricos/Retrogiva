@@ -34,7 +34,9 @@ private:
 NodeVisibility selectNodes(const assets::StaticScene&,const world::IndoorWorld&,world::RoomId,const Camera&,float aspect,bool optimize,bool movingMechanisms=false,const StaticContainment* cache=nullptr);
 float indicatorFactor(std::string_view id,std::span<const world::SceneLight> lights,float seconds);
 // Optional CPU timing for static scene draw-list construction; reset per call.
-struct SceneDrawTiming {double lightingMs=0,materialMs=0,orderingMs=0;};
+struct SceneDrawTiming {double lightingMs=0,materialMs=0,orderingMs=0;
+    uint64_t cacheVisible=0,cacheEligible=0,cacheHits=0,cacheRebuilds=0,cacheFallbacks=0,cacheTemplateBytes=0;
+};
 // Owns GPU handles; renderer must outlive this object.
 class Resources {
 public:
@@ -58,6 +60,7 @@ private:
     std::vector<MeshId> ownedMeshes_;
     std::vector<TextureId> ownedTextures_;
     std::vector<Item> items_;
+    mutable uint64_t cacheTemplateBytes_=0;
 };
 int run(const std::filesystem::path &path,bool walkMode=false,const std::filesystem::path& avatarPath={},bool gameplay=false,bool particleDiagnostic=false,bool audioDiagnostic=false,const benchmark::Options* bench=nullptr);
 }

@@ -123,6 +123,15 @@ void materialCacheEquivalence(){
     Mock r;Resources x(r);std::string error;
     auto a=fixture();
     check(x.upload(a,error),"cache fixture upload");
+    SceneDrawTiming stats;
+    x.draws({},{0,0,-1},0,{},true,true,{}, {},nullptr,nullptr,{},&stats,false);
+    check(stats.cacheVisible==2&&stats.cacheEligible==2&&stats.cacheFallbacks==2&&stats.cacheHits==0&&stats.cacheRebuilds==0&&stats.cacheTemplateBytes==0,"disabled cache counters");
+    x.draws({},{0,0,-1},0,{},true,true,{}, {},nullptr,nullptr,{},&stats,true);
+    check(stats.cacheVisible==2&&stats.cacheEligible==2&&stats.cacheRebuilds==2&&stats.cacheHits==0&&stats.cacheFallbacks==0&&stats.cacheTemplateBytes>=4*sizeof(DrawCall),"cold cache counters");
+    x.draws({},{0,0,-1},1,{},true,true,{}, {},nullptr,nullptr,{},&stats,true);
+    check(stats.cacheHits==2&&stats.cacheRebuilds==0,"warm cache counters");
+    x.draws({},{0,0,-1},1,{},false,true,{}, {},nullptr,nullptr,{},&stats,true);
+    check(stats.cacheRebuilds==2&&stats.cacheHits==0,"toggle invalidation counters");
     std::vector<world::SceneLight> lights(1);
     lights[0].name="test_light";lights[0].value.position={.5f,.5f,0};lights[0].value.radius=3;
     std::vector<Vec3> offsets(3);

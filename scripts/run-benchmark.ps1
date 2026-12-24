@@ -3,7 +3,8 @@ param([string]$Output = ("benchmark-" + (Get-Date -Format "yyyyMMdd-HHmmss")),
       [ValidateRange(1,5)][int]$Repeats=1,
       [ValidateRange(0,60)][int]$Warmup=10,
       [ValidateRange(1,120)][int]$Seconds=30,
-      [switch]$SpawnOnly)
+      [switch]$SpawnOnly,
+      [ValidateSet("on","off","ab")][string]$MaterialCache="on")
 $ErrorActionPreference="Stop"
 if(Test-Path -LiteralPath $Output){throw "Output directory exists"}
 $root=New-Item -ItemType Directory -Path $Output
@@ -26,7 +27,12 @@ try {
             $matrix=@(@("640x480","off"),@("640x480","on"),@("800x600","off"),@("800x600","on"))
             if($run%2 -eq 0){[array]::Reverse($matrix)}
             foreach($case in $matrix){
-                $name="$workload-$($case[0])-$($case[1])-r$run"
+                $cacheModes=@($MaterialCache)
+                if($MaterialCache -eq "ab"){
+                    $cacheModes=@("off","on");if($run%2 -eq 0){[array]::Reverse($cacheModes)}
+                }
+                foreach($cache in $cacheModes){
+                $name="$workload-$($case[0])-$($case[1])-cache-$cache-r$run"
                 $csv=Join-Path $root.FullName "$name.csv"
                 # Windows PowerShell 5.1 wraps native stderr as ErrorRecord.
                 # SDL uses stderr for ordinary diagnostics. Keep strict handling
@@ -34,7 +40,7 @@ try {
                 $previousPreference=$ErrorActionPreference
                 try {
                     $ErrorActionPreference="Continue"
-                    & $exe --benchmark vertical-slice.glb blender-avatar.glb $case[0] $case[1] $Warmup $Seconds $csv $workload 2>&1 | ForEach-Object { $_.ToString() } | Tee-Object -FilePath (Join-Path $root.FullName "$name.log")
+                    & $exe --benchmark vertical-slice.glb blender-avatar.glb $case[0] $case[1] $Warmup $Seconds $csv $workload "cache-$cache" 2>&1 | ForEach-Object { $_.ToString() } | Tee-Object -FilePath (Join-Path $root.FullName "$name.log")
                     $exitCode=$LASTEXITCODE
                 } finally {
                     $ErrorActionPreference=$previousPreference
@@ -42,8 +48,10 @@ try {
                 if($exitCode -ne 0){throw "Benchmark failed: $name (exit $exitCode)"}
                 if(!(Test-Path -LiteralPath $csv) -or !(Test-Path -LiteralPath (Join-Path $root.FullName "$name.json")) -or !(Test-Path -LiteralPath (Join-Path $root.FullName "$name.log"))){throw "Benchmark output missing: $name"}
                 $m=Get-Content (Join-Path $root.FullName "$name.json") -Raw | ConvertFrom-Json
-                $results+= [pscustomobject]@{case=$name;workload=$m.workload;width=$m.width;height=$m.height;visibility=$m.visibility;repeat=$run;frames=$m.frames;wallFps=$m.wallFps;processingFps=$m.processingFps;p99Ms=$m.p99Ms;low1Fps=$m.low1Fps;schema=$m.schema;meanVisibilityMs=$m.meanVisibilityMs;meanMaskMs=$m.meanMaskMs;meanSceneDrawMs=$m.meanSceneDrawMs;meanExtraDrawMs=$m.meanExtraDrawMs;meanSubmitMs=$m.meanSubmitMs;meanLightingMs=$m.meanLightingMs;meanMaterialMs=$m.meanMaterialMs;meanOrderingMs=$m.meanOrderingMs}
+                if($m.schema -ne 5 -or $m.materialCache -ne ($cache -eq "on")){throw "Benchmark cache metadata mismatch: $name"}
+                $results+= [pscustomobject]@{case=$name;workload=$m.workload;width=$m.width;height=$m.height;visibility=$m.visibility;repeat=$run;frames=$m.frames;wallFps=$m.wallFps;processingFps=$m.processingFps;p99Ms=$m.p99Ms;low1Fps=$m.low1Fps;schema=$m.schema;meanVisibilityMs=$m.meanVisibilityMs;meanMaskMs=$m.meanMaskMs;meanSceneDrawMs=$m.meanSceneDrawMs;meanExtraDrawMs=$m.meanExtraDrawMs;meanSubmitMs=$m.meanSubmitMs;meanLightingMs=$m.meanLightingMs;meanMaterialMs=$m.meanMaterialMs;meanOrderingMs=$m.meanOrderingMs;materialCache=$m.materialCache;totalCacheVisible=$m.totalCacheVisible;totalCacheEligible=$m.totalCacheEligible;totalCacheHits=$m.totalCacheHits;totalCacheRebuilds=$m.totalCacheRebuilds;totalCacheFallbacks=$m.totalCacheFallbacks;peakCacheTemplateBytes=$m.peakCacheTemplateBytes}
                 $results | Export-Csv -NoTypeInformation (Join-Path $root.FullName "summary.csv")
+                }
             }
         }
     }

@@ -10,7 +10,7 @@ namespace retrogiva::benchmark {
 bool parse(std::span<const std::string_view> args,Options& out,std::string& error){
     Options o;
     auto fail=[&](const char* message){error=message;return false;};
-    if(args.size()!=5&&args.size()!=6)return fail("Expected resolution, visibility, warmup seconds, measured seconds, CSV path");
+    if(args.size()<5||args.size()>7)return fail("Expected resolution, visibility, warmup seconds, measured seconds, CSV path");
     if(args[0]=="640x480"){}else if(args[0]=="800x600"){o.width=800;o.height=600;}else return fail("Invalid benchmark resolution");
     if(args[1]=="on")o.visibility=true;else if(args[1]!="off")return fail("Invalid benchmark visibility");
     auto number=[](std::string_view s,unsigned& n){
@@ -23,7 +23,8 @@ bool parse(std::span<const std::string_view> args,Options& out,std::string& erro
     if(args[4].empty())return fail("Missing CSV path");
     o.output=std::filesystem::path(std::string(args[4]));
     if(o.output.extension()!=".csv")return fail("Output must have .csv extension");
-    if(args.size()==6){if(args[5]=="sweep")o.sweep=true;else if(args[5]!="spawn")return fail("Invalid workload (spawn or sweep)");}
+    if(args.size()>=6){if(args[5]=="sweep")o.sweep=true;else if(args[5]!="spawn")return fail("Invalid workload (spawn or sweep)");}
+    if(args.size()==7){if(args[6]=="cache-off")o.materialCache=false;else if(args[6]!="cache-on")return fail("Invalid material cache mode (cache-on or cache-off)");}
     out=std::move(o);error.clear();return true;
 }
 static bool valid(const Sample& s){
@@ -37,7 +38,10 @@ static bool valid(const Sample& s){
         std::isfinite(s.submitMs)&&s.submitMs>=0&&
         std::isfinite(s.lightingMs)&&s.lightingMs>=0&&
         std::isfinite(s.materialMs)&&s.materialMs>=0&&
-        std::isfinite(s.orderingMs)&&s.orderingMs>=0;
+        std::isfinite(s.orderingMs)&&s.orderingMs>=0&&
+        s.cacheEligible<=s.cacheVisible&&s.cacheHits<=s.cacheEligible&&
+        s.cacheRebuilds<=s.cacheEligible-s.cacheHits&&
+        s.cacheFallbacks==s.cacheVisible-s.cacheHits-s.cacheRebuilds;
 }
 bool summarize(std::span<const Sample> samples,Summary& out){
     if(samples.empty()||samples.size()>maxSamples)return false;
@@ -45,6 +49,12 @@ bool summarize(std::span<const Sample> samples,Summary& out){
     for(const auto& f:samples){if(!valid(f))return false;times.push_back(f.frameMs);s.totalMs+=f.frameMs;
         s.meanVisibilityMs+=f.visibilityMs; s.meanMaskMs+=f.maskMs; s.meanSceneDrawMs+=f.sceneDrawMs; s.meanExtraDrawMs+=f.extraDrawMs; s.meanSubmitMs+=f.submitMs;
         s.meanLightingMs+=f.lightingMs; s.meanMaterialMs+=f.materialMs; s.meanOrderingMs+=f.orderingMs;
+        if(f.cacheVisible>UINT64_MAX-s.totalCacheVisible)return false; s.totalCacheVisible+=f.cacheVisible;
+        if(f.cacheEligible>UINT64_MAX-s.totalCacheEligible)return false; s.totalCacheEligible+=f.cacheEligible;
+        if(f.cacheHits>UINT64_MAX-s.totalCacheHits)return false; s.totalCacheHits+=f.cacheHits;
+        if(f.cacheRebuilds>UINT64_MAX-s.totalCacheRebuilds)return false; s.totalCacheRebuilds+=f.cacheRebuilds;
+        if(f.cacheFallbacks>UINT64_MAX-s.totalCacheFallbacks)return false; s.totalCacheFallbacks+=f.cacheFallbacks;
+        s.peakCacheTemplateBytes=std::max(s.peakCacheTemplateBytes,f.cacheTemplateBytes);
     }
     if(!std::isfinite(s.totalMs))return false;
     std::sort(times.begin(),times.end());
@@ -62,8 +72,8 @@ bool csv(std::ostream& out,std::span<const Sample> samples){
     if(samples.empty()||samples.size()>maxSamples)return false;
     for(const auto& s:samples)if(!valid(s))return false;
     out.imbue(std::locale::classic());out<<std::fixed<<std::setprecision(6);
-    out<<"frame,frameMs,queueMs,endFrameMs,fenceWaitMs,renderPresentMs,draws,nodes,rooms,elapsedMs,yaw,visibilityMs,maskMs,sceneDrawMs,extraDrawMs,submitMs,lightingMs,materialMs,orderingMs\n";
-    size_t i=0;for(const auto& s:samples)out<<++i<<','<<s.frameMs<<','<<s.queueMs<<','<<s.endFrameMs<<','<<s.fenceWaitMs<<','<<s.renderPresentMs<<','<<s.draws<<','<<s.nodes<<','<<s.rooms<<','<<s.elapsedMs<<','<<s.yaw<<','<<s.visibilityMs<<','<<s.maskMs<<','<<s.sceneDrawMs<<','<<s.extraDrawMs<<','<<s.submitMs<<','<<s.lightingMs<<','<<s.materialMs<<','<<s.orderingMs<<'\n';
+    out<<"frame,frameMs,queueMs,endFrameMs,fenceWaitMs,renderPresentMs,draws,nodes,rooms,elapsedMs,yaw,visibilityMs,maskMs,sceneDrawMs,extraDrawMs,submitMs,lightingMs,materialMs,orderingMs,cacheVisible,cacheEligible,cacheHits,cacheRebuilds,cacheFallbacks,cacheTemplateBytes\n";
+    size_t i=0;for(const auto& s:samples)out<<++i<<','<<s.frameMs<<','<<s.queueMs<<','<<s.endFrameMs<<','<<s.fenceWaitMs<<','<<s.renderPresentMs<<','<<s.draws<<','<<s.nodes<<','<<s.rooms<<','<<s.elapsedMs<<','<<s.yaw<<','<<s.visibilityMs<<','<<s.maskMs<<','<<s.sceneDrawMs<<','<<s.extraDrawMs<<','<<s.submitMs<<','<<s.lightingMs<<','<<s.materialMs<<','<<s.orderingMs<<','<<s.cacheVisible<<','<<s.cacheEligible<<','<<s.cacheHits<<','<<s.cacheRebuilds<<','<<s.cacheFallbacks<<','<<s.cacheTemplateBytes<<'\n';
     return bool(out);
 }
 bool write(const std::filesystem::path& path,std::span<const Sample> samples,std::string& error){
@@ -94,8 +104,8 @@ static void quoted(std::ostream& out,std::string_view value){
 bool metadata(std::ostream& out,const Options& o,const RunInfo& i,const Summary& s){
     if(!s.frames||!std::isfinite(i.wallMs)||i.wallMs<s.totalMs||!std::isfinite(s.fps))return false;
     out.imbue(std::locale::classic());out<<std::fixed<<std::setprecision(6);
-    out<<"{\n  \"schema\":4,\n  \"workload\":\""<<(o.sweep?"sweep":"spawn")<<"\",\n  \"width\":"<<o.width<<",\"height\":"<<o.height
-       <<",\"visibility\":"<<(o.visibility?"true":"false")<<",\"vsyncRequested\":false,\"warmupSeconds\":"<<o.warmup<<",\"seconds\":"<<o.seconds;
+    out<<"{\n  \"schema\":5,\n  \"workload\":\""<<(o.sweep?"sweep":"spawn")<<"\",\n  \"width\":"<<o.width<<",\"height\":"<<o.height
+       <<",\"visibility\":"<<(o.visibility?"true":"false")<<",\"materialCache\":"<<(o.materialCache?"true":"false")<<",\"vsyncRequested\":false,\"warmupSeconds\":"<<o.warmup<<",\"seconds\":"<<o.seconds;
     auto field=[&](const char* name,std::string_view value){out<<",\n  \""<<name<<"\":";quoted(out,value);};
     field("scene",i.scene);field("avatar",i.avatar);field("gpu",i.gpu);field("platform",i.platform);field("presentation",i.presentation);
     field("sceneFingerprint",i.sceneFingerprint);field("avatarFingerprint",i.avatarFingerprint);
@@ -110,7 +120,13 @@ bool metadata(std::ostream& out,const Options& o,const RunInfo& i,const Summary&
        <<",\"meanSubmitMs\":"<<s.meanSubmitMs
        <<",\"meanLightingMs\":"<<s.meanLightingMs
        <<",\"meanMaterialMs\":"<<s.meanMaterialMs
-       <<",\"meanOrderingMs\":"<<s.meanOrderingMs<<"\n}\n";
+       <<",\"meanOrderingMs\":"<<s.meanOrderingMs
+       <<",\"totalCacheVisible\":"<<s.totalCacheVisible
+       <<",\"totalCacheEligible\":"<<s.totalCacheEligible
+       <<",\"totalCacheHits\":"<<s.totalCacheHits
+       <<",\"totalCacheRebuilds\":"<<s.totalCacheRebuilds
+       <<",\"totalCacheFallbacks\":"<<s.totalCacheFallbacks
+       <<",\"peakCacheTemplateBytes\":"<<s.peakCacheTemplateBytes<<"\n}\n";
     return bool(out);
 }
 bool writeMetadata(const Options& o,const RunInfo& i,const Summary& s,std::string& error){

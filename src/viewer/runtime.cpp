@@ -330,7 +330,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
     const auto benchmarkStart=Clock::now();
     const auto measureStart=benchmarkStart+std::chrono::seconds(bench?bench->warmup:0);
     const auto measureEnd=measureStart+std::chrono::seconds(bench?bench->seconds:0);
-    if(bench)std::cout<<"BENCHMARK START mode="<<(bench->sweep?"sweep":"spawn")<<" width="<<config.width<<" height="<<config.height<<" visibility="<<bench->visibility<<" vsync=0 warmup="<<bench->warmup<<" seconds="<<bench->seconds<<" gpu="<<r->deviceName()<<'\n';
+    if(bench)std::cout<<"BENCHMARK START mode="<<(bench->sweep?"sweep":"spawn")<<" width="<<config.width<<" height="<<config.height<<" visibility="<<bench->visibility<<" materialCache="<<bench->materialCache<<" vsync=0 warmup="<<bench->warmup<<" seconds="<<bench->seconds<<" gpu="<<r->deviceName()<<'\n';
     bool benchmarkComplete=false;
     while(!quit&&!sys.quitRequested()){
         auto frameStart=Clock::now();
@@ -694,7 +694,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
         SceneDrawTiming sceneTiming;
         auto queueStart=Clock::now();
         auto draws=res.draws(view.eye,view.forward(),float(now-start)/1000,f,lightmaps,cull,mask,
-            dynamicLights?std::span<const world::SceneLight>(authoredLights):std::span<const world::SceneLight>{},&indoor,&activeLights,gameplay?std::span<const Vec3>(doors.offsets()):std::span<const Vec3>{},bench?&sceneTiming:nullptr);
+            dynamicLights?std::span<const world::SceneLight>(authoredLights):std::span<const world::SceneLight>{},&indoor,&activeLights,gameplay?std::span<const Vec3>(doors.offsets()):std::span<const Vec3>{},bench?&sceneTiming:nullptr,!bench||bench->materialCache);
         const auto sceneDrawEnd=bench?Clock::now():Clock::time_point{};
         bool showAvatar=animated&&thirdPerson&&!followResult.fallback;
         if(showAvatar){
@@ -1001,7 +1001,8 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                 Millis(frameStart-firstMeasured).count(),cam.yaw,
                  Millis(visibilityEnd-visibilityStart).count(),Millis(queueStart-visibilityEnd).count(),
                  Millis(sceneDrawEnd-queueStart).count(),Millis(queueEnd-sceneDrawEnd).count(),Millis(submitEnd-queueEnd).count(),
-                 sceneTiming.lightingMs,sceneTiming.materialMs,sceneTiming.orderingMs});
+                 sceneTiming.lightingMs,sceneTiming.materialMs,sceneTiming.orderingMs,
+                 sceneTiming.cacheVisible,sceneTiming.cacheEligible,sceneTiming.cacheHits,sceneTiming.cacheRebuilds,sceneTiming.cacheFallbacks,sceneTiming.cacheTemplateBytes});
             if(frameEnd>=measureEnd){benchmarkComplete=true;break;}
         }
     }
