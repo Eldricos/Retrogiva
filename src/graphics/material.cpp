@@ -34,8 +34,8 @@ bool valid(const Material &m){
     if(m.surface!=SurfaceMode::opaque&&(m.lightmap||m.environment||m.emissive||m.additiveLocalLights))return false;
     return true;
 }
-std::vector<DrawCall> passes(const Material &m,const Instance &i,float t,const Fog &fog){
-    if(!valid(m)||!i.mesh||!i.indexCount||i.indexCount%3||!std::isfinite(t)||!finite(i.model)||!finite(i.center))return {};
+static bool appendPasses(std::vector<DrawCall>& out,const Material &m,const Instance &i,float t,const Fog &fog){
+    if(!valid(m)||!i.mesh||!i.indexCount||i.indexCount%3||!std::isfinite(t)||!finite(i.model)||!finite(i.center))return false;
     DrawCall base;base.mesh=i.mesh;base.firstIndex=i.firstIndex;base.indexCount=i.indexCount;base.model=i.model;
     base.texture=m.base;base.color=m.tint;base.time=t;base.state.cull=m.doubleSided?Cull::kNone:i.mirrored?Cull::kFront:Cull::kBack;
     if(m.vertexAlpha&&m.surface!=SurfaceMode::opaque)base.alphaSource=ColorSource::kVertex;
@@ -43,7 +43,7 @@ std::vector<DrawCall> passes(const Material &m,const Instance &i,float t,const F
     else if(m.lighting==Lighting::directional){
         base.rgbSource=ColorSource::kLighting;base.ambientLight=m.ambient;base.directedLight=m.directed;
         float len=std::hypot(m.direction[0],m.direction[1],m.direction[2]);
-        if(!std::isfinite(len)||len<=0)return {};
+        if(!std::isfinite(len)||len<=0)return false;
         for(int k=0;k<3;++k)base.lightDirection[k]=m.direction[k]/len;
     }
     if(m.lighting==Lighting::local){
@@ -58,7 +58,7 @@ std::vector<DrawCall> passes(const Material &m,const Instance &i,float t,const F
     };
     applyFog(base);
     uv(base,m,t);
-    if(!finite(base.postRow0)||!finite(base.postRow1))return {};
+    if(!finite(base.postRow0)||!finite(base.postRow1))return false;
     switch(m.surface){
         case SurfaceMode::cutout:base.state.alphaTest=AlphaTest::kCompare;base.alphaFunc=Compare::kGreaterEqual;base.alphaRef=m.cutoff;break;
         case SurfaceMode::translucent:base.state.src=Blend::kSrcAlpha;base.state.dst=Blend::kOneMinusSrcAlpha;base.state.depthWrite=false;break;
@@ -69,7 +69,7 @@ std::vector<DrawCall> passes(const Material &m,const Instance &i,float t,const F
     const bool localLayer=m.additiveLocalLights&&!m.lights.empty();
     const bool layered=m.lightmap||m.environment||m.emissive||localLayer;
     if(layered){base.fogFar=0;base.fogDensity=0;}
-    std::vector<DrawCall> out{base};
+    out.push_back(base);
     auto secondary=[&](TextureId tex){
         DrawCall d;d.mesh=i.mesh;d.firstIndex=i.firstIndex;d.indexCount=i.indexCount;d.model=i.model;
         d.texture=tex;d.state.cull=base.state.cull;d.state.depthWrite=false;d.state.depthEqual=true;d.time=t;
@@ -100,6 +100,11 @@ std::vector<DrawCall> passes(const Material &m,const Instance &i,float t,const F
         d.state.src=Blend::kSrcAlpha;d.state.dst=Blend::kOneMinusSrcAlpha;
         out.push_back(d);
     }
+    return true;
+}
+std::vector<DrawCall> passes(const Material &m,const Instance &i,float t,const Fog &fog){
+    std::vector<DrawCall> out;
+    appendPasses(out,m,i,t,fog);
     return out;
 }
 Id Library::add(Material m){
@@ -112,27 +117,38 @@ Id Library::find(const std::string &name)const{
     return 0;
 }
 bool Queue::add(const Material &m,const Instance &i,float t,const Fog &f){
-    auto d=passes(m,i,t,f);if(d.empty())return false;
-    items_.push_back({transparent(m.surface),i.center,std::move(d)});return true;
+    const size_t first=draws_.size();
+    // Roll back appended passes if allocation or construction throws.
+    try {
+        if(!appendPasses(draws_,m,i,t,f))return false;
+        items_.push_back({transparent(m.surface),i.center,first,draws_.size()-first});
+    } catch(...) {
+        draws_.resize(first);
+        throw;
+    }
+    return true;
 }
 std::vector<DrawCall> Queue::ordered(const Vec3 &eye,const Vec3 &forward)const{
     struct Ranked {const Item* item;double depth;};
-    size_t count=0,blendedCount=0;
-    for(const auto& i:items_){count+=i.draws.size();if(i.transparent)++blendedCount;}
+    size_t blendedCount=0;
+    for(const auto& i:items_)if(i.transparent)++blendedCount;
     std::vector<DrawCall> out;
-    out.reserve(count);
+    out.reserve(draws_.size());
     std::vector<Ranked> blended;
     blended.reserve(blendedCount);
     const bool sortable=finite(eye)&&finite(forward);
+    auto copyGroup=[&](const Item& i){
+        out.insert(out.end(),draws_.begin()+i.first,draws_.begin()+i.first+i.count);
+    };
     for(const auto& i:items_){
-        if(!i.transparent){out.insert(out.end(),i.draws.begin(),i.draws.end());continue;}
+        if(!i.transparent){copyGroup(i);continue;}
         double depth=0;
         if(sortable)for(int k=0;k<3;++k)depth+=(double(i.center[k])-eye[k])*forward[k];
         blended.push_back({&i,depth});
     }
     if(sortable&&blended.size()>1)
         std::stable_sort(blended.begin(),blended.end(),[](const Ranked& a,const Ranked& b){return a.depth>b.depth;});
-    for(const auto& r:blended)out.insert(out.end(),r.item->draws.begin(),r.item->draws.end());
+    for(const auto& r:blended)copyGroup(*r.item);
     return out;
 }
 }

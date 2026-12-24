@@ -179,6 +179,9 @@ std::vector<DrawCall> Resources::draws(const Vec3 &eye,const Vec3 &forward,float
     using Millis=std::chrono::duration<double,std::milli>;
     if(timing)*timing={};
     material::Queue q;if(activeLights)*activeLights=0;
+    size_t visibleItems=0;
+    for(const auto& i:items_)if(i.node>=visibleNodes.size()||visibleNodes[i.node])++visibleItems;
+    q.reserve(visibleItems,visibleItems*2);
     for(const auto &i:items_){
         if(i.node<visibleNodes.size()&&!visibleNodes[i.node])continue;
         const auto materialStart=timing?Clock::now():Clock::time_point{};

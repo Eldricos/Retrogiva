@@ -51,9 +51,12 @@ class Queue {
 public:
     bool add(const Material &m,const Instance &instance,float seconds,const Fog &fog={});
     std::vector<DrawCall> ordered(const Vec3 &eye,const Vec3 &forward) const;
-    void clear(){items_.clear();}
+    // Optional capacity hints; clear retains both buffers for reuse.
+    void reserve(size_t groups,size_t passes){items_.reserve(groups);draws_.reserve(passes);}
+    void clear(){items_.clear();draws_.clear();}
 private:
-    struct Item {bool transparent;Vec3 center;std::vector<DrawCall> draws;};
+    struct Item {bool transparent;Vec3 center;size_t first,count;};
     std::vector<Item> items_;
+    std::vector<DrawCall> draws_;
 };
 }

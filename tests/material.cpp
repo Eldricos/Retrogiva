@@ -89,6 +89,24 @@ void orderingReference(){
 }
 void ordering(){
     orderingReference();
+    // Force repeated growth, invalid insertion between valid groups, and reuse.
+    Queue storage;storage.reserve(1,1);
+    auto layered=fixture();layered.lightmap=11;layered.environment=12;layered.emissive=13;
+    const Fog fog{{.1f,.2f,.3f},1,10};
+    for(unsigned k=1;k<=257;++k){
+        check(storage.add(layered,instance(k),0,fog),"contiguous append");
+        auto invalid=layered;invalid.uvScroll[0]=std::numeric_limits<float>::max();
+        check(!storage.add(invalid,instance(999),2,fog),"late validation rejects without append");
+    }
+    auto all=storage.ordered({},{0,0,-1});
+    check(all.size()==257*5,"contiguous group count");
+    for(size_t k=0;k<257;++k){
+        const size_t j=k*5;
+        check(all[j].mesh==k+1&&all[j].texture==10&&all[j+1].texture==11&&all[j+2].texture==12&&all[j+3].texture==13&&all[j+4].fogOverlay,"contiguous group sequence");
+    }
+    storage.clear();check(storage.ordered({},{0,0,-1}).empty(),"contiguous clear");
+    check(storage.add(fixture(),instance(42),0),"contiguous reuse");
+    all=storage.ordered({},{0,0,-1});check(all.size()==1&&all[0].mesh==42,"no stale passes");
     Queue q;auto m=fixture();m.surface=SurfaceMode::translucent;
     check(q.add(m,instance(1,-2),0)&&q.add(m,instance(2,-8),0)&&q.add(m,instance(3,-8),0),"queue alpha");
     m.surface=SurfaceMode::opaque;m.lightmap=4;check(q.add(m,instance(4,-3),0),"queue opaque");
