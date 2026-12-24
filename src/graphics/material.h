@@ -50,6 +50,9 @@ private:
 class Queue {
 public:
     bool add(const Material &m,const Instance &instance,float seconds,const Fog &fog={});
+    // Append a previously validated invariant group, updating only frame time.
+    // Caller must ensure the template matches material, transform and fog.
+    bool addPrepared(SurfaceMode surface,const Vec3& center,const std::vector<DrawCall>& prepared,float seconds);
     std::vector<DrawCall> ordered(const Vec3 &eye,const Vec3 &forward) const;
     // Optional capacity hints; clear retains both buffers for reuse.
     void reserve(size_t groups,size_t passes){items_.reserve(groups);draws_.reserve(passes);}

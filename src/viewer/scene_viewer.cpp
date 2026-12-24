@@ -174,7 +174,7 @@ bool Resources::upload(const assets::StaticAsset &a,std::string &error){
     if(items_.empty())return fail("Scene contains no visible mesh primitives");
     return true;
 }
-std::vector<DrawCall> Resources::draws(const Vec3 &eye,const Vec3 &forward,float seconds,const material::Fog &fog,bool lightmaps,bool cull,std::span<const uint8_t> visibleNodes,std::span<const world::SceneLight> lights,const world::IndoorWorld *indoor,size_t *activeLights,std::span<const Vec3> nodeOffsets,SceneDrawTiming* timing)const{
+std::vector<DrawCall> Resources::draws(const Vec3 &eye,const Vec3 &forward,float seconds,const material::Fog &fog,bool lightmaps,bool cull,std::span<const uint8_t> visibleNodes,std::span<const world::SceneLight> lights,const world::IndoorWorld *indoor,size_t *activeLights,std::span<const Vec3> nodeOffsets,SceneDrawTiming* timing,bool cacheMaterials)const{
     using Clock=std::chrono::steady_clock;
     using Millis=std::chrono::duration<double,std::milli>;
     if(timing)*timing={};
@@ -197,7 +197,23 @@ std::vector<DrawCall> Resources::draws(const Vec3 &eye,const Vec3 &forward,float
         }
         if(m.emissive)m.emission*=indicatorFactor(i.id,lights,seconds);
         const auto lightEnd=timing?Clock::now():Clock::time_point{};
-        q.add(m,instance,seconds,fog);
+        // Only cache invariant groups. Light selection above remains live,
+        // including lights entering/leaving an object's bounds. Emissive
+        // modulation and UV animation always use the reference generator.
+        const bool unchangedTransform=instance.model==i.instance.model&&instance.center==i.instance.center;
+        const bool eligible=cacheMaterials&&unchangedTransform&&std::isfinite(seconds)&&
+            !m.emissive&&!m.animatedEmission&&m.lighting!=material::Lighting::local&&
+            m.lights.empty()&&!m.additiveLocalLights&&m.uvSpin==0&&m.uvScroll[0]==0&&m.uvScroll[1]==0;
+        if(eligible){
+            auto& cache=i.cache;
+            const bool sameFog=cache.fog.color==fog.color&&cache.fog.nearDistance==fog.nearDistance&&
+                cache.fog.farDistance==fog.farDistance&&cache.fog.density==fog.density;
+            if(!cache.ready||cache.lightmaps!=lightmaps||cache.cull!=cull||!sameFog){
+                cache.passes=material::passes(m,instance,0,fog);
+                cache.fog=fog;cache.lightmaps=lightmaps;cache.cull=cull;cache.ready=true;
+            }
+            q.addPrepared(m.surface,instance.center,cache.passes,seconds);
+        }else q.add(m,instance,seconds,fog);
         if(timing){
             const auto materialEnd=Clock::now();
             timing->lightingMs+=Millis(lightEnd-lightStart).count();

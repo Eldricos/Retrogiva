@@ -46,12 +46,14 @@ public:
     void clear();
     std::vector<DrawCall> draws(const Vec3 &eye,const Vec3 &forward,float seconds,const material::Fog &fog,bool lightmaps=true,bool cull=true,
         std::span<const uint8_t> visibleNodes={},std::span<const world::SceneLight> lights={},
-        const world::IndoorWorld *indoor=nullptr,size_t *activeLights=nullptr,std::span<const Vec3> nodeOffsets={},SceneDrawTiming* timing=nullptr) const;
+        const world::IndoorWorld *indoor=nullptr,size_t *activeLights=nullptr,std::span<const Vec3> nodeOffsets={},SceneDrawTiming* timing=nullptr,bool cacheMaterials=true) const;
     size_t instances()const{return items_.size();}
     size_t meshCount()const{return ownedMeshes_.size();}
     size_t textureCount()const{return ownedTextures_.size();}
 private:
-    struct Item {material::Material material;material::Instance instance;size_t node=0;Vec3 lo{},hi{};bool bounds=false;std::string id;};
+    // One lazy template per item; invalidated by changed fog/toggles or resource reload.
+    struct PassCache {bool ready=false,lightmaps=false,cull=false;material::Fog fog;std::vector<DrawCall> passes;};
+    struct Item {material::Material material;material::Instance instance;size_t node=0;Vec3 lo{},hi{};bool bounds=false;std::string id;mutable PassCache cache;};
     Renderer3D &r_;
     std::vector<MeshId> ownedMeshes_;
     std::vector<TextureId> ownedTextures_;
