@@ -176,3 +176,21 @@ Compared with schema 4 baseline e78e15a, ordering stage means decreased 45.63–
 
 ## Contiguous material pass storage
 Queue owns one contiguous DrawCall vector and lightweight group descriptors (first/count offsets), replacing individual per-group vectors. Internal appendPasses writes directly into shared storage after existing validation; public passes API wraps the same generator. Queue::add rolls back appended draws on exceptions; failed validation occurs before append. Queue::clear resets both vectors retaining capacity. Ordered output still reserves final size and copies opaque groups in insertion order, transparent groups in stable depth order. Static viewer reserves group capacity from visible item count and hints two passes per item; growth is allowed and offsets remain valid. Existing reference ordering tests retained; new stress test forces buffer growth across 257 five-pass groups, rejects late-invalid UV inputs between groups, checks pass sequence and clear/reuse. Public passes and queue share generation, so comparison tests validate storage/order rather than independently proving generation equivalence; existing layer/lighting/animation tests provide independent assertions. Schema 4 unchanged. CI and hardware validation pending; compare materialMs, orderingMs and sceneDrawMs to 9289529. No caching of animated material or light data.
+
+### Contiguous material storage hardware validation — 2026-12-23
+Owner archive benchmark-20261223-222701.zip, revision 18088c2cc9cd5730c1957a7e45e7ab2447a4521b, executable SHA256 21F107E2BF09E861899F670F6A12C57A1080D1F45E35BC6CC23147699D7035EE. Reopened previous archive benchmark-20261223-213950.zip (9289529). Both ZIP CRC checks pass. New archive 74 files, 24 runs, 329922 frames, 719993.1955 ms wall measurement. Hardware and all three asset hashes match; scene/avatar fingerprints match. Checked raw CSV counts, sequential indices, finite timings, positive frame durations, monotonic elapsed, frame sums, wall FPS, p99, 1% low, eight stage means, nested stage bounds, queue stage sums and summary consistency; no errors. All 24 logs contain BENCHMARK SHUTDOWN enemy_resources_end, BENCHMARK SHUTDOWN complete and BENCHMARK EXIT PASS, no abort. Schema 4, 10 s warmup, 30 s measure. CI not independently verified.
+
+Means of three runs, times in ms:
+
+| Workload | Width | Vis | Wall FPS | Material | Ordering | Scene draw | Lighting | Submit | P99 | 1% low FPS |
+|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Spawn | 640 | off | 399.876594 | .252166 | .023876 | .361153 | .056923 | .852573 | 4.181333 | 202.332275 |
+| Spawn | 640 | on | 401.087678 | .263881 | .026587 | .376482 | .058818 | .800605 | 4.047167 | 218.765861 |
+| Spawn | 800 | off | 399.833051 | .226431 | .023156 | .325659 | .050948 | .833320 | 3.978167 | 214.365647 |
+| Spawn | 800 | on | 393.943491 | .230642 | .022564 | .350266 | .068114 | .809988 | 4.008267 | 213.329807 |
+| Sweep | 640 | off | 396.679819 | .281257 | .030259 | .395497 | .056579 | .866644 | 4.110500 | 221.058985 |
+| Sweep | 640 | on | 647.901662 | .060688 | .008176 | .093968 | .013849 | .232794 | 3.001400 | 286.168272 |
+| Sweep | 800 | off | 402.191853 | .239445 | .023651 | .345183 | .055633 | .829489 | 4.070767 | 207.460550 |
+| Sweep | 800 | on | 624.318127 | .058745 | .010040 | .091943 | .013370 | .225307 | 3.002567 | 271.851047 |
+
+Material means improved in six cases (2.03–13.53%), regressed in spawn 640 on (+4.17%) and sweep 640 off (+11.04%); no case has all new material repeats below all baseline repeats. Ordering improved in all eight (13.42–73.65%); seven have all new repeats below all prior repeats. Scene draw means improved in all eight (1.32–20.63%). FPS improved six cases, declined sweep 640 off/on (-1.03/-2.37%); tail metrics mixed. Spawn counts and sweep extrema unchanged; not proof of pixel equivalence. Accept contiguous storage for overall stage savings and ordering gains, not a demonstrated repeatable material-stage gain. Next proposed increment: inspect invariant material preparation and reuse queue buffer capacity or cache validated static pass templates only with explicit dynamic-field handling and reference tests. Prefer a separately measurable increment; renderer submission remains largest measured spawn CPU stage. No engine code changes during analysis.
