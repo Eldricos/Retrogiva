@@ -155,3 +155,21 @@ At 640 spawn on, material and ordering constitute 84.1% of scene preparation, li
 
 ## Draw queue ordering allocation optimisation
 Queue::ordered now counts final passes and transparent items, reserves final output and transparent ranking storage, copies opaque groups directly in insertion order, and computes transparent depth once per item before stable back-to-front sorting. Invalid camera vectors retain transparent insertion order; equal depths remain stable. No material pass generation, lighting, rendering defaults or queue ownership changes. Existing material.ordering test includes an independent reconstruction of the old ordering using public passes, mixed opaque/cutout/translucent/additive materials, multipass fog, animation, mirrored geometry, repeated/equal depths, invalid camera vectors and queue reuse. Compares counts and relevant draw fields, not exhaustive pixel equivalence. Schema 4 unchanged; compare orderingMs and sceneDrawMs against e78e15a hardware baseline. CI and hardware validation pending. Contiguous pass storage deferred to a separate increment.
+
+### Draw queue ordering hardware validation — 2026-12-23
+Owner archive benchmark-20261223-213950.zip, revision 9289529832256b84bc5ccf0e2aa878da6d9af2e5, executable SHA256 FABCD0A46D77C8732D324DD6DF2B3486BC9FF4BE77EC8398D85BA29401012E6F. Compared directly with raw schema 4 archive benchmark-20261204-181342.zip (e78e15a). Both archives have 74 files and pass ZIP CRC checks. New archive 24 runs, 323726 frames, 719995.1295 ms measured wall interval. CPU/GPU/driver/OS/RAM match, all three asset SHA256 hashes and scene/avatar fingerprints match; asset directory paths differ. Verified sequential frame indices, finite values, positive frame durations, monotonic elapsed time, configuration, frame sums, wall FPS, nearest-rank p99, 1% low, all eight stage means, nested stage bounds, queue stage sums and summary consistency. All logs show enemy cleanup end, shutdown complete and BENCHMARK EXIT PASS, no aborts. No validation discrepancies. CI not independently verified.
+
+Arithmetic means of three runs, time in ms:
+
+| Workload | Width | Vis | Wall FPS | Ordering | Material | Lighting | Scene draw | P99 | 1% low FPS |
+|---|---:|---|---:|---:|---:|---:|---:|---:|---:|
+| Spawn | 640 | off | 389.859498 | .064378 | .257398 | .056597 | .409240 | 4.163633 | 208.502550 |
+| Spawn | 640 | on | 377.854717 | .100902 | .253307 | .058399 | .444918 | 4.270633 | 210.511842 |
+| Spawn | 800 | off | 375.652046 | .077801 | .248977 | .052406 | .410287 | 4.400367 | 181.175157 |
+| Spawn | 800 | on | 384.350198 | .044193 | .249847 | .080864 | .411206 | 4.108100 | 209.970715 |
+| Sweep | 640 | off | 400.791573 | .080400 | .253283 | .049835 | .415113 | 4.033800 | 217.945074 |
+| Sweep | 640 | on | 663.600631 | .012038 | .070186 | .013491 | .106355 | 2.975900 | 277.537894 |
+| Sweep | 800 | off | 381.436010 | .086617 | .245742 | .050346 | .413716 | 4.182433 | 199.593064 |
+| Sweep | 800 | on | 623.438519 | .011596 | .060417 | .011671 | .093174 | 3.047167 | 276.781126 |
+
+Compared with schema 4 baseline e78e15a, ordering stage means decreased 45.63–78.79% across all eight configurations; five configurations have nonoverlapping repeat ranges, three overlap. Static scene preparation means decreased 13.28–34.75% across all eight. Wall FPS increased in seven cases (+.32–8.90%); spawn 640 on essentially flat (-.03%). Tail metrics mixed, especially 800 off; do not claim uniform frame stability gains. Session gap 19 days, uncontrolled background conditions and per-item instrumentation limit attribution. Spawn counts unchanged (611/260 off, 588/250 on); sweep extrema unchanged (605–611 draws and 260 nodes off; 52–591 draws and 16–251 nodes on). Aggregate counts are not proof of pixel equivalence. Accept ordering optimisation for repeatable targeted stage improvements; visual and independent CI checks outstanding. Material preparation now dominates remaining static scene CPU work. Next proposed increment: contiguous pass storage and direct append generation to remove per-object vectors, preserving public passes API and exact group order; assess allocations and equivalence before benchmarking. No engine code changed in this analysis.
