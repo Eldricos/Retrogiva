@@ -128,19 +128,6 @@ bool Queue::add(const Material &m,const Instance &i,float t,const Fog &f){
     }
     return true;
 }
-bool Queue::addPrepared(SurfaceMode surface,const Vec3& center,const std::vector<DrawCall>& prepared,float seconds){
-    if(prepared.empty()||!std::isfinite(seconds)||!finite(center))return false;
-    const size_t first=draws_.size();
-    try {
-        draws_.insert(draws_.end(),prepared.begin(),prepared.end());
-        for(size_t k=first;k<draws_.size();++k)draws_[k].time=seconds;
-        items_.push_back({transparent(surface),center,first,prepared.size()});
-    } catch(...) {
-        draws_.resize(first);
-        throw;
-    }
-    return true;
-}
 std::vector<DrawCall> Queue::ordered(const Vec3 &eye,const Vec3 &forward)const{
     struct Ranked {const Item* item;double depth;};
     size_t blendedCount=0;

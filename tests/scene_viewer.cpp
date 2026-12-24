@@ -4,7 +4,6 @@
 #include <stdexcept>
 #include <set>
 #include <cmath>
-#include <limits>
 using namespace retrogiva::viewer;
 using namespace reluva;
 void check(bool b,const char *m){if(!b)throw std::runtime_error(m);}
@@ -40,6 +39,15 @@ void sharing(){
     auto d=x.draws({0,0,0},{0,0,-1},0,{});check(d.size()==4&&d[0].mesh==d[2].mesh&&d[0].texture==d[1].texture,"draw handles");
     check(d[0].state.cull==Cull::kBack&&d[1].state.cull==Cull::kBack&&d[2].state.cull==Cull::kFront&&d[3].state.cull==Cull::kFront,"mirrored layers");
     d=x.draws({},{0,0,-1},0,{},false,false);check(d.size()==2&&d[1].state.cull==Cull::kNone,"toggles");
+    // Fresh passes must reflect time, moving transforms and fog on every draw.
+    std::vector<Vec3> offsets(3);offsets[0]={2,0,0};
+    const retrogiva::material::Fog fog{{.1f,.2f,.3f},1,10};
+    d=x.draws({},{0,0,-1},2,fog,true,true,{}, {},nullptr,nullptr,offsets);
+    check(d.size()==6&&d[0].model[12]==2&&d[1].model[12]==2&&d[2].model[12]==2&&
+        d[3].model[12]==5&&d[2].fogOverlay&&d[2].fogFar==10&&d[5].fogOverlay,"moving layered fog");
+    for(const auto& pass:d)check(pass.time==2,"fresh frame time");
+    d=x.draws({},{0,0,-1},3,{},true,true);
+    check(d.size()==4&&d[0].model[12]==0&&d[2].model[12]==5&&d[0].time==3&&!d[0].fogOverlay,"no stale transform or fog");
     check(x.upload(fixture(),e)&&r.meshes.size()==1&&r.textures.size()==1,"reload");}
     check(r.meshes.empty()&&r.textures.empty(),"destruction");
 }
@@ -118,55 +126,7 @@ void containmentEquivalence(){
     auto b=selectNodes(other,w,1,c,1,true,false,&cache);
     check(a.mask==b.mask&&a.nodes==b.nodes,"foreign cache fallback");
 }
-void materialCacheEquivalence(){
-    using namespace retrogiva;
-    Mock r;Resources x(r);std::string error;
-    auto a=fixture();
-    check(x.upload(a,error),"cache fixture upload");
-    SceneDrawTiming stats;
-    x.draws({},{0,0,-1},0,{},true,true,{}, {},nullptr,nullptr,{},&stats,false);
-    check(stats.cacheVisible==2&&stats.cacheEligible==2&&stats.cacheFallbacks==2&&stats.cacheHits==0&&stats.cacheRebuilds==0&&stats.cacheTemplateBytes==0,"disabled cache counters");
-    x.draws({},{0,0,-1},0,{},true,true,{}, {},nullptr,nullptr,{},&stats,true);
-    check(stats.cacheVisible==2&&stats.cacheEligible==2&&stats.cacheRebuilds==2&&stats.cacheHits==0&&stats.cacheFallbacks==0&&stats.cacheTemplateBytes>=4*sizeof(DrawCall),"cold cache counters");
-    x.draws({},{0,0,-1},1,{},true,true,{}, {},nullptr,nullptr,{},&stats,true);
-    check(stats.cacheHits==2&&stats.cacheRebuilds==0,"warm cache counters");
-    x.draws({},{0,0,-1},1,{},false,true,{}, {},nullptr,nullptr,{},&stats,true);
-    check(stats.cacheRebuilds==2&&stats.cacheHits==0,"toggle invalidation counters");
-    std::vector<world::SceneLight> lights(1);
-    lights[0].name="test_light";lights[0].value.position={.5f,.5f,0};lights[0].value.radius=3;
-    std::vector<Vec3> offsets(3);
-    auto compare=[&](float t,const material::Fog& fog,bool maps,bool cull,bool lit,bool moved){
-        offsets[0]=moved?Vec3{2,0,0}:Vec3{};
-        auto sources=lit?std::span<const world::SceneLight>(lights):std::span<const world::SceneLight>{};
-        size_t cachedLights=0,referenceLights=0;
-        auto cached=x.draws({},{0,0,-1},t,fog,maps,cull,{},sources,nullptr,&cachedLights,offsets,nullptr,true);
-        auto reference=x.draws({},{0,0,-1},t,fog,maps,cull,{},sources,nullptr,&referenceLights,offsets,nullptr,false);
-        check(cached.size()==reference.size()&&cachedLights==referenceLights,"material cache count");
-        for(size_t k=0;k<cached.size();++k){
-            const auto& p=cached[k];const auto& q=reference[k];
-            check(p.mesh==q.mesh&&p.texture==q.texture&&p.firstIndex==q.firstIndex&&p.indexCount==q.indexCount&&
-                p.model==q.model&&p.time==q.time&&p.color==q.color&&p.postRow0==q.postRow0&&p.postRow1==q.postRow1&&
-                p.texGen==q.texGen&&p.rgbSource==q.rgbSource&&p.fogOverlay==q.fogOverlay&&p.fogColor==q.fogColor&&
-                p.fogNear==q.fogNear&&p.fogFar==q.fogFar&&p.fogDensity==q.fogDensity&&
-                p.vertexLightCount==q.vertexLightCount&&p.state.cull==q.state.cull&&p.state.src==q.state.src&&
-                p.state.dst==q.state.dst&&p.state.depthWrite==q.state.depthWrite&&p.state.depthEqual==q.state.depthEqual,
-                "material cache reference fields");
-        }
-    };
-    for(bool maps:{false,true})for(bool cull:{false,true})for(bool fogged:{false,true}){
-        material::Fog fog=fogged?material::Fog{{.1f,.2f,.3f},1,10}:material::Fog{};
-        compare(0,fog,maps,cull,false,false);compare(2,fog,maps,cull,false,false);
-        compare(3,fog,maps,cull,true,false);compare(4,fog,maps,cull,false,true);
-        compare(5,fog,maps,cull,false,false);
-    }
-    compare(std::numeric_limits<float>::infinity(),{},true,true,false,false);
-    a.surfaces.materials[0].value.uvScroll={.25f,0};
-    check(x.upload(a,error),"animated reload");compare(1,{},true,true,false,false);compare(2,{},true,true,false,false);
-    a.surfaces.materials[0].value.uvScroll={0,0};a.surfaces.materials[0].emissiveTexture=0;
-    check(x.upload(a,error),"emissive reload");compare(1,{},true,true,false,false);compare(2,{},true,true,false,false);
-}
 void visibility(){
-    materialCacheEquivalence();
     containmentEquivalence();
     Mock r;Resources x(r);std::string e;check(x.upload(fixture(),e),"upload");
     std::vector<uint8_t> mask{0,1,1};

@@ -34,9 +34,7 @@ private:
 NodeVisibility selectNodes(const assets::StaticScene&,const world::IndoorWorld&,world::RoomId,const Camera&,float aspect,bool optimize,bool movingMechanisms=false,const StaticContainment* cache=nullptr);
 float indicatorFactor(std::string_view id,std::span<const world::SceneLight> lights,float seconds);
 // Optional CPU timing for static scene draw-list construction; reset per call.
-struct SceneDrawTiming {double lightingMs=0,materialMs=0,orderingMs=0;
-    uint64_t cacheVisible=0,cacheEligible=0,cacheHits=0,cacheRebuilds=0,cacheFallbacks=0,cacheTemplateBytes=0;
-};
+struct SceneDrawTiming {double lightingMs=0,materialMs=0,orderingMs=0;};
 // Owns GPU handles; renderer must outlive this object.
 class Resources {
 public:
@@ -48,19 +46,16 @@ public:
     void clear();
     std::vector<DrawCall> draws(const Vec3 &eye,const Vec3 &forward,float seconds,const material::Fog &fog,bool lightmaps=true,bool cull=true,
         std::span<const uint8_t> visibleNodes={},std::span<const world::SceneLight> lights={},
-        const world::IndoorWorld *indoor=nullptr,size_t *activeLights=nullptr,std::span<const Vec3> nodeOffsets={},SceneDrawTiming* timing=nullptr,bool cacheMaterials=true) const;
+        const world::IndoorWorld *indoor=nullptr,size_t *activeLights=nullptr,std::span<const Vec3> nodeOffsets={},SceneDrawTiming* timing=nullptr) const;
     size_t instances()const{return items_.size();}
     size_t meshCount()const{return ownedMeshes_.size();}
     size_t textureCount()const{return ownedTextures_.size();}
 private:
-    // One lazy template per item; invalidated by changed fog/toggles or resource reload.
-    struct PassCache {bool ready=false,lightmaps=false,cull=false;material::Fog fog;std::vector<DrawCall> passes;};
-    struct Item {material::Material material;material::Instance instance;size_t node=0;Vec3 lo{},hi{};bool bounds=false;std::string id;mutable PassCache cache;};
+    struct Item {material::Material material;material::Instance instance;size_t node=0;Vec3 lo{},hi{};bool bounds=false;std::string id;};
     Renderer3D &r_;
     std::vector<MeshId> ownedMeshes_;
     std::vector<TextureId> ownedTextures_;
     std::vector<Item> items_;
-    mutable uint64_t cacheTemplateBytes_=0;
 };
 int run(const std::filesystem::path &path,bool walkMode=false,const std::filesystem::path& avatarPath={},bool gameplay=false,bool particleDiagnostic=false,bool audioDiagnostic=false,const benchmark::Options* bench=nullptr);
 }
