@@ -103,6 +103,8 @@ float indicatorFactor(std::string_view id,std::span<const world::SceneLight> lig
     return 1;
 }
 void Resources::clear(){
+    // Release scene-sized scratch storage before destroying GPU handles.
+    drawQueue_=material::Queue{};
     items_.clear();
     for(auto id:ownedMeshes_)r_.destroyMesh(id);
     for(auto id:ownedTextures_)r_.destroyTexture(id);
@@ -178,7 +180,9 @@ std::vector<DrawCall> Resources::draws(const Vec3 &eye,const Vec3 &forward,float
     using Clock=std::chrono::steady_clock;
     using Millis=std::chrono::duration<double,std::milli>;
     if(timing)*timing={};
-    material::Queue q;if(activeLights)*activeLights=0;
+    auto& q=drawQueue_;
+    q.clear(); // retain capacity, never reuse previous frame's draw contents
+    if(activeLights)*activeLights=0;
     size_t visibleItems=0;
     for(const auto& i:items_)if(i.node>=visibleNodes.size()||visibleNodes[i.node])++visibleItems;
     q.reserve(visibleItems,visibleItems*2);
@@ -207,6 +211,8 @@ std::vector<DrawCall> Resources::draws(const Vec3 &eye,const Vec3 &forward,float
     const auto orderStart=timing?Clock::now():Clock::time_point{};
     auto ordered=q.ordered(eye,forward);
     if(timing)timing->orderingMs=Millis(Clock::now()-orderStart).count();
+    // Ordered output owns its own copies; only scratch capacity survives.
+    q.clear();
     return ordered;
 }
 }

@@ -112,6 +112,26 @@ void ordering(){
     m.surface=SurfaceMode::opaque;m.lightmap=4;check(q.add(m,instance(4,-3),0),"queue opaque");
     auto d=q.ordered({0,0,0},{0,0,-1});check(d.size()==5&&d[0].mesh==4&&d[1].mesh==4&&d[2].mesh==2&&d[3].mesh==3&&d[4].mesh==1,"group and stable depth order");
     q.clear();check(q.ordered({},{0,0,-1}).empty(),"clear");
+    // Compare a reused queue with a newly constructed queue each frame,
+    // alternating empty and mixed opaque/transparent frames and camera axes.
+    for(unsigned frame=0;frame<64;++frame){
+        q.clear();Queue fresh;
+        for(unsigned k=0;k<frame%9;++k){
+            auto mat=fixture();mat.surface=static_cast<SurfaceMode>(k%4);
+            if(mat.surface==SurfaceMode::opaque)mat.lightmap=7;
+            auto inst=instance(k+1,float(int(k%3)-1));
+            check(q.add(mat,inst,float(frame))&&fresh.add(mat,inst,float(frame)),"reused mixed add");
+        }
+        const Vec3 forward{0,0,frame%2?1.f:-1.f};
+        auto reused=q.ordered({},forward),expected=fresh.ordered({},forward);
+        check(reused.size()==expected.size(),"reused mixed count");
+        for(size_t k=0;k<reused.size();++k){
+            const auto& a=reused[k];const auto& b=expected[k];
+            check(a.mesh==b.mesh&&a.texture==b.texture&&a.texGen==b.texGen&&a.time==b.time&&
+                a.state.src==b.state.src&&a.state.dst==b.state.dst&&a.state.depthWrite==b.state.depthWrite&&
+                a.state.depthEqual==b.state.depthEqual,"reused mixed pass order and state");
+        }
+    }
 }
 int main(int argc,char**argv){try{if(argc!=2)return 2;std::string_view t=argv[1];
     if(t=="validation")validation();else if(t=="library")library();else if(t=="blending")blending();else if(t=="lighting")lighting();else if(t=="layers")layers();else if(t=="animation")animation();else if(t=="ordering")ordering();else return 2;

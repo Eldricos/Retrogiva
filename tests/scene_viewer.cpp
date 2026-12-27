@@ -139,5 +139,36 @@ void visibility(){
     check(timing.lightingMs>=0&&timing.materialMs>=0&&timing.orderingMs>=0,"profile timing reset");
     mask={1};check(x.draws({},{0,0,-1},0,{},true,true,mask).size()==4,"short mask conservative");
     check(x.draws({},{0,0,-1},0,{}).size()==4,"unrestricted");
+    // Exercise shrinking, empty and growing visible sets on the same queue.
+    auto retained=x.draws({},{0,0,-1},1,{});
+    const auto oldMesh=retained[0].mesh,oldTexture=retained[0].texture;
+    for(unsigned frame=2;frame<66;++frame){
+        const std::vector<uint8_t> nextMask{uint8_t((frame&1)!=0),uint8_t((frame&2)!=0),0};
+        const bool maps=(frame&4)!=0,cull=(frame&8)!=0;
+        const bool fogged=(frame&16)!=0;
+        const retrogiva::material::Fog fog=fogged?retrogiva::material::Fog{{.1f,.2f,.3f},1,10}:retrogiva::material::Fog{};
+        std::vector<Vec3> offsets(3);offsets[0]={float(frame),0,0};
+        const auto next=x.draws({},{0,0,-1},float(frame),fog,maps,cull,nextMask,{},nullptr,nullptr,offsets);
+        const size_t perGroup=maps?(fogged?3:2):1;
+        check(next.size()==size_t(nextMask[0]+nextMask[1])*perGroup,"reused queue visible count");
+        size_t j=0;
+        for(size_t node=0;node<2;++node)if(nextMask[node]){
+            for(size_t p=0;p<perGroup;++p){
+                const auto& call=next[j++];
+                check(call.mesh==oldMesh&&call.time==float(frame)&&call.model[12]==(node?5.f:float(frame)),"reused queue fresh geometry and time");
+                check(call.state.cull==(cull?(node?Cull::kFront:Cull::kBack):Cull::kNone),"reused queue cull state");
+                check(call.fogOverlay==(maps&&fogged&&p==2),"reused queue fog pass");
+                check(call.texGen==(maps&&p==1?TexGen::kUv2:TexGen::kUv),"reused queue pass order");
+            }
+        }
+    }
+    check(retained.size()==4&&retained[0].time==1&&retained[0].model[12]==0,"prior returned draws independent");
+    x.clear();check(x.draws({},{0,0,-1},0,{}).empty()&&r.meshes.empty()&&r.textures.empty(),"queue clear releases scene");
+    auto smaller=fixture();smaller.scene.renderInstances={1};
+    check(x.upload(smaller,e),"reused queue smaller reload");
+    auto reloaded=x.draws({},{0,0,-1},70,{});
+    check(reloaded.size()==2&&reloaded[0].mesh!=oldMesh&&reloaded[0].texture!=oldTexture&&reloaded[0].model[12]==5,"no old handles after reload");
+    auto bad=fixture();bad.scene.renderInstances.clear();
+    check(!x.upload(bad,e)&&x.draws({},{0,0,-1},0,{}).empty(),"no draws after failed reload");
 }
 int main(int argc,char **argv){try{if(argc!=2)return 2;std::string_view t=argv[1];if(t=="sharing")sharing();else if(t=="rollback")rollback();else if(t=="camera")camera();else if(t=="visibility")visibility();else if(t=="indicators")indicators();else return 2;return 0;}catch(const std::exception &e){std::cerr<<e.what()<<'\n';return 1;}}

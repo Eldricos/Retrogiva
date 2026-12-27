@@ -56,6 +56,9 @@ private:
     std::vector<MeshId> ownedMeshes_;
     std::vector<TextureId> ownedTextures_;
     std::vector<Item> items_;
+    // Render-thread-only scratch storage. draws() is logically const, but
+    // calls on the same Resources must not overlap or race with clear/upload.
+    mutable material::Queue drawQueue_;
 };
 int run(const std::filesystem::path &path,bool walkMode=false,const std::filesystem::path& avatarPath={},bool gameplay=false,bool particleDiagnostic=false,bool audioDiagnostic=false,const benchmark::Options* bench=nullptr);
 }
