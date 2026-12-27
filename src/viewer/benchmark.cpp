@@ -10,7 +10,7 @@ namespace retrogiva::benchmark {
 bool parse(std::span<const std::string_view> args,Options& out,std::string& error){
     Options o;
     auto fail=[&](const char* message){error=message;return false;};
-    if(args.size()!=5&&args.size()!=6)return fail("Expected resolution, visibility, warmup seconds, measured seconds, CSV path");
+    if(args.size()<5||args.size()>7)return fail("Expected resolution, visibility, warmup seconds, measured seconds, CSV path");
     if(args[0]=="640x480"){}else if(args[0]=="800x600"){o.width=800;o.height=600;}else return fail("Invalid benchmark resolution");
     if(args[1]=="on")o.visibility=true;else if(args[1]!="off")return fail("Invalid benchmark visibility");
     auto number=[](std::string_view s,unsigned& n){
@@ -23,7 +23,8 @@ bool parse(std::span<const std::string_view> args,Options& out,std::string& erro
     if(args[4].empty())return fail("Missing CSV path");
     o.output=std::filesystem::path(std::string(args[4]));
     if(o.output.extension()!=".csv")return fail("Output must have .csv extension");
-    if(args.size()==6){if(args[5]=="sweep")o.sweep=true;else if(args[5]!="spawn")return fail("Invalid workload (spawn or sweep)");}
+    if(args.size()>=6){if(args[5]=="sweep")o.sweep=true;else if(args[5]!="spawn")return fail("Invalid workload (spawn or sweep)");}
+    if(args.size()==7){if(args[6]=="queue-fresh")o.reuseQueue=false;else if(args[6]!="queue-reuse")return fail("Invalid queue mode (queue-fresh or queue-reuse)");}
     out=std::move(o);error.clear();return true;
 }
 static bool valid(const Sample& s){
@@ -94,8 +95,8 @@ static void quoted(std::ostream& out,std::string_view value){
 bool metadata(std::ostream& out,const Options& o,const RunInfo& i,const Summary& s){
     if(!s.frames||!std::isfinite(i.wallMs)||i.wallMs<s.totalMs||!std::isfinite(s.fps))return false;
     out.imbue(std::locale::classic());out<<std::fixed<<std::setprecision(6);
-    out<<"{\n  \"schema\":6,\n  \"workload\":\""<<(o.sweep?"sweep":"spawn")<<"\",\n  \"width\":"<<o.width<<",\"height\":"<<o.height
-       <<",\"visibility\":"<<(o.visibility?"true":"false")<<",\"vsyncRequested\":false,\"warmupSeconds\":"<<o.warmup<<",\"seconds\":"<<o.seconds;
+    out<<"{\n  \"schema\":7,\n  \"workload\":\""<<(o.sweep?"sweep":"spawn")<<"\",\n  \"width\":"<<o.width<<",\"height\":"<<o.height
+       <<",\"visibility\":"<<(o.visibility?"true":"false")<<",\"queueReuse\":"<<(o.reuseQueue?"true":"false")<<",\"vsyncRequested\":false,\"warmupSeconds\":"<<o.warmup<<",\"seconds\":"<<o.seconds;
     auto field=[&](const char* name,std::string_view value){out<<",\n  \""<<name<<"\":";quoted(out,value);};
     field("scene",i.scene);field("avatar",i.avatar);field("gpu",i.gpu);field("platform",i.platform);field("presentation",i.presentation);
     field("sceneFingerprint",i.sceneFingerprint);field("avatarFingerprint",i.avatarFingerprint);

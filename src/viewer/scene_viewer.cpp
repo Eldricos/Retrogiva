@@ -176,12 +176,15 @@ bool Resources::upload(const assets::StaticAsset &a,std::string &error){
     if(items_.empty())return fail("Scene contains no visible mesh primitives");
     return true;
 }
-std::vector<DrawCall> Resources::draws(const Vec3 &eye,const Vec3 &forward,float seconds,const material::Fog &fog,bool lightmaps,bool cull,std::span<const uint8_t> visibleNodes,std::span<const world::SceneLight> lights,const world::IndoorWorld *indoor,size_t *activeLights,std::span<const Vec3> nodeOffsets,SceneDrawTiming* timing)const{
+std::vector<DrawCall> Resources::draws(const Vec3 &eye,const Vec3 &forward,float seconds,const material::Fog &fog,bool lightmaps,bool cull,std::span<const uint8_t> visibleNodes,std::span<const world::SceneLight> lights,const world::IndoorWorld *indoor,size_t *activeLights,std::span<const Vec3> nodeOffsets,SceneDrawTiming* timing,bool reuseQueue)const{
     using Clock=std::chrono::steady_clock;
     using Millis=std::chrono::duration<double,std::milli>;
     if(timing)*timing={};
-    auto& q=drawQueue_;
-    q.clear(); // retain capacity, never reuse previous frame's draw contents
+    // Fresh mode reproduces the pre-reuse queue lifetime; both modes share
+    // all capacity hints, pass generation, ordering and timing boundaries.
+    material::Queue fresh;
+    auto& q=reuseQueue?drawQueue_:fresh;
+    if(reuseQueue)q.clear(); // retain capacity, never reuse draw contents
     if(activeLights)*activeLights=0;
     size_t visibleItems=0;
     for(const auto& i:items_)if(i.node>=visibleNodes.size()||visibleNodes[i.node])++visibleItems;
@@ -212,7 +215,7 @@ std::vector<DrawCall> Resources::draws(const Vec3 &eye,const Vec3 &forward,float
     auto ordered=q.ordered(eye,forward);
     if(timing)timing->orderingMs=Millis(Clock::now()-orderStart).count();
     // Ordered output owns its own copies; only scratch capacity survives.
-    q.clear();
+    if(reuseQueue)q.clear();
     return ordered;
 }
 }

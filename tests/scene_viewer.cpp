@@ -77,6 +77,9 @@ void indicators(){
     auto off=x.draws({},{0,0,-1},0,{},true,true,{},lights);
     auto on=x.draws({},{0,0,-1},.5f,{},true,true,{},lights);
     check(off.size()==5&&on.size()==6&&on[2].color[3]==1,"emission layer follows light factor");
+    const auto freshOff=x.draws({},{0,0,-1},0,{},true,true,{},lights,nullptr,nullptr,{},nullptr,false);
+    const auto freshOn=x.draws({},{0,0,-1},.5f,{},true,true,{},lights,nullptr,nullptr,{},nullptr,false);
+    check(freshOff.size()==off.size()&&freshOn.size()==on.size()&&freshOn[2].color==on[2].color,"fresh queue indicator animation");
 }
 void containmentEquivalence(){
     using namespace retrogiva;
@@ -149,6 +152,16 @@ void visibility(){
         const retrogiva::material::Fog fog=fogged?retrogiva::material::Fog{{.1f,.2f,.3f},1,10}:retrogiva::material::Fog{};
         std::vector<Vec3> offsets(3);offsets[0]={float(frame),0,0};
         const auto next=x.draws({},{0,0,-1},float(frame),fog,maps,cull,nextMask,{},nullptr,nullptr,offsets);
+        const auto fresh=x.draws({},{0,0,-1},float(frame),fog,maps,cull,nextMask,{},nullptr,nullptr,offsets,nullptr,false);
+        check(fresh.size()==next.size(),"fresh versus reused count");
+        for(size_t k=0;k<next.size();++k){
+            const auto& a=next[k];const auto& b=fresh[k];
+            check(a.mesh==b.mesh&&a.texture==b.texture&&a.firstIndex==b.firstIndex&&a.indexCount==b.indexCount&&
+                a.model==b.model&&a.time==b.time&&a.color==b.color&&a.texGen==b.texGen&&a.postRow0==b.postRow0&&a.postRow1==b.postRow1&&
+                a.fogOverlay==b.fogOverlay&&a.fogColor==b.fogColor&&a.fogNear==b.fogNear&&a.fogFar==b.fogFar&&a.fogDensity==b.fogDensity&&
+                a.state.cull==b.state.cull&&a.state.src==b.state.src&&a.state.dst==b.state.dst&&a.state.depthWrite==b.state.depthWrite&&
+                a.state.depthEqual==b.state.depthEqual,"fresh versus reused pass fields");
+        }
         const size_t perGroup=maps?(fogged?3:2):1;
         check(next.size()==size_t(nextMask[0]+nextMask[1])*perGroup,"reused queue visible count");
         size_t j=0;
