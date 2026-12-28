@@ -53,7 +53,13 @@ static bool valid(const Sample& s){
         s.pipelineLookups<=s.draws&&s.pipelineFastHits<=s.pipelineLookups&&
         s.pipelineMapHits<=s.pipelineLookups-s.pipelineFastHits&&
         s.pipelineCreates==s.pipelineLookups-s.pipelineFastHits-s.pipelineMapHits&&
-        s.pipelineBinds<=s.pipelineLookups;
+        s.pipelineBinds<=s.pipelineLookups&&
+        s.samplerBinds<=s.pipelineLookups&&s.pipelineBinds<=s.samplerBinds&&
+        s.vertexBinds<=s.samplerBinds&&s.indexBinds<=s.vertexBinds&&s.paletteBinds<=s.samplerBinds&&
+        s.vertexRepeatSamePipeline<=s.vertexBinds&&s.vertexRepeatAcrossPipeline<=s.vertexBinds-s.vertexRepeatSamePipeline&&
+        s.indexRepeatSamePipeline<=s.indexBinds&&s.indexRepeatAcrossPipeline<=s.indexBinds-s.indexRepeatSamePipeline&&
+        s.paletteRepeatSamePipeline<=s.paletteBinds&&s.paletteRepeatAcrossPipeline<=s.paletteBinds-s.paletteRepeatSamePipeline&&
+        s.samplerRepeatSamePipeline<=s.samplerBinds&&s.samplerRepeatAcrossPipeline<=s.samplerBinds-s.samplerRepeatSamePipeline;
 }
 bool summarize(std::span<const Sample> samples,Summary& out){
     if(samples.empty()||samples.size()>maxSamples)return false;
@@ -72,6 +78,30 @@ bool summarize(std::span<const Sample> samples,Summary& out){
         s.totalPipelineCreates+=f.pipelineCreates;
         if(f.pipelineBinds>UINT64_MAX-s.totalPipelineBinds)return false;
         s.totalPipelineBinds+=f.pipelineBinds;
+        if(f.vertexBinds>UINT64_MAX-s.totalVertexBinds)return false;
+        s.totalVertexBinds+=f.vertexBinds;
+        if(f.vertexRepeatSamePipeline>UINT64_MAX-s.totalVertexRepeatSamePipeline)return false;
+        s.totalVertexRepeatSamePipeline+=f.vertexRepeatSamePipeline;
+        if(f.vertexRepeatAcrossPipeline>UINT64_MAX-s.totalVertexRepeatAcrossPipeline)return false;
+        s.totalVertexRepeatAcrossPipeline+=f.vertexRepeatAcrossPipeline;
+        if(f.indexBinds>UINT64_MAX-s.totalIndexBinds)return false;
+        s.totalIndexBinds+=f.indexBinds;
+        if(f.indexRepeatSamePipeline>UINT64_MAX-s.totalIndexRepeatSamePipeline)return false;
+        s.totalIndexRepeatSamePipeline+=f.indexRepeatSamePipeline;
+        if(f.indexRepeatAcrossPipeline>UINT64_MAX-s.totalIndexRepeatAcrossPipeline)return false;
+        s.totalIndexRepeatAcrossPipeline+=f.indexRepeatAcrossPipeline;
+        if(f.paletteBinds>UINT64_MAX-s.totalPaletteBinds)return false;
+        s.totalPaletteBinds+=f.paletteBinds;
+        if(f.paletteRepeatSamePipeline>UINT64_MAX-s.totalPaletteRepeatSamePipeline)return false;
+        s.totalPaletteRepeatSamePipeline+=f.paletteRepeatSamePipeline;
+        if(f.paletteRepeatAcrossPipeline>UINT64_MAX-s.totalPaletteRepeatAcrossPipeline)return false;
+        s.totalPaletteRepeatAcrossPipeline+=f.paletteRepeatAcrossPipeline;
+        if(f.samplerBinds>UINT64_MAX-s.totalSamplerBinds)return false;
+        s.totalSamplerBinds+=f.samplerBinds;
+        if(f.samplerRepeatSamePipeline>UINT64_MAX-s.totalSamplerRepeatSamePipeline)return false;
+        s.totalSamplerRepeatSamePipeline+=f.samplerRepeatSamePipeline;
+        if(f.samplerRepeatAcrossPipeline>UINT64_MAX-s.totalSamplerRepeatAcrossPipeline)return false;
+        s.totalSamplerRepeatAcrossPipeline+=f.samplerRepeatAcrossPipeline;
     }
     if(!std::isfinite(s.totalMs))return false;
     std::sort(times.begin(),times.end());
@@ -90,8 +120,8 @@ bool csv(std::ostream& out,std::span<const Sample> samples){
     if(samples.empty()||samples.size()>maxSamples)return false;
     for(const auto& s:samples)if(!valid(s))return false;
     out.imbue(std::locale::classic());out<<std::fixed<<std::setprecision(6);
-    out<<"frame,frameMs,queueMs,endFrameMs,fenceWaitMs,renderPresentMs,draws,nodes,rooms,elapsedMs,yaw,visibilityMs,maskMs,sceneDrawMs,extraDrawMs,submitMs,lightingMs,materialMs,orderingMs,beginFrameMs,drawPrepareMs,drawFlushMs,drawPipelineMs,drawBindingMs,uniformPackMs,uniformPushMs,drawEncodeMs,pipelineLookups,pipelineFastHits,pipelineMapHits,pipelineCreates,pipelineBinds\n";
-    size_t i=0;for(const auto& s:samples)out<<++i<<','<<s.frameMs<<','<<s.queueMs<<','<<s.endFrameMs<<','<<s.fenceWaitMs<<','<<s.renderPresentMs<<','<<s.draws<<','<<s.nodes<<','<<s.rooms<<','<<s.elapsedMs<<','<<s.yaw<<','<<s.visibilityMs<<','<<s.maskMs<<','<<s.sceneDrawMs<<','<<s.extraDrawMs<<','<<s.submitMs<<','<<s.lightingMs<<','<<s.materialMs<<','<<s.orderingMs<<','<<s.beginFrameMs<<','<<s.drawPrepareMs<<','<<s.drawFlushMs<<','<<s.drawPipelineMs<<','<<s.drawBindingMs<<','<<s.uniformPackMs<<','<<s.uniformPushMs<<','<<s.drawEncodeMs<<','<<s.pipelineLookups<<','<<s.pipelineFastHits<<','<<s.pipelineMapHits<<','<<s.pipelineCreates<<','<<s.pipelineBinds<<'\n';
+    out<<"frame,frameMs,queueMs,endFrameMs,fenceWaitMs,renderPresentMs,draws,nodes,rooms,elapsedMs,yaw,visibilityMs,maskMs,sceneDrawMs,extraDrawMs,submitMs,lightingMs,materialMs,orderingMs,beginFrameMs,drawPrepareMs,drawFlushMs,drawPipelineMs,drawBindingMs,uniformPackMs,uniformPushMs,drawEncodeMs,pipelineLookups,pipelineFastHits,pipelineMapHits,pipelineCreates,pipelineBinds,vertexBinds,vertexRepeatSamePipeline,vertexRepeatAcrossPipeline,indexBinds,indexRepeatSamePipeline,indexRepeatAcrossPipeline,paletteBinds,paletteRepeatSamePipeline,paletteRepeatAcrossPipeline,samplerBinds,samplerRepeatSamePipeline,samplerRepeatAcrossPipeline\n";
+    size_t i=0;for(const auto& s:samples)out<<++i<<','<<s.frameMs<<','<<s.queueMs<<','<<s.endFrameMs<<','<<s.fenceWaitMs<<','<<s.renderPresentMs<<','<<s.draws<<','<<s.nodes<<','<<s.rooms<<','<<s.elapsedMs<<','<<s.yaw<<','<<s.visibilityMs<<','<<s.maskMs<<','<<s.sceneDrawMs<<','<<s.extraDrawMs<<','<<s.submitMs<<','<<s.lightingMs<<','<<s.materialMs<<','<<s.orderingMs<<','<<s.beginFrameMs<<','<<s.drawPrepareMs<<','<<s.drawFlushMs<<','<<s.drawPipelineMs<<','<<s.drawBindingMs<<','<<s.uniformPackMs<<','<<s.uniformPushMs<<','<<s.drawEncodeMs<<','<<s.pipelineLookups<<','<<s.pipelineFastHits<<','<<s.pipelineMapHits<<','<<s.pipelineCreates<<','<<s.pipelineBinds<<','<<s.vertexBinds<<','<<s.vertexRepeatSamePipeline<<','<<s.vertexRepeatAcrossPipeline<<','<<s.indexBinds<<','<<s.indexRepeatSamePipeline<<','<<s.indexRepeatAcrossPipeline<<','<<s.paletteBinds<<','<<s.paletteRepeatSamePipeline<<','<<s.paletteRepeatAcrossPipeline<<','<<s.samplerBinds<<','<<s.samplerRepeatSamePipeline<<','<<s.samplerRepeatAcrossPipeline<<'\n';
     return bool(out);
 }
 bool write(const std::filesystem::path& path,std::span<const Sample> samples,std::string& error){
@@ -122,7 +152,7 @@ static void quoted(std::ostream& out,std::string_view value){
 bool metadata(std::ostream& out,const Options& o,const RunInfo& i,const Summary& s){
     if((!o.pipelineFastPath&&s.totalPipelineFastHits!=0)||!s.frames||!std::isfinite(i.wallMs)||i.wallMs<s.totalMs||!std::isfinite(s.fps))return false;
     out.imbue(std::locale::classic());out<<std::fixed<<std::setprecision(6);
-    out<<"{\n  \"schema\":9,\n  \"workload\":\""<<(o.sweep?"sweep":"spawn")<<"\",\n  \"width\":"<<o.width<<",\"height\":"<<o.height
+    out<<"{\n  \"schema\":10,\n  \"workload\":\""<<(o.sweep?"sweep":"spawn")<<"\",\n  \"width\":"<<o.width<<",\"height\":"<<o.height
        <<",\"visibility\":"<<(o.visibility?"true":"false")<<",\"queueReuse\":"<<(o.reuseQueue?"true":"false")<<",\"pipelineFastPath\":"<<(o.pipelineFastPath?"true":"false")<<",\"vsyncRequested\":false,\"warmupSeconds\":"<<o.warmup<<",\"seconds\":"<<o.seconds;
     auto field=[&](const char* name,std::string_view value){out<<",\n  \""<<name<<"\":";quoted(out,value);};
     field("scene",i.scene);field("avatar",i.avatar);field("gpu",i.gpu);field("platform",i.platform);field("presentation",i.presentation);
@@ -151,7 +181,19 @@ bool metadata(std::ostream& out,const Options& o,const RunInfo& i,const Summary&
        <<",\"totalPipelineFastHits\":"<<s.totalPipelineFastHits
        <<",\"totalPipelineMapHits\":"<<s.totalPipelineMapHits
        <<",\"totalPipelineCreates\":"<<s.totalPipelineCreates
-       <<",\"totalPipelineBinds\":"<<s.totalPipelineBinds<<"\n}\n";
+       <<",\"totalPipelineBinds\":"<<s.totalPipelineBinds
+       <<",\"totalVertexBinds\":"<<s.totalVertexBinds
+       <<",\"totalVertexRepeatSamePipeline\":"<<s.totalVertexRepeatSamePipeline
+       <<",\"totalVertexRepeatAcrossPipeline\":"<<s.totalVertexRepeatAcrossPipeline
+       <<",\"totalIndexBinds\":"<<s.totalIndexBinds
+       <<",\"totalIndexRepeatSamePipeline\":"<<s.totalIndexRepeatSamePipeline
+       <<",\"totalIndexRepeatAcrossPipeline\":"<<s.totalIndexRepeatAcrossPipeline
+       <<",\"totalPaletteBinds\":"<<s.totalPaletteBinds
+       <<",\"totalPaletteRepeatSamePipeline\":"<<s.totalPaletteRepeatSamePipeline
+       <<",\"totalPaletteRepeatAcrossPipeline\":"<<s.totalPaletteRepeatAcrossPipeline
+       <<",\"totalSamplerBinds\":"<<s.totalSamplerBinds
+       <<",\"totalSamplerRepeatSamePipeline\":"<<s.totalSamplerRepeatSamePipeline
+       <<",\"totalSamplerRepeatAcrossPipeline\":"<<s.totalSamplerRepeatAcrossPipeline<<"\n}\n";
     return bool(out);
 }
 bool writeMetadata(const Options& o,const RunInfo& i,const Summary& s,std::string& error){

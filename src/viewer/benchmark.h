@@ -24,6 +24,10 @@ struct Sample {
     double lightingMs=0,materialMs=0,orderingMs=0;
     double beginFrameMs=0,drawPrepareMs=0,drawFlushMs=0,drawPipelineMs=0,drawBindingMs=0,uniformPackMs=0,uniformPushMs=0,drawEncodeMs=0;
     uint64_t pipelineLookups=0,pipelineFastHits=0,pipelineMapHits=0,pipelineCreates=0,pipelineBinds=0;
+    uint64_t vertexBinds=0,vertexRepeatSamePipeline=0,vertexRepeatAcrossPipeline=0;
+    uint64_t indexBinds=0,indexRepeatSamePipeline=0,indexRepeatAcrossPipeline=0;
+    uint64_t paletteBinds=0,paletteRepeatSamePipeline=0,paletteRepeatAcrossPipeline=0;
+    uint64_t samplerBinds=0,samplerRepeatSamePipeline=0,samplerRepeatAcrossPipeline=0;
 };
 struct Summary {
     size_t frames=0;
@@ -32,6 +36,10 @@ struct Summary {
     double meanLightingMs=0,meanMaterialMs=0,meanOrderingMs=0;
     double meanBeginFrameMs=0,meanDrawPrepareMs=0,meanDrawFlushMs=0,meanDrawPipelineMs=0,meanDrawBindingMs=0,meanUniformPackMs=0,meanUniformPushMs=0,meanDrawEncodeMs=0;
     uint64_t totalPipelineLookups=0,totalPipelineFastHits=0,totalPipelineMapHits=0,totalPipelineCreates=0,totalPipelineBinds=0;
+    uint64_t totalVertexBinds=0,totalVertexRepeatSamePipeline=0,totalVertexRepeatAcrossPipeline=0;
+    uint64_t totalIndexBinds=0,totalIndexRepeatSamePipeline=0,totalIndexRepeatAcrossPipeline=0;
+    uint64_t totalPaletteBinds=0,totalPaletteRepeatSamePipeline=0,totalPaletteRepeatAcrossPipeline=0;
+    uint64_t totalSamplerBinds=0,totalSamplerRepeatSamePipeline=0,totalSamplerRepeatAcrossPipeline=0;
 };
 constexpr size_t maxSamples=1000000;
 bool summarize(std::span<const Sample>,Summary&);

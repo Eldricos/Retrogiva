@@ -180,6 +180,7 @@ int SdlGpuRenderer::setMultisampling(int samples) {
 }
 
 bool SdlGpuRenderer::makeMultisampleTargets() {
+    resetBindingObservations();
     // Released once the GPU is done with them.
     if (_msaaColor)
         SDL_ReleaseGPUTexture(_device, _msaaColor);
@@ -221,6 +222,7 @@ bool SdlGpuRenderer::makeMultisampleTargets() {
 }
 
 SDL_GPURenderPass *SdlGpuRenderer::beginPass(const SDL_FColor *clear, bool keepStencil) {
+    resetBindingObservations();
     SDL_GPUColorTargetInfo color{};
     color.load_op = clear ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_LOAD;
     if (clear)
@@ -493,6 +495,7 @@ bool SdlGpuRenderer::upload(const void *data, uint32_t size, SDL_GPUBuffer *buff
 bool SdlGpuRenderer::flush() {
     if (_pending.empty())
         return true;
+    resetBindingObservations(); // pending uploads may cycle buffers
     const auto size = uint32_t(_staging.size());
     if (!_transfer || _transferBytes < size) {
         if (_transfer)
@@ -634,6 +637,7 @@ Error SdlGpuRenderer::createTexture(int width, int height, const uint8_t *rgba, 
 }
 
 Error SdlGpuRenderer::updateTextures(const std::vector<gfx::TextureRegion> &regions) {
+    resetBindingObservations();
     // One transfer buffer holding them all, copied in one pass.
     uint32_t size = 0;
     for (const gfx::TextureRegion &r : regions)
@@ -692,6 +696,7 @@ std::string SdlGpuRenderer::deviceName() const {
 }
 
 void SdlGpuRenderer::destroyTexture(gfx::TextureId id) {
+    resetBindingObservations();
     auto it = _textures.find(id);
     if (it == _textures.end() || id == _white)
         return;
@@ -758,6 +763,7 @@ Error SdlGpuRenderer::createSkinnedMesh(const std::vector<gfx::Vertex>& vertices
     out=id;return Error::success();
 }
 Error SdlGpuRenderer::setJointPalette(gfx::MeshId id,const std::vector<gfx::Mat4>& matrices){
+    resetBindingObservations();
     auto it=_meshes.find(id);
     if(_cmd||it==_meshes.end()||!it->second.palette||
        !gfx::validSkinPalette(matrices,it->second.jointCount))return Error::fail("Invalid joint palette or active frame");
@@ -768,6 +774,7 @@ Error SdlGpuRenderer::setJointPalette(gfx::MeshId id,const std::vector<gfx::Mat4
 }
 
 Error SdlGpuRenderer::setMeshVertices(gfx::MeshId id, const std::vector<gfx::Vertex> &vertices) {
+    resetBindingObservations();
     auto it = _meshes.find(id);
     if (it == _meshes.end() || vertices.empty() || it->second.sharedVertices || it->second.palette)
         return Error::fail("No such mesh, or no vertices");
@@ -798,6 +805,7 @@ Error SdlGpuRenderer::setMeshVertices(gfx::MeshId id, const std::vector<gfx::Ver
 }
 
 Error SdlGpuRenderer::setMeshIndices(gfx::MeshId id, const std::vector<uint32_t> &indices) {
+    resetBindingObservations();
     auto it = _meshes.find(id);
     if (it == _meshes.end() || indices.empty() || it->second.palette)
         return Error::fail("No such mesh, or no indices");
@@ -852,6 +860,7 @@ Error SdlGpuRenderer::createIndexedMesh(gfx::MeshId vertices, const std::vector<
 }
 
 void SdlGpuRenderer::destroyMesh(gfx::MeshId id) {
+    resetBindingObservations();
     auto it = _meshes.find(id);
     if (it == _meshes.end())
         return;
@@ -989,7 +998,10 @@ void SdlGpuRenderer::beginFrame(const gfx::Mat4 &viewProj, const gfx::Vec3 &eye,
     // No more than kFramesInFlight frames on the GPU: each holds command
     // buffers, whose descriptor-set caches SDL keeps.
     _timing={};
-    if (_profileSubmission) _submissionTiming={};
+    if (_profileSubmission) {
+        _submissionTiming={};
+        resetBindingObservations();
+    }
     const auto waitStart=std::chrono::steady_clock::now();
     waitAndRelease(_device, _frameFences[_frameIndex % kFramesInFlight]);
     _timing.fenceWaitMs=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-waitStart).count();
@@ -1076,7 +1088,10 @@ void SdlGpuRenderer::draw(const gfx::DrawCall &call) {
     }
     if (p != _boundPipeline) {
         SDL_BindGPUGraphicsPipeline(_pass, p);
-        if (_profileSubmission) ++_submissionTiming.pipelineBinds;
+        if (_profileSubmission) {
+            ++_submissionTiming.pipelineBinds;
+            bindingPipelineChanged();
+        }
         _boundPipeline = p;
     }
     mark(_submissionTiming.drawPipelineMs);
@@ -1088,20 +1103,30 @@ void SdlGpuRenderer::draw(const gfx::DrawCall &call) {
             {mesh->second.vertices, uint32_t(call.vertexOffset) * uint32_t(sizeof(gfx::Vertex))},
             {skinned?mesh->second.influences:mesh->second.vertices, uint32_t(oldOffset) * uint32_t(sizeof(gfx::Vertex))}};
         SDL_BindGPUVertexBuffers(_pass, 0, vb, 2);
+        if (profile) gfx::countBinding(_observedVertex,VertexBindingKey{{{vb[0].buffer,vb[0].offset},{vb[1].buffer,vb[1].offset}}},
+                _submissionTiming.vertexBinds,_submissionTiming.vertexRepeatSamePipeline,_submissionTiming.vertexRepeatAcrossPipeline);
         if (call.mesh != _boundMesh) {
             SDL_GPUBufferBinding ib{mesh->second.indices, 0};
             SDL_BindGPUIndexBuffer(_pass, &ib, SDL_GPU_INDEXELEMENTSIZE_32BIT);
+            if (profile) gfx::countBinding(_observedIndex,ib.buffer,
+                _submissionTiming.indexBinds,_submissionTiming.indexRepeatSamePipeline,_submissionTiming.indexRepeatAcrossPipeline);
         }
         _boundMesh = call.mesh;
         _boundOffset = call.vertexOffset;
         _boundOldOffset = oldOffset;
     }
-    if(skinned)SDL_BindGPUVertexStorageBuffers(_pass,0,&mesh->second.palette,1);
+    if(skinned){
+        SDL_BindGPUVertexStorageBuffers(_pass,0,&mesh->second.palette,1);
+        if (profile) gfx::countBinding(_observedPalette,mesh->second.palette,
+                _submissionTiming.paletteBinds,_submissionTiming.paletteRepeatSamePipeline,_submissionTiming.paletteRepeatAcrossPipeline);
+    }
     auto tex = _textures.find(call.texture);
     if (tex == _textures.end())
         tex = _textures.find(_white);
     SDL_GPUTextureSamplerBinding binding{tex->second.texture, _samplers[tex->second.sampler]};
     SDL_BindGPUFragmentSamplers(_pass, 0, &binding, 1);
+    if (profile) gfx::countBinding(_observedSampler,std::pair{binding.texture,binding.sampler},
+                _submissionTiming.samplerBinds,_submissionTiming.samplerRepeatSamePipeline,_submissionTiming.samplerRepeatAcrossPipeline);
     mark(_submissionTiming.drawBindingMs);
 
     VertexUniforms vu{};
@@ -1281,6 +1306,7 @@ void SdlGpuRenderer::endFrame(const Surface *overlay) {
         depth.store_op = SDL_GPU_STOREOP_DONT_CARE;
         depth.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE;
         depth.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
+        resetBindingObservations();
         _pass = SDL_BeginGPURenderPass(_cmd, &color, 1, &depth);
         if (!_pass) {
             SDL_Log("Cannot begin final frame pass: %s", SDL_GetError());

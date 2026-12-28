@@ -1013,7 +1013,8 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                  Millis(sceneDrawEnd-queueStart).count(),Millis(queueEnd-sceneDrawEnd).count(),Millis(submitEnd-queueEnd).count(),
                  sceneTiming.lightingMs,sceneTiming.materialMs,sceneTiming.orderingMs,
                  Millis(beginFrameEnd-queueEnd).count(),submission.drawPrepareMs,submission.drawFlushMs,submission.drawPipelineMs,submission.drawBindingMs,submission.uniformPackMs,submission.uniformPushMs,submission.drawEncodeMs,
-                 submission.pipelineLookups,submission.pipelineFastHits,submission.pipelineMapHits,submission.pipelineCreates,submission.pipelineBinds});
+                 submission.pipelineLookups,submission.pipelineFastHits,submission.pipelineMapHits,submission.pipelineCreates,submission.pipelineBinds,
+                 submission.vertexBinds,submission.vertexRepeatSamePipeline,submission.vertexRepeatAcrossPipeline,submission.indexBinds,submission.indexRepeatSamePipeline,submission.indexRepeatAcrossPipeline,submission.paletteBinds,submission.paletteRepeatSamePipeline,submission.paletteRepeatAcrossPipeline,submission.samplerBinds,submission.samplerRepeatSamePipeline,submission.samplerRepeatAcrossPipeline});
             if(frameEnd>=measureEnd){benchmarkComplete=true;break;}
         }
     }

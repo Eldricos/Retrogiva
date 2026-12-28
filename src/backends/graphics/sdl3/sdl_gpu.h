@@ -5,10 +5,13 @@
 
 #include "graphics/gfx3d.h"
 #include "graphics/pipeline_lookup.h"
+#include "graphics/binding_observation.h"
 
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <array>
+#include <utility>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -172,6 +175,21 @@ private:
     gfx::FrameTiming _timing{};
     bool _profileSubmission=false;
     gfx::SubmissionTiming _submissionTiming{};
+    // Profiling only: last actual resource bindings, never used to suppress a call.
+    using VertexBindingKey=std::array<std::pair<SDL_GPUBuffer*,uint32_t>,2>;
+    gfx::BindingObservation<VertexBindingKey> _observedVertex;
+    gfx::BindingObservation<SDL_GPUBuffer*> _observedIndex,_observedPalette;
+    gfx::BindingObservation<std::pair<SDL_GPUTexture*,SDL_GPUSampler*>> _observedSampler;
+    void resetBindingObservations() noexcept {
+        if (!_profileSubmission) return;
+        _observedVertex.clear(); _observedIndex.clear();
+        _observedPalette.clear(); _observedSampler.clear();
+    }
+    void bindingPipelineChanged() noexcept {
+        if (!_profileSubmission) return;
+        _observedVertex.pipelineChanged(); _observedIndex.pipelineChanged();
+        _observedPalette.pipelineChanged(); _observedSampler.pipelineChanged();
+    }
     SDL_GPUGraphicsPipeline *pipeline(const gfx::DrawState &state, bool skinned);
 
     SDL_GPUDevice *_device;

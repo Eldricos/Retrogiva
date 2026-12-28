@@ -15,7 +15,7 @@ int main(){
     if(parse(overflow,o,error))return 3;
     std::vector<Sample> samples(100);
     for(size_t i=0;i<100;++i)samples[i].frameMs=double(i+1);
-    for(auto& f:samples){f.visibilityMs=.125;f.maskMs=.25;f.sceneDrawMs=.5;f.extraDrawMs=1;f.submitMs=2;f.lightingMs=.125;f.materialMs=.25;f.orderingMs=.0625;f.fenceWaitMs=.125;f.beginFrameMs=.25;f.drawPrepareMs=.125;f.drawFlushMs=.125;f.drawPipelineMs=.125;f.drawBindingMs=.125;f.uniformPackMs=.125;f.uniformPushMs=.125;f.drawEncodeMs=.125;f.draws=10;f.pipelineLookups=9;f.pipelineFastHits=6;f.pipelineMapHits=2;f.pipelineCreates=1;f.pipelineBinds=4;}
+    for(auto& f:samples){f.visibilityMs=.125;f.maskMs=.25;f.sceneDrawMs=.5;f.extraDrawMs=1;f.submitMs=2;f.lightingMs=.125;f.materialMs=.25;f.orderingMs=.0625;f.fenceWaitMs=.125;f.beginFrameMs=.25;f.drawPrepareMs=.125;f.drawFlushMs=.125;f.drawPipelineMs=.125;f.drawBindingMs=.125;f.uniformPackMs=.125;f.uniformPushMs=.125;f.drawEncodeMs=.125;f.draws=10;f.pipelineLookups=9;f.pipelineFastHits=6;f.pipelineMapHits=2;f.pipelineCreates=1;f.pipelineBinds=4;f.vertexBinds=5;f.vertexRepeatSamePipeline=1;f.vertexRepeatAcrossPipeline=2;f.indexBinds=4;f.indexRepeatSamePipeline=1;f.indexRepeatAcrossPipeline=1;f.paletteBinds=3;f.paletteRepeatSamePipeline=1;f.paletteRepeatAcrossPipeline=1;f.samplerBinds=9;f.samplerRepeatSamePipeline=2;f.samplerRepeatAcrossPipeline=5;}
     Summary s;
     if(!summarize(samples,s)||s.frames!=100||s.totalMs!=5050||s.meanMs!=50.5||s.p50Ms!=50||s.p95Ms!=95||s.p99Ms!=99||s.maxMs!=100||s.low1Fps!=10||std::abs(s.fps-1000/50.5)>1e-9)return 4;
     if(s.meanVisibilityMs!=.125||s.meanMaskMs!=.25||s.meanSceneDrawMs!=.5||s.meanExtraDrawMs!=1||s.meanSubmitMs!=2)return 10;
@@ -37,16 +37,18 @@ int main(){
     if(!parse(mapMode,o,error)||o.pipelineFastPath||parse(wrongMode,o,error)||o.pipelineFastPath)return 30;
     if(!parse(fastMode,o,error)||!o.pipelineFastPath)return 31;
     if(s.totalPipelineLookups!=900||s.totalPipelineFastHits!=600||s.totalPipelineMapHits!=200||s.totalPipelineCreates!=100||s.totalPipelineBinds!=400)return 32;
+    if(s.totalVertexBinds!=500||s.totalVertexRepeatSamePipeline!=100||s.totalVertexRepeatAcrossPipeline!=200||s.totalIndexBinds!=400||s.totalIndexRepeatSamePipeline!=100||s.totalIndexRepeatAcrossPipeline!=100||s.totalPaletteBinds!=300||s.totalPaletteRepeatSamePipeline!=100||s.totalPaletteRepeatAcrossPipeline!=100||s.totalSamplerBinds!=900||s.totalSamplerRepeatSamePipeline!=200||s.totalSamplerRepeatAcrossPipeline!=500)return 41;
     RunInfo info;info.wallMs=5100;info.gpu="quote\"slash\\";
     std::ostringstream json;if(!metadata(json,o,info,s)||json.str().find("\"wallFps\"")==std::string::npos||json.str().find("quote\\\"slash\\\\")==std::string::npos)return 8;
-    if(json.str().find("\"schema\":9")==std::string::npos||json.str().find("\"meanSubmitMs\":2.000000")==std::string::npos||out.str().find("yaw,visibilityMs,maskMs,sceneDrawMs,extraDrawMs,submitMs")==std::string::npos)return 11;
-    if(json.str().find("\"meanLightingMs\":0.125000")==std::string::npos||json.str().find("\"meanMaterialMs\":0.250000")==std::string::npos||json.str().find("\"meanOrderingMs\":0.062500")==std::string::npos||out.str().find("submitMs,lightingMs,materialMs,orderingMs,beginFrameMs,drawPrepareMs,drawFlushMs,drawPipelineMs,drawBindingMs,uniformPackMs,uniformPushMs,drawEncodeMs,pipelineLookups,pipelineFastHits,pipelineMapHits,pipelineCreates,pipelineBinds\n")==std::string::npos)return 15;
+    if(json.str().find("\"schema\":10")==std::string::npos||json.str().find("\"meanSubmitMs\":2.000000")==std::string::npos||out.str().find("yaw,visibilityMs,maskMs,sceneDrawMs,extraDrawMs,submitMs")==std::string::npos)return 11;
+    if(json.str().find("\"meanLightingMs\":0.125000")==std::string::npos||json.str().find("\"meanMaterialMs\":0.250000")==std::string::npos||json.str().find("\"meanOrderingMs\":0.062500")==std::string::npos||out.str().find("submitMs,lightingMs,materialMs,orderingMs,beginFrameMs,drawPrepareMs,drawFlushMs,drawPipelineMs,drawBindingMs,uniformPackMs,uniformPushMs,drawEncodeMs,pipelineLookups,pipelineFastHits,pipelineMapHits,pipelineCreates,pipelineBinds,vertexBinds,vertexRepeatSamePipeline,vertexRepeatAcrossPipeline,indexBinds,indexRepeatSamePipeline,indexRepeatAcrossPipeline,paletteBinds,paletteRepeatSamePipeline,paletteRepeatAcrossPipeline,samplerBinds,samplerRepeatSamePipeline,samplerRepeatAcrossPipeline\n")==std::string::npos)return 15;
     if(out.str().find("cacheEligible")!=std::string::npos||json.str().find("\"materialCache\"")!=std::string::npos||json.str().find("\"totalCacheHits\"")!=std::string::npos)return 20;
     if(json.str().find("\"queueReuse\":true")==std::string::npos)return 23;
     std::ostringstream freshJson;
     if(!parse(fresh,o,error)||!metadata(freshJson,o,info,s)||freshJson.str().find("\"queueReuse\":false")==std::string::npos)return 24;
     if(json.str().find("\"meanBeginFrameMs\":0.250000")==std::string::npos||json.str().find("\"meanDrawPrepareMs\":0.125000")==std::string::npos||json.str().find("\"meanDrawFlushMs\":0.125000")==std::string::npos||json.str().find("\"meanDrawPipelineMs\":0.125000")==std::string::npos||json.str().find("\"meanDrawBindingMs\":0.125000")==std::string::npos||json.str().find("\"meanUniformPackMs\":0.125000")==std::string::npos||json.str().find("\"meanUniformPushMs\":0.125000")==std::string::npos||json.str().find("\"meanDrawEncodeMs\":0.125000")==std::string::npos)return 26;
     if(json.str().find("\"pipelineFastPath\":true")==std::string::npos||json.str().find("\"totalPipelineLookups\":900")==std::string::npos||json.str().find("\"totalPipelineFastHits\":600")==std::string::npos||json.str().find("\"totalPipelineMapHits\":200")==std::string::npos||json.str().find("\"totalPipelineCreates\":100")==std::string::npos||json.str().find("\"totalPipelineBinds\":400")==std::string::npos)return 33;
+    if(json.str().find("\"totalVertexBinds\":500")==std::string::npos||json.str().find("\"totalVertexRepeatSamePipeline\":100")==std::string::npos||json.str().find("\"totalVertexRepeatAcrossPipeline\":200")==std::string::npos||json.str().find("\"totalIndexBinds\":400")==std::string::npos||json.str().find("\"totalIndexRepeatSamePipeline\":100")==std::string::npos||json.str().find("\"totalIndexRepeatAcrossPipeline\":100")==std::string::npos||json.str().find("\"totalPaletteBinds\":300")==std::string::npos||json.str().find("\"totalPaletteRepeatSamePipeline\":100")==std::string::npos||json.str().find("\"totalPaletteRepeatAcrossPipeline\":100")==std::string::npos||json.str().find("\"totalSamplerBinds\":900")==std::string::npos||json.str().find("\"totalSamplerRepeatSamePipeline\":200")==std::string::npos||json.str().find("\"totalSamplerRepeatAcrossPipeline\":500")==std::string::npos)return 42;
     if(!parse(mapMode,o,error)||metadata(json,o,info,s))return 34;
     auto mapSamples=samples;
     for(auto& sample:mapSamples){sample.pipelineFastHits=0;sample.pipelineMapHits=8;}
@@ -58,6 +60,17 @@ int main(){
     samples[0].pipelineCreates=1;samples[0].pipelineBinds=10;if(summarize(samples,s)||csv(out,samples))return 39;
     samples[0].pipelineBinds=4;samples[0].draws=8;if(summarize(samples,s)||csv(out,samples))return 40;
     samples[0].draws=10;
+    // Binding calls and repeated binding subsets must be consistent.
+    uint64_t Sample::* bindFields[]={&Sample::vertexBinds,&Sample::vertexRepeatSamePipeline,&Sample::vertexRepeatAcrossPipeline,&Sample::indexBinds,&Sample::indexRepeatSamePipeline,&Sample::indexRepeatAcrossPipeline,&Sample::paletteBinds,&Sample::paletteRepeatSamePipeline,&Sample::paletteRepeatAcrossPipeline,&Sample::samplerBinds,&Sample::samplerRepeatSamePipeline,&Sample::samplerRepeatAcrossPipeline};
+    for(auto field:bindFields){
+        const auto saved=samples[0].*field;
+        samples[0].*field=10;
+        if(summarize(samples,s)||csv(out,samples))return 43;
+        samples[0].*field=saved;
+    }
+    samples[0].samplerRepeatSamePipeline=5;
+    if(summarize(samples,s)||csv(out,samples))return 44;
+    samples[0].samplerRepeatSamePipeline=2;
     // Every new stage rejects negative/nonfinite values; enforce nesting.
     double Sample::* stages[]={&Sample::beginFrameMs,&Sample::drawPrepareMs,&Sample::drawFlushMs,&Sample::drawPipelineMs,&Sample::drawBindingMs,&Sample::uniformPackMs,&Sample::uniformPushMs,&Sample::drawEncodeMs};
     for(auto stage:stages){

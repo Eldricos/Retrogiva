@@ -377,6 +377,10 @@ struct FrameTiming {double fenceWaitMs=0,renderPresentMs=0;};
 struct SubmissionTiming {
     double drawPrepareMs=0,drawFlushMs=0,drawPipelineMs=0,drawBindingMs=0,uniformPackMs=0,uniformPushMs=0,drawEncodeMs=0;
     uint64_t pipelineLookups=0,pipelineFastHits=0,pipelineMapHits=0,pipelineCreates=0,pipelineBinds=0;
+    uint64_t vertexBinds=0,vertexRepeatSamePipeline=0,vertexRepeatAcrossPipeline=0;
+    uint64_t indexBinds=0,indexRepeatSamePipeline=0,indexRepeatAcrossPipeline=0;
+    uint64_t paletteBinds=0,paletteRepeatSamePipeline=0,paletteRepeatAcrossPipeline=0;
+    uint64_t samplerBinds=0,samplerRepeatSamePipeline=0,samplerRepeatAcrossPipeline=0;
 };
 class Renderer3D {
 public:
