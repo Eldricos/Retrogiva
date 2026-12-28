@@ -4,8 +4,10 @@ param([string]$Output = ("benchmark-" + (Get-Date -Format "yyyyMMdd-HHmmss")),
       [ValidateRange(0,60)][int]$Warmup=10,
       [ValidateRange(1,120)][int]$Seconds=30,
       [switch]$SpawnOnly,
-      [ValidateSet("fresh","reuse","ab")][string]$QueueMode="reuse")
+      [ValidateSet("fresh","reuse","ab")][string]$QueueMode="reuse",
+      [ValidateSet("fast","map","ab")][string]$PipelineMode="fast")
 $ErrorActionPreference="Stop"
+if($QueueMode -eq "ab" -and $PipelineMode -eq "ab"){throw "Compare one optimisation at a time"}
 if(Test-Path -LiteralPath $Output){throw "Output directory exists"}
 $root=New-Item -ItemType Directory -Path $Output
 $exe=Join-Path $PSScriptRoot "retrogiva.exe"
@@ -31,27 +33,34 @@ try {
                 if($QueueMode -eq "ab"){
                     $queueModes=@("fresh","reuse");if($run%2 -eq 0){[array]::Reverse($queueModes)}
                 }
+                $pipelineModes=@($PipelineMode)
+                if($PipelineMode -eq "ab"){
+                    $pipelineModes=@("map","fast");if($run%2 -eq 0){[array]::Reverse($pipelineModes)}
+                }
                 foreach($queue in $queueModes){
-                    $name="$workload-$($case[0])-$($case[1])-queue-$queue-r$run"
-                    $csv=Join-Path $root.FullName "$name.csv"
-                    # Windows PowerShell 5.1 wraps native stderr as ErrorRecord.
-                    # SDL uses stderr for ordinary diagnostics. Keep strict handling
-                    # elsewhere and check the native exit code explicitly.
-                    $previousPreference=$ErrorActionPreference
-                    try {
-                        $ErrorActionPreference="Continue"
-                        & $exe --benchmark vertical-slice.glb blender-avatar.glb $case[0] $case[1] $Warmup $Seconds $csv $workload "queue-$queue" 2>&1 | ForEach-Object { $_.ToString() } | Tee-Object -FilePath (Join-Path $root.FullName "$name.log")
-                        $exitCode=$LASTEXITCODE
-                    } finally {
-                        $ErrorActionPreference=$previousPreference
+                    foreach($pipeline in $pipelineModes){
+                        $name="$workload-$($case[0])-$($case[1])-queue-$queue-pipeline-$pipeline-r$run"
+                        $csv=Join-Path $root.FullName "$name.csv"
+                        # Windows PowerShell 5.1 wraps native stderr as ErrorRecord.
+                        # SDL uses stderr for ordinary diagnostics. Keep strict handling
+                        # elsewhere and check the native exit code explicitly.
+                        $previousPreference=$ErrorActionPreference
+                        try {
+                            $ErrorActionPreference="Continue"
+                            & $exe --benchmark vertical-slice.glb blender-avatar.glb $case[0] $case[1] $Warmup $Seconds $csv $workload "queue-$queue" "pipeline-$pipeline" 2>&1 | ForEach-Object { $_.ToString() } | Tee-Object -FilePath (Join-Path $root.FullName "$name.log")
+                            $exitCode=$LASTEXITCODE
+                        } finally {
+                            $ErrorActionPreference=$previousPreference
+                        }
+                        if($exitCode -ne 0){throw "Benchmark failed: $name (exit $exitCode)"}
+                        if(!(Test-Path -LiteralPath $csv) -or !(Test-Path -LiteralPath (Join-Path $root.FullName "$name.json")) -or !(Test-Path -LiteralPath (Join-Path $root.FullName "$name.log"))){throw "Benchmark output missing: $name"}
+                        $m=Get-Content (Join-Path $root.FullName "$name.json") -Raw | ConvertFrom-Json
+                        if($m.schema -ne 9 -or $null -eq $m.queueReuse -or $m.queueReuse -ne ($queue -eq "reuse") -or $null -eq $m.pipelineFastPath -or $m.pipelineFastPath -ne ($pipeline -eq "fast")){throw "Benchmark schema or mode mismatch: $name"}
+                        foreach($field in @("meanBeginFrameMs","meanDrawPrepareMs","meanDrawFlushMs","meanDrawPipelineMs","meanDrawBindingMs","meanUniformPackMs","meanUniformPushMs","meanDrawEncodeMs")){if($null -eq $m.$field){throw "Benchmark submission timing missing: $name ($field)"}}
+                        foreach($field in @("totalPipelineLookups","totalPipelineFastHits","totalPipelineMapHits","totalPipelineCreates","totalPipelineBinds")){if($null -eq $m.$field){throw "Benchmark pipeline count missing: $name ($field)"}}
+                        $results+= [pscustomobject]@{case=$name;workload=$m.workload;width=$m.width;height=$m.height;visibility=$m.visibility;repeat=$run;frames=$m.frames;wallFps=$m.wallFps;processingFps=$m.processingFps;p99Ms=$m.p99Ms;low1Fps=$m.low1Fps;schema=$m.schema;meanVisibilityMs=$m.meanVisibilityMs;meanMaskMs=$m.meanMaskMs;meanSceneDrawMs=$m.meanSceneDrawMs;meanExtraDrawMs=$m.meanExtraDrawMs;meanSubmitMs=$m.meanSubmitMs;meanLightingMs=$m.meanLightingMs;meanMaterialMs=$m.meanMaterialMs;meanOrderingMs=$m.meanOrderingMs;queueReuse=$m.queueReuse;meanBeginFrameMs=$m.meanBeginFrameMs;meanDrawPrepareMs=$m.meanDrawPrepareMs;meanDrawFlushMs=$m.meanDrawFlushMs;meanDrawPipelineMs=$m.meanDrawPipelineMs;meanDrawBindingMs=$m.meanDrawBindingMs;meanUniformPackMs=$m.meanUniformPackMs;meanUniformPushMs=$m.meanUniformPushMs;meanDrawEncodeMs=$m.meanDrawEncodeMs;pipelineFastPath=$m.pipelineFastPath;totalPipelineLookups=$m.totalPipelineLookups;totalPipelineFastHits=$m.totalPipelineFastHits;totalPipelineMapHits=$m.totalPipelineMapHits;totalPipelineCreates=$m.totalPipelineCreates;totalPipelineBinds=$m.totalPipelineBinds}
+                        $results | Export-Csv -NoTypeInformation (Join-Path $root.FullName "summary.csv")
                     }
-                    if($exitCode -ne 0){throw "Benchmark failed: $name (exit $exitCode)"}
-                    if(!(Test-Path -LiteralPath $csv) -or !(Test-Path -LiteralPath (Join-Path $root.FullName "$name.json")) -or !(Test-Path -LiteralPath (Join-Path $root.FullName "$name.log"))){throw "Benchmark output missing: $name"}
-                    $m=Get-Content (Join-Path $root.FullName "$name.json") -Raw | ConvertFrom-Json
-                    if($m.schema -ne 8 -or $null -eq $m.queueReuse -or $m.queueReuse -ne ($queue -eq "reuse")){throw "Benchmark schema or queue mode mismatch: $name"}
-                    foreach($field in @("meanBeginFrameMs","meanDrawPrepareMs","meanDrawFlushMs","meanDrawPipelineMs","meanDrawBindingMs","meanUniformPackMs","meanUniformPushMs","meanDrawEncodeMs")){if($null -eq $m.$field){throw "Benchmark submission timing missing: $name ($field)"}}
-                    $results+= [pscustomobject]@{case=$name;workload=$m.workload;width=$m.width;height=$m.height;visibility=$m.visibility;repeat=$run;frames=$m.frames;wallFps=$m.wallFps;processingFps=$m.processingFps;p99Ms=$m.p99Ms;low1Fps=$m.low1Fps;schema=$m.schema;meanVisibilityMs=$m.meanVisibilityMs;meanMaskMs=$m.meanMaskMs;meanSceneDrawMs=$m.meanSceneDrawMs;meanExtraDrawMs=$m.meanExtraDrawMs;meanSubmitMs=$m.meanSubmitMs;meanLightingMs=$m.meanLightingMs;meanMaterialMs=$m.meanMaterialMs;meanOrderingMs=$m.meanOrderingMs;queueReuse=$m.queueReuse;meanBeginFrameMs=$m.meanBeginFrameMs;meanDrawPrepareMs=$m.meanDrawPrepareMs;meanDrawFlushMs=$m.meanDrawFlushMs;meanDrawPipelineMs=$m.meanDrawPipelineMs;meanDrawBindingMs=$m.meanDrawBindingMs;meanUniformPackMs=$m.meanUniformPackMs;meanUniformPushMs=$m.meanUniformPushMs;meanDrawEncodeMs=$m.meanDrawEncodeMs}
-                    $results | Export-Csv -NoTypeInformation (Join-Path $root.FullName "summary.csv")
                 }
             }
         }

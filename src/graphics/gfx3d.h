@@ -376,6 +376,7 @@ struct FrameTiming {double fenceWaitMs=0,renderPresentMs=0;};
 // No GPU timestamps; snapshot before endFrame() for scene submission only.
 struct SubmissionTiming {
     double drawPrepareMs=0,drawFlushMs=0,drawPipelineMs=0,drawBindingMs=0,uniformPackMs=0,uniformPushMs=0,drawEncodeMs=0;
+    uint64_t pipelineLookups=0,pipelineFastHits=0,pipelineMapHits=0,pipelineCreates=0,pipelineBinds=0;
 };
 class Renderer3D {
 public:
@@ -569,6 +570,8 @@ public:
     // Profiling is off by default and counters reset at beginFrame().
     virtual bool setSubmissionProfiling(bool enabled) { (void)enabled; return false; }
     virtual SubmissionTiming submissionTiming() const { return {}; }
+    // Benchmark reference path: disable only the recent-key pipeline lookup.
+    virtual bool setPipelineFastPath(bool enabled) { (void)enabled; return false; }
     /**
      * Keeps a copy of the next finished frame (as shown, brightness
      * included, without the overlay) for takeCapture().

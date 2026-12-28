@@ -8,14 +8,14 @@ using namespace retrogiva::benchmark;
 int main(){
     Options o;std::string error;
     const std::string_view good[]={"800x600","on","10","30","result.csv"};
-    if(!parse(good,o,error)||o.width!=800||o.height!=600||!o.visibility||o.warmup!=10||o.seconds!=30||!o.reuseQueue)return 1;
+    if(!parse(good,o,error)||o.width!=800||o.height!=600||!o.visibility||o.warmup!=10||o.seconds!=30||!o.reuseQueue||!o.pipelineFastPath)return 1;
     const std::string_view bad[]={"640x480","off","0","0","result.csv"};
     if(parse(bad,o,error)||o.width!=800)return 2;
     const std::string_view overflow[]={"640x480","off","99999999999999999","30","result.csv"};
     if(parse(overflow,o,error))return 3;
     std::vector<Sample> samples(100);
     for(size_t i=0;i<100;++i)samples[i].frameMs=double(i+1);
-    for(auto& f:samples){f.visibilityMs=.125;f.maskMs=.25;f.sceneDrawMs=.5;f.extraDrawMs=1;f.submitMs=2;f.lightingMs=.125;f.materialMs=.25;f.orderingMs=.0625;f.fenceWaitMs=.125;f.beginFrameMs=.25;f.drawPrepareMs=.125;f.drawFlushMs=.125;f.drawPipelineMs=.125;f.drawBindingMs=.125;f.uniformPackMs=.125;f.uniformPushMs=.125;f.drawEncodeMs=.125;}
+    for(auto& f:samples){f.visibilityMs=.125;f.maskMs=.25;f.sceneDrawMs=.5;f.extraDrawMs=1;f.submitMs=2;f.lightingMs=.125;f.materialMs=.25;f.orderingMs=.0625;f.fenceWaitMs=.125;f.beginFrameMs=.25;f.drawPrepareMs=.125;f.drawFlushMs=.125;f.drawPipelineMs=.125;f.drawBindingMs=.125;f.uniformPackMs=.125;f.uniformPushMs=.125;f.drawEncodeMs=.125;f.draws=10;f.pipelineLookups=9;f.pipelineFastHits=6;f.pipelineMapHits=2;f.pipelineCreates=1;f.pipelineBinds=4;}
     Summary s;
     if(!summarize(samples,s)||s.frames!=100||s.totalMs!=5050||s.meanMs!=50.5||s.p50Ms!=50||s.p95Ms!=95||s.p99Ms!=99||s.maxMs!=100||s.low1Fps!=10||std::abs(s.fps-1000/50.5)>1e-9)return 4;
     if(s.meanVisibilityMs!=.125||s.meanMaskMs!=.25||s.meanSceneDrawMs!=.5||s.meanExtraDrawMs!=1||s.meanSubmitMs!=2)return 10;
@@ -31,15 +31,33 @@ int main(){
     const std::string_view unknown[]={"640x480","on","0","30","result.csv","spawn","queue-other"};
     if(!parse(fresh,o,error)||o.reuseQueue||o.sweep||parse(unknown,o,error)||o.reuseQueue)return 21;
     if(!parse(reuse,o,error)||!o.reuseQueue||!o.sweep)return 22;
+    const std::string_view mapMode[]={"640x480","on","0","30","result.csv","spawn","queue-reuse","pipeline-map"};
+    const std::string_view fastMode[]={"640x480","on","0","30","result.csv","spawn","queue-reuse","pipeline-fast"};
+    const std::string_view wrongMode[]={"640x480","on","0","30","result.csv","spawn","queue-reuse","pipeline-other"};
+    if(!parse(mapMode,o,error)||o.pipelineFastPath||parse(wrongMode,o,error)||o.pipelineFastPath)return 30;
+    if(!parse(fastMode,o,error)||!o.pipelineFastPath)return 31;
+    if(s.totalPipelineLookups!=900||s.totalPipelineFastHits!=600||s.totalPipelineMapHits!=200||s.totalPipelineCreates!=100||s.totalPipelineBinds!=400)return 32;
     RunInfo info;info.wallMs=5100;info.gpu="quote\"slash\\";
     std::ostringstream json;if(!metadata(json,o,info,s)||json.str().find("\"wallFps\"")==std::string::npos||json.str().find("quote\\\"slash\\\\")==std::string::npos)return 8;
-    if(json.str().find("\"schema\":8")==std::string::npos||json.str().find("\"meanSubmitMs\":2.000000")==std::string::npos||out.str().find("yaw,visibilityMs,maskMs,sceneDrawMs,extraDrawMs,submitMs")==std::string::npos)return 11;
-    if(json.str().find("\"meanLightingMs\":0.125000")==std::string::npos||json.str().find("\"meanMaterialMs\":0.250000")==std::string::npos||json.str().find("\"meanOrderingMs\":0.062500")==std::string::npos||out.str().find("submitMs,lightingMs,materialMs,orderingMs,beginFrameMs,drawPrepareMs,drawFlushMs,drawPipelineMs,drawBindingMs,uniformPackMs,uniformPushMs,drawEncodeMs\n")==std::string::npos)return 15;
+    if(json.str().find("\"schema\":9")==std::string::npos||json.str().find("\"meanSubmitMs\":2.000000")==std::string::npos||out.str().find("yaw,visibilityMs,maskMs,sceneDrawMs,extraDrawMs,submitMs")==std::string::npos)return 11;
+    if(json.str().find("\"meanLightingMs\":0.125000")==std::string::npos||json.str().find("\"meanMaterialMs\":0.250000")==std::string::npos||json.str().find("\"meanOrderingMs\":0.062500")==std::string::npos||out.str().find("submitMs,lightingMs,materialMs,orderingMs,beginFrameMs,drawPrepareMs,drawFlushMs,drawPipelineMs,drawBindingMs,uniformPackMs,uniformPushMs,drawEncodeMs,pipelineLookups,pipelineFastHits,pipelineMapHits,pipelineCreates,pipelineBinds\n")==std::string::npos)return 15;
     if(out.str().find("cacheEligible")!=std::string::npos||json.str().find("\"materialCache\"")!=std::string::npos||json.str().find("\"totalCacheHits\"")!=std::string::npos)return 20;
     if(json.str().find("\"queueReuse\":true")==std::string::npos)return 23;
     std::ostringstream freshJson;
     if(!parse(fresh,o,error)||!metadata(freshJson,o,info,s)||freshJson.str().find("\"queueReuse\":false")==std::string::npos)return 24;
     if(json.str().find("\"meanBeginFrameMs\":0.250000")==std::string::npos||json.str().find("\"meanDrawPrepareMs\":0.125000")==std::string::npos||json.str().find("\"meanDrawFlushMs\":0.125000")==std::string::npos||json.str().find("\"meanDrawPipelineMs\":0.125000")==std::string::npos||json.str().find("\"meanDrawBindingMs\":0.125000")==std::string::npos||json.str().find("\"meanUniformPackMs\":0.125000")==std::string::npos||json.str().find("\"meanUniformPushMs\":0.125000")==std::string::npos||json.str().find("\"meanDrawEncodeMs\":0.125000")==std::string::npos)return 26;
+    if(json.str().find("\"pipelineFastPath\":true")==std::string::npos||json.str().find("\"totalPipelineLookups\":900")==std::string::npos||json.str().find("\"totalPipelineFastHits\":600")==std::string::npos||json.str().find("\"totalPipelineMapHits\":200")==std::string::npos||json.str().find("\"totalPipelineCreates\":100")==std::string::npos||json.str().find("\"totalPipelineBinds\":400")==std::string::npos)return 33;
+    if(!parse(mapMode,o,error)||metadata(json,o,info,s))return 34;
+    auto mapSamples=samples;
+    for(auto& sample:mapSamples){sample.pipelineFastHits=0;sample.pipelineMapHits=8;}
+    Summary mapSummary;std::ostringstream mapJson;
+    if(!summarize(mapSamples,mapSummary)||!metadata(mapJson,o,info,mapSummary)||mapJson.str().find("\"pipelineFastPath\":false")==std::string::npos)return 35;
+    if(!parse(fastMode,o,error))return 36;
+    samples[0].pipelineFastHits=10;if(summarize(samples,s)||csv(out,samples))return 37;
+    samples[0].pipelineFastHits=6;samples[0].pipelineCreates=2;if(summarize(samples,s)||csv(out,samples))return 38;
+    samples[0].pipelineCreates=1;samples[0].pipelineBinds=10;if(summarize(samples,s)||csv(out,samples))return 39;
+    samples[0].pipelineBinds=4;samples[0].draws=8;if(summarize(samples,s)||csv(out,samples))return 40;
+    samples[0].draws=10;
     // Every new stage rejects negative/nonfinite values; enforce nesting.
     double Sample::* stages[]={&Sample::beginFrameMs,&Sample::drawPrepareMs,&Sample::drawFlushMs,&Sample::drawPipelineMs,&Sample::drawBindingMs,&Sample::uniformPackMs,&Sample::uniformPushMs,&Sample::drawEncodeMs};
     for(auto stage:stages){

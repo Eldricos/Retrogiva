@@ -10,7 +10,7 @@ namespace retrogiva::benchmark {
 bool parse(std::span<const std::string_view> args,Options& out,std::string& error){
     Options o;
     auto fail=[&](const char* message){error=message;return false;};
-    if(args.size()<5||args.size()>7)return fail("Expected resolution, visibility, warmup seconds, measured seconds, CSV path");
+    if(args.size()<5||args.size()>8)return fail("Expected resolution, visibility, warmup seconds, measured seconds, CSV path");
     if(args[0]=="640x480"){}else if(args[0]=="800x600"){o.width=800;o.height=600;}else return fail("Invalid benchmark resolution");
     if(args[1]=="on")o.visibility=true;else if(args[1]!="off")return fail("Invalid benchmark visibility");
     auto number=[](std::string_view s,unsigned& n){
@@ -24,7 +24,8 @@ bool parse(std::span<const std::string_view> args,Options& out,std::string& erro
     o.output=std::filesystem::path(std::string(args[4]));
     if(o.output.extension()!=".csv")return fail("Output must have .csv extension");
     if(args.size()>=6){if(args[5]=="sweep")o.sweep=true;else if(args[5]!="spawn")return fail("Invalid workload (spawn or sweep)");}
-    if(args.size()==7){if(args[6]=="queue-fresh")o.reuseQueue=false;else if(args[6]!="queue-reuse")return fail("Invalid queue mode (queue-fresh or queue-reuse)");}
+    if(args.size()>=7){if(args[6]=="queue-fresh")o.reuseQueue=false;else if(args[6]!="queue-reuse")return fail("Invalid queue mode (queue-fresh or queue-reuse)");}
+    if(args.size()==8){if(args[7]=="pipeline-map")o.pipelineFastPath=false;else if(args[7]!="pipeline-fast")return fail("Invalid pipeline mode (pipeline-fast or pipeline-map)");}
     out=std::move(o);error.clear();return true;
 }
 static bool valid(const Sample& s){
@@ -48,7 +49,11 @@ static bool valid(const Sample& s){
         std::isfinite(s.uniformPushMs)&&s.uniformPushMs>=0&&
         std::isfinite(s.drawEncodeMs)&&s.drawEncodeMs>=0&&
         s.fenceWaitMs<=s.beginFrameMs+1e-9&&
-        s.beginFrameMs+s.drawPrepareMs+s.drawFlushMs+s.drawPipelineMs+s.drawBindingMs+s.uniformPackMs+s.uniformPushMs+s.drawEncodeMs<=s.submitMs+1e-9;
+        s.beginFrameMs+s.drawPrepareMs+s.drawFlushMs+s.drawPipelineMs+s.drawBindingMs+s.uniformPackMs+s.uniformPushMs+s.drawEncodeMs<=s.submitMs+1e-9&&
+        s.pipelineLookups<=s.draws&&s.pipelineFastHits<=s.pipelineLookups&&
+        s.pipelineMapHits<=s.pipelineLookups-s.pipelineFastHits&&
+        s.pipelineCreates==s.pipelineLookups-s.pipelineFastHits-s.pipelineMapHits&&
+        s.pipelineBinds<=s.pipelineLookups;
 }
 bool summarize(std::span<const Sample> samples,Summary& out){
     if(samples.empty()||samples.size()>maxSamples)return false;
@@ -57,6 +62,16 @@ bool summarize(std::span<const Sample> samples,Summary& out){
         s.meanVisibilityMs+=f.visibilityMs; s.meanMaskMs+=f.maskMs; s.meanSceneDrawMs+=f.sceneDrawMs; s.meanExtraDrawMs+=f.extraDrawMs; s.meanSubmitMs+=f.submitMs;
         s.meanLightingMs+=f.lightingMs; s.meanMaterialMs+=f.materialMs; s.meanOrderingMs+=f.orderingMs;
         s.meanBeginFrameMs+=f.beginFrameMs; s.meanDrawPrepareMs+=f.drawPrepareMs; s.meanDrawFlushMs+=f.drawFlushMs; s.meanDrawPipelineMs+=f.drawPipelineMs; s.meanDrawBindingMs+=f.drawBindingMs; s.meanUniformPackMs+=f.uniformPackMs; s.meanUniformPushMs+=f.uniformPushMs; s.meanDrawEncodeMs+=f.drawEncodeMs;
+        if(f.pipelineLookups>UINT64_MAX-s.totalPipelineLookups)return false;
+        s.totalPipelineLookups+=f.pipelineLookups;
+        if(f.pipelineFastHits>UINT64_MAX-s.totalPipelineFastHits)return false;
+        s.totalPipelineFastHits+=f.pipelineFastHits;
+        if(f.pipelineMapHits>UINT64_MAX-s.totalPipelineMapHits)return false;
+        s.totalPipelineMapHits+=f.pipelineMapHits;
+        if(f.pipelineCreates>UINT64_MAX-s.totalPipelineCreates)return false;
+        s.totalPipelineCreates+=f.pipelineCreates;
+        if(f.pipelineBinds>UINT64_MAX-s.totalPipelineBinds)return false;
+        s.totalPipelineBinds+=f.pipelineBinds;
     }
     if(!std::isfinite(s.totalMs))return false;
     std::sort(times.begin(),times.end());
@@ -75,8 +90,8 @@ bool csv(std::ostream& out,std::span<const Sample> samples){
     if(samples.empty()||samples.size()>maxSamples)return false;
     for(const auto& s:samples)if(!valid(s))return false;
     out.imbue(std::locale::classic());out<<std::fixed<<std::setprecision(6);
-    out<<"frame,frameMs,queueMs,endFrameMs,fenceWaitMs,renderPresentMs,draws,nodes,rooms,elapsedMs,yaw,visibilityMs,maskMs,sceneDrawMs,extraDrawMs,submitMs,lightingMs,materialMs,orderingMs,beginFrameMs,drawPrepareMs,drawFlushMs,drawPipelineMs,drawBindingMs,uniformPackMs,uniformPushMs,drawEncodeMs\n";
-    size_t i=0;for(const auto& s:samples)out<<++i<<','<<s.frameMs<<','<<s.queueMs<<','<<s.endFrameMs<<','<<s.fenceWaitMs<<','<<s.renderPresentMs<<','<<s.draws<<','<<s.nodes<<','<<s.rooms<<','<<s.elapsedMs<<','<<s.yaw<<','<<s.visibilityMs<<','<<s.maskMs<<','<<s.sceneDrawMs<<','<<s.extraDrawMs<<','<<s.submitMs<<','<<s.lightingMs<<','<<s.materialMs<<','<<s.orderingMs<<','<<s.beginFrameMs<<','<<s.drawPrepareMs<<','<<s.drawFlushMs<<','<<s.drawPipelineMs<<','<<s.drawBindingMs<<','<<s.uniformPackMs<<','<<s.uniformPushMs<<','<<s.drawEncodeMs<<'\n';
+    out<<"frame,frameMs,queueMs,endFrameMs,fenceWaitMs,renderPresentMs,draws,nodes,rooms,elapsedMs,yaw,visibilityMs,maskMs,sceneDrawMs,extraDrawMs,submitMs,lightingMs,materialMs,orderingMs,beginFrameMs,drawPrepareMs,drawFlushMs,drawPipelineMs,drawBindingMs,uniformPackMs,uniformPushMs,drawEncodeMs,pipelineLookups,pipelineFastHits,pipelineMapHits,pipelineCreates,pipelineBinds\n";
+    size_t i=0;for(const auto& s:samples)out<<++i<<','<<s.frameMs<<','<<s.queueMs<<','<<s.endFrameMs<<','<<s.fenceWaitMs<<','<<s.renderPresentMs<<','<<s.draws<<','<<s.nodes<<','<<s.rooms<<','<<s.elapsedMs<<','<<s.yaw<<','<<s.visibilityMs<<','<<s.maskMs<<','<<s.sceneDrawMs<<','<<s.extraDrawMs<<','<<s.submitMs<<','<<s.lightingMs<<','<<s.materialMs<<','<<s.orderingMs<<','<<s.beginFrameMs<<','<<s.drawPrepareMs<<','<<s.drawFlushMs<<','<<s.drawPipelineMs<<','<<s.drawBindingMs<<','<<s.uniformPackMs<<','<<s.uniformPushMs<<','<<s.drawEncodeMs<<','<<s.pipelineLookups<<','<<s.pipelineFastHits<<','<<s.pipelineMapHits<<','<<s.pipelineCreates<<','<<s.pipelineBinds<<'\n';
     return bool(out);
 }
 bool write(const std::filesystem::path& path,std::span<const Sample> samples,std::string& error){
@@ -105,10 +120,10 @@ static void quoted(std::ostream& out,std::string_view value){
     out<<'"';
 }
 bool metadata(std::ostream& out,const Options& o,const RunInfo& i,const Summary& s){
-    if(!s.frames||!std::isfinite(i.wallMs)||i.wallMs<s.totalMs||!std::isfinite(s.fps))return false;
+    if((!o.pipelineFastPath&&s.totalPipelineFastHits!=0)||!s.frames||!std::isfinite(i.wallMs)||i.wallMs<s.totalMs||!std::isfinite(s.fps))return false;
     out.imbue(std::locale::classic());out<<std::fixed<<std::setprecision(6);
-    out<<"{\n  \"schema\":8,\n  \"workload\":\""<<(o.sweep?"sweep":"spawn")<<"\",\n  \"width\":"<<o.width<<",\"height\":"<<o.height
-       <<",\"visibility\":"<<(o.visibility?"true":"false")<<",\"queueReuse\":"<<(o.reuseQueue?"true":"false")<<",\"vsyncRequested\":false,\"warmupSeconds\":"<<o.warmup<<",\"seconds\":"<<o.seconds;
+    out<<"{\n  \"schema\":9,\n  \"workload\":\""<<(o.sweep?"sweep":"spawn")<<"\",\n  \"width\":"<<o.width<<",\"height\":"<<o.height
+       <<",\"visibility\":"<<(o.visibility?"true":"false")<<",\"queueReuse\":"<<(o.reuseQueue?"true":"false")<<",\"pipelineFastPath\":"<<(o.pipelineFastPath?"true":"false")<<",\"vsyncRequested\":false,\"warmupSeconds\":"<<o.warmup<<",\"seconds\":"<<o.seconds;
     auto field=[&](const char* name,std::string_view value){out<<",\n  \""<<name<<"\":";quoted(out,value);};
     field("scene",i.scene);field("avatar",i.avatar);field("gpu",i.gpu);field("platform",i.platform);field("presentation",i.presentation);
     field("sceneFingerprint",i.sceneFingerprint);field("avatarFingerprint",i.avatarFingerprint);
@@ -131,7 +146,12 @@ bool metadata(std::ostream& out,const Options& o,const RunInfo& i,const Summary&
        <<",\"meanDrawBindingMs\":"<<s.meanDrawBindingMs
        <<",\"meanUniformPackMs\":"<<s.meanUniformPackMs
        <<",\"meanUniformPushMs\":"<<s.meanUniformPushMs
-       <<",\"meanDrawEncodeMs\":"<<s.meanDrawEncodeMs<<"\n}\n";
+       <<",\"meanDrawEncodeMs\":"<<s.meanDrawEncodeMs
+       <<",\"totalPipelineLookups\":"<<s.totalPipelineLookups
+       <<",\"totalPipelineFastHits\":"<<s.totalPipelineFastHits
+       <<",\"totalPipelineMapHits\":"<<s.totalPipelineMapHits
+       <<",\"totalPipelineCreates\":"<<s.totalPipelineCreates
+       <<",\"totalPipelineBinds\":"<<s.totalPipelineBinds<<"\n}\n";
     return bool(out);
 }
 bool writeMetadata(const Options& o,const RunInfo& i,const Summary& s,std::string& error){

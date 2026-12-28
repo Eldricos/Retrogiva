@@ -134,8 +134,10 @@ SdlGpuRenderer::~SdlGpuRenderer() {
     }
     if (_transfer)
         SDL_ReleaseGPUTransferBuffer(_device, _transfer);
+    _recentPipelines.clear();
+    _boundPipeline=nullptr;
     for (auto &[key, p] : _pipelines)
-        SDL_ReleaseGPUGraphicsPipeline(_device, p);
+        if (p) SDL_ReleaseGPUGraphicsPipeline(_device, p);
     for (SDL_GPUSampler *s : _samplers)
         if (s)
             SDL_ReleaseGPUSampler(_device, s);
@@ -184,6 +186,8 @@ bool SdlGpuRenderer::makeMultisampleTargets() {
     if (_msaaDepth)
         SDL_ReleaseGPUTexture(_device, _msaaDepth);
     _msaaColor = _msaaDepth = nullptr;
+    _recentPipelines.clear();
+    _boundPipeline=nullptr;
     for (auto &[key, p] : _pipelines)
         if (p)
             SDL_ReleaseGPUGraphicsPipeline(_device, p);
@@ -864,8 +868,18 @@ void SdlGpuRenderer::destroyMesh(gfx::MeshId id) {
 SDL_GPUGraphicsPipeline *SdlGpuRenderer::pipeline(const gfx::DrawState &state, bool skinned) {
     const uint32_t key = packState(state) | uint32_t(_stencilMode) << 15 | uint32_t(_mirrored) << 19 |
                          uint32_t(_stencilWhole) << 20 | uint32_t(_passSamples) << 21 | uint32_t(skinned) << 25;
-    if (auto it = _pipelines.find(key); it != _pipelines.end())
+    if (_profileSubmission) ++_submissionTiming.pipelineLookups;
+    SDL_GPUGraphicsPipeline *recent=nullptr;
+    if (_pipelineFastPath && _recentPipelines.find(key,recent)) {
+        if (_profileSubmission) ++_submissionTiming.pipelineFastHits;
+        return recent; // a cached nullptr is a known failed creation
+    }
+    if (auto it = _pipelines.find(key); it != _pipelines.end()) {
+        if (_profileSubmission) ++_submissionTiming.pipelineMapHits;
+        if (_pipelineFastPath) _recentPipelines.remember(key,it->second);
         return it->second;
+    }
+    if (_profileSubmission) ++_submissionTiming.pipelineCreates;
 
     // The mesh twice: its vertices, and (slot 1) the ones it's blended
     // towards, another animation frame's.
@@ -961,6 +975,7 @@ SDL_GPUGraphicsPipeline *SdlGpuRenderer::pipeline(const gfx::DrawState &state, b
     if (!p)
         SDL_Log("Cannot create a 3D pipeline: %s", SDL_GetError());
     _pipelines[key] = p; // a failure is remembered too, and those draws skipped
+    if (_pipelineFastPath) _recentPipelines.remember(key,p);
     return p;
 }
 
@@ -1061,6 +1076,7 @@ void SdlGpuRenderer::draw(const gfx::DrawCall &call) {
     }
     if (p != _boundPipeline) {
         SDL_BindGPUGraphicsPipeline(_pass, p);
+        if (_profileSubmission) ++_submissionTiming.pipelineBinds;
         _boundPipeline = p;
     }
     mark(_submissionTiming.drawPipelineMs);

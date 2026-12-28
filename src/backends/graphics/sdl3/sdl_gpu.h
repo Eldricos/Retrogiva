@@ -4,6 +4,7 @@
 #pragma once
 
 #include "graphics/gfx3d.h"
+#include "graphics/pipeline_lookup.h"
 
 #include <SDL3/SDL.h>
 
@@ -99,6 +100,9 @@ public:
     gfx::FrameTiming frameTiming() const override { return _timing; }
     bool setSubmissionProfiling(bool enabled) override { _profileSubmission=enabled; return true; }
     gfx::SubmissionTiming submissionTiming() const override { return _submissionTiming; }
+    bool setPipelineFastPath(bool enabled) override {
+        _pipelineFastPath=enabled; _recentPipelines.clear(); return true;
+    }
     void captureNextFrame() override { _captureWanted = true; }
     bool takeCapture(std::vector<uint8_t> &rgba) override {
         if (_capture.empty())
@@ -215,7 +219,9 @@ private:
     SDL_GPUShader *_vertexShader = nullptr, *_skinShader = nullptr;
     SDL_GPUShader *_fragmentShader = nullptr;
     SDL_GPUSampler *_samplers[32] = {}; // by clamp | mipmaps << 1 | nearest << 2 | mipNearest << 3 | anisotropic << 4
-    std::unordered_map<uint32_t, SDL_GPUGraphicsPipeline *> _pipelines; // by packed DrawState and pass
+    std::unordered_map<uint32_t, SDL_GPUGraphicsPipeline *> _pipelines; // owns handles
+    bool _pipelineFastPath=true;
+    gfx::RecentPipelineLookup<SDL_GPUGraphicsPipeline*> _recentPipelines; // non-owning
     std::unordered_map<gfx::TextureId, Texture> _textures;
     std::unordered_map<gfx::MeshId, Mesh> _meshes;
     uint32_t _nextId = 1;

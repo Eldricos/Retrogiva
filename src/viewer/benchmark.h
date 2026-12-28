@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <ostream>
 #include <span>
@@ -9,7 +10,7 @@
 #include <vector>
 namespace retrogiva::benchmark {
 struct Options {
-    bool visibility=false,sweep=false,reuseQueue=true;
+    bool visibility=false,sweep=false,reuseQueue=true,pipelineFastPath=true;
     int width=640,height=480;
     unsigned warmup=10,seconds=30;
     std::filesystem::path output;
@@ -22,6 +23,7 @@ struct Sample {
     double visibilityMs=0,maskMs=0,sceneDrawMs=0,extraDrawMs=0,submitMs=0;
     double lightingMs=0,materialMs=0,orderingMs=0;
     double beginFrameMs=0,drawPrepareMs=0,drawFlushMs=0,drawPipelineMs=0,drawBindingMs=0,uniformPackMs=0,uniformPushMs=0,drawEncodeMs=0;
+    uint64_t pipelineLookups=0,pipelineFastHits=0,pipelineMapHits=0,pipelineCreates=0,pipelineBinds=0;
 };
 struct Summary {
     size_t frames=0;
@@ -29,6 +31,7 @@ struct Summary {
     double meanVisibilityMs=0,meanMaskMs=0,meanSceneDrawMs=0,meanExtraDrawMs=0,meanSubmitMs=0;
     double meanLightingMs=0,meanMaterialMs=0,meanOrderingMs=0;
     double meanBeginFrameMs=0,meanDrawPrepareMs=0,meanDrawFlushMs=0,meanDrawPipelineMs=0,meanDrawBindingMs=0,meanUniformPackMs=0,meanUniformPushMs=0,meanDrawEncodeMs=0;
+    uint64_t totalPipelineLookups=0,totalPipelineFastHits=0,totalPipelineMapHits=0,totalPipelineCreates=0,totalPipelineBinds=0;
 };
 constexpr size_t maxSamples=1000000;
 bool summarize(std::span<const Sample>,Summary&);

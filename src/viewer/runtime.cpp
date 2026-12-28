@@ -165,6 +165,9 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
     Renderer3D *r=nullptr;
     if(auto e=sys.init3D(config.width,config.height,r)){std::cerr<<e.message<<'\n';return 1;}
     if(!r)return 1;
+    if(bench&&!r->setPipelineFastPath(bench->pipelineFastPath)){
+        std::cerr<<"BENCHMARK ABORT pipeline lookup mode unavailable\n";return 1;
+    }
     reluva::audio::Mixer audioMixer(sys.audioRate());
     spatial::Space soundSpace(audioMixer);
     game::GameplayAudio gameSound(soundSpace);
@@ -330,7 +333,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
     const auto benchmarkStart=Clock::now();
     const auto measureStart=benchmarkStart+std::chrono::seconds(bench?bench->warmup:0);
     const auto measureEnd=measureStart+std::chrono::seconds(bench?bench->seconds:0);
-    if(bench)std::cout<<"BENCHMARK START mode="<<(bench->sweep?"sweep":"spawn")<<" width="<<config.width<<" height="<<config.height<<" visibility="<<bench->visibility<<" queueReuse="<<bench->reuseQueue<<" vsync=0 warmup="<<bench->warmup<<" seconds="<<bench->seconds<<" gpu="<<r->deviceName()<<'\n';
+    if(bench)std::cout<<"BENCHMARK START mode="<<(bench->sweep?"sweep":"spawn")<<" width="<<config.width<<" height="<<config.height<<" visibility="<<bench->visibility<<" queueReuse="<<bench->reuseQueue<<" pipelineFastPath="<<bench->pipelineFastPath<<" vsync=0 warmup="<<bench->warmup<<" seconds="<<bench->seconds<<" gpu="<<r->deviceName()<<'\n';
     bool benchmarkComplete=false;
     while(!quit&&!sys.quitRequested()){
         auto frameStart=Clock::now();
@@ -1009,7 +1012,8 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                  Millis(visibilityEnd-visibilityStart).count(),Millis(queueStart-visibilityEnd).count(),
                  Millis(sceneDrawEnd-queueStart).count(),Millis(queueEnd-sceneDrawEnd).count(),Millis(submitEnd-queueEnd).count(),
                  sceneTiming.lightingMs,sceneTiming.materialMs,sceneTiming.orderingMs,
-                 Millis(beginFrameEnd-queueEnd).count(),submission.drawPrepareMs,submission.drawFlushMs,submission.drawPipelineMs,submission.drawBindingMs,submission.uniformPackMs,submission.uniformPushMs,submission.drawEncodeMs});
+                 Millis(beginFrameEnd-queueEnd).count(),submission.drawPrepareMs,submission.drawFlushMs,submission.drawPipelineMs,submission.drawBindingMs,submission.uniformPackMs,submission.uniformPushMs,submission.drawEncodeMs,
+                 submission.pipelineLookups,submission.pipelineFastHits,submission.pipelineMapHits,submission.pipelineCreates,submission.pipelineBinds});
             if(frameEnd>=measureEnd){benchmarkComplete=true;break;}
         }
     }
