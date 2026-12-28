@@ -38,7 +38,17 @@ static bool valid(const Sample& s){
         std::isfinite(s.submitMs)&&s.submitMs>=0&&
         std::isfinite(s.lightingMs)&&s.lightingMs>=0&&
         std::isfinite(s.materialMs)&&s.materialMs>=0&&
-        std::isfinite(s.orderingMs)&&s.orderingMs>=0;
+        std::isfinite(s.orderingMs)&&s.orderingMs>=0&&
+        std::isfinite(s.beginFrameMs)&&s.beginFrameMs>=0&&
+        std::isfinite(s.drawPrepareMs)&&s.drawPrepareMs>=0&&
+        std::isfinite(s.drawFlushMs)&&s.drawFlushMs>=0&&
+        std::isfinite(s.drawPipelineMs)&&s.drawPipelineMs>=0&&
+        std::isfinite(s.drawBindingMs)&&s.drawBindingMs>=0&&
+        std::isfinite(s.uniformPackMs)&&s.uniformPackMs>=0&&
+        std::isfinite(s.uniformPushMs)&&s.uniformPushMs>=0&&
+        std::isfinite(s.drawEncodeMs)&&s.drawEncodeMs>=0&&
+        s.fenceWaitMs<=s.beginFrameMs+1e-9&&
+        s.beginFrameMs+s.drawPrepareMs+s.drawFlushMs+s.drawPipelineMs+s.drawBindingMs+s.uniformPackMs+s.uniformPushMs+s.drawEncodeMs<=s.submitMs+1e-9;
 }
 bool summarize(std::span<const Sample> samples,Summary& out){
     if(samples.empty()||samples.size()>maxSamples)return false;
@@ -46,6 +56,7 @@ bool summarize(std::span<const Sample> samples,Summary& out){
     for(const auto& f:samples){if(!valid(f))return false;times.push_back(f.frameMs);s.totalMs+=f.frameMs;
         s.meanVisibilityMs+=f.visibilityMs; s.meanMaskMs+=f.maskMs; s.meanSceneDrawMs+=f.sceneDrawMs; s.meanExtraDrawMs+=f.extraDrawMs; s.meanSubmitMs+=f.submitMs;
         s.meanLightingMs+=f.lightingMs; s.meanMaterialMs+=f.materialMs; s.meanOrderingMs+=f.orderingMs;
+        s.meanBeginFrameMs+=f.beginFrameMs; s.meanDrawPrepareMs+=f.drawPrepareMs; s.meanDrawFlushMs+=f.drawFlushMs; s.meanDrawPipelineMs+=f.drawPipelineMs; s.meanDrawBindingMs+=f.drawBindingMs; s.meanUniformPackMs+=f.uniformPackMs; s.meanUniformPushMs+=f.uniformPushMs; s.meanDrawEncodeMs+=f.drawEncodeMs;
     }
     if(!std::isfinite(s.totalMs))return false;
     std::sort(times.begin(),times.end());
@@ -53,6 +64,7 @@ bool summarize(std::span<const Sample> samples,Summary& out){
     s.frames=times.size();
     s.meanVisibilityMs/=s.frames; s.meanMaskMs/=s.frames; s.meanSceneDrawMs/=s.frames; s.meanExtraDrawMs/=s.frames; s.meanSubmitMs/=s.frames;
     s.meanLightingMs/=s.frames; s.meanMaterialMs/=s.frames; s.meanOrderingMs/=s.frames;
+    s.meanBeginFrameMs/=s.frames; s.meanDrawPrepareMs/=s.frames; s.meanDrawFlushMs/=s.frames; s.meanDrawPipelineMs/=s.frames; s.meanDrawBindingMs/=s.frames; s.meanUniformPackMs/=s.frames; s.meanUniformPushMs/=s.frames; s.meanDrawEncodeMs/=s.frames;
     s.meanMs=s.totalMs/s.frames;s.fps=1000/s.meanMs;
     s.p50Ms=percentile(.50);s.p95Ms=percentile(.95);s.p99Ms=percentile(.99);s.maxMs=times.back();
     size_t slow=(s.frames+99)/100;double sum=0;
@@ -63,8 +75,8 @@ bool csv(std::ostream& out,std::span<const Sample> samples){
     if(samples.empty()||samples.size()>maxSamples)return false;
     for(const auto& s:samples)if(!valid(s))return false;
     out.imbue(std::locale::classic());out<<std::fixed<<std::setprecision(6);
-    out<<"frame,frameMs,queueMs,endFrameMs,fenceWaitMs,renderPresentMs,draws,nodes,rooms,elapsedMs,yaw,visibilityMs,maskMs,sceneDrawMs,extraDrawMs,submitMs,lightingMs,materialMs,orderingMs\n";
-    size_t i=0;for(const auto& s:samples)out<<++i<<','<<s.frameMs<<','<<s.queueMs<<','<<s.endFrameMs<<','<<s.fenceWaitMs<<','<<s.renderPresentMs<<','<<s.draws<<','<<s.nodes<<','<<s.rooms<<','<<s.elapsedMs<<','<<s.yaw<<','<<s.visibilityMs<<','<<s.maskMs<<','<<s.sceneDrawMs<<','<<s.extraDrawMs<<','<<s.submitMs<<','<<s.lightingMs<<','<<s.materialMs<<','<<s.orderingMs<<'\n';
+    out<<"frame,frameMs,queueMs,endFrameMs,fenceWaitMs,renderPresentMs,draws,nodes,rooms,elapsedMs,yaw,visibilityMs,maskMs,sceneDrawMs,extraDrawMs,submitMs,lightingMs,materialMs,orderingMs,beginFrameMs,drawPrepareMs,drawFlushMs,drawPipelineMs,drawBindingMs,uniformPackMs,uniformPushMs,drawEncodeMs\n";
+    size_t i=0;for(const auto& s:samples)out<<++i<<','<<s.frameMs<<','<<s.queueMs<<','<<s.endFrameMs<<','<<s.fenceWaitMs<<','<<s.renderPresentMs<<','<<s.draws<<','<<s.nodes<<','<<s.rooms<<','<<s.elapsedMs<<','<<s.yaw<<','<<s.visibilityMs<<','<<s.maskMs<<','<<s.sceneDrawMs<<','<<s.extraDrawMs<<','<<s.submitMs<<','<<s.lightingMs<<','<<s.materialMs<<','<<s.orderingMs<<','<<s.beginFrameMs<<','<<s.drawPrepareMs<<','<<s.drawFlushMs<<','<<s.drawPipelineMs<<','<<s.drawBindingMs<<','<<s.uniformPackMs<<','<<s.uniformPushMs<<','<<s.drawEncodeMs<<'\n';
     return bool(out);
 }
 bool write(const std::filesystem::path& path,std::span<const Sample> samples,std::string& error){
@@ -95,7 +107,7 @@ static void quoted(std::ostream& out,std::string_view value){
 bool metadata(std::ostream& out,const Options& o,const RunInfo& i,const Summary& s){
     if(!s.frames||!std::isfinite(i.wallMs)||i.wallMs<s.totalMs||!std::isfinite(s.fps))return false;
     out.imbue(std::locale::classic());out<<std::fixed<<std::setprecision(6);
-    out<<"{\n  \"schema\":7,\n  \"workload\":\""<<(o.sweep?"sweep":"spawn")<<"\",\n  \"width\":"<<o.width<<",\"height\":"<<o.height
+    out<<"{\n  \"schema\":8,\n  \"workload\":\""<<(o.sweep?"sweep":"spawn")<<"\",\n  \"width\":"<<o.width<<",\"height\":"<<o.height
        <<",\"visibility\":"<<(o.visibility?"true":"false")<<",\"queueReuse\":"<<(o.reuseQueue?"true":"false")<<",\"vsyncRequested\":false,\"warmupSeconds\":"<<o.warmup<<",\"seconds\":"<<o.seconds;
     auto field=[&](const char* name,std::string_view value){out<<",\n  \""<<name<<"\":";quoted(out,value);};
     field("scene",i.scene);field("avatar",i.avatar);field("gpu",i.gpu);field("platform",i.platform);field("presentation",i.presentation);
@@ -111,7 +123,15 @@ bool metadata(std::ostream& out,const Options& o,const RunInfo& i,const Summary&
        <<",\"meanSubmitMs\":"<<s.meanSubmitMs
        <<",\"meanLightingMs\":"<<s.meanLightingMs
        <<",\"meanMaterialMs\":"<<s.meanMaterialMs
-       <<",\"meanOrderingMs\":"<<s.meanOrderingMs<<"\n}\n";
+       <<",\"meanOrderingMs\":"<<s.meanOrderingMs
+       <<",\"meanBeginFrameMs\":"<<s.meanBeginFrameMs
+       <<",\"meanDrawPrepareMs\":"<<s.meanDrawPrepareMs
+       <<",\"meanDrawFlushMs\":"<<s.meanDrawFlushMs
+       <<",\"meanDrawPipelineMs\":"<<s.meanDrawPipelineMs
+       <<",\"meanDrawBindingMs\":"<<s.meanDrawBindingMs
+       <<",\"meanUniformPackMs\":"<<s.meanUniformPackMs
+       <<",\"meanUniformPushMs\":"<<s.meanUniformPushMs
+       <<",\"meanDrawEncodeMs\":"<<s.meanDrawEncodeMs<<"\n}\n";
     return bool(out);
 }
 bool writeMetadata(const Options& o,const RunInfo& i,const Summary& s,std::string& error){

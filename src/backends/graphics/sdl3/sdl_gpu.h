@@ -97,6 +97,8 @@ public:
     }
     void endFrame(const Surface *overlay) override;
     gfx::FrameTiming frameTiming() const override { return _timing; }
+    bool setSubmissionProfiling(bool enabled) override { _profileSubmission=enabled; return true; }
+    gfx::SubmissionTiming submissionTiming() const override { return _submissionTiming; }
     void captureNextFrame() override { _captureWanted = true; }
     bool takeCapture(std::vector<uint8_t> &rgba) override {
         if (_capture.empty())
@@ -164,6 +166,8 @@ private:
     SDL_GPUFence *_frameFences[kFramesInFlight] = {}; // the last frames sent, by _frameIndex
     unsigned _frameIndex = 0;
     gfx::FrameTiming _timing{};
+    bool _profileSubmission=false;
+    gfx::SubmissionTiming _submissionTiming{};
     SDL_GPUGraphicsPipeline *pipeline(const gfx::DrawState &state, bool skinned);
 
     SDL_GPUDevice *_device;

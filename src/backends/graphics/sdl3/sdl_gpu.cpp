@@ -974,6 +974,7 @@ void SdlGpuRenderer::beginFrame(const gfx::Mat4 &viewProj, const gfx::Vec3 &eye,
     // No more than kFramesInFlight frames on the GPU: each holds command
     // buffers, whose descriptor-set caches SDL keeps.
     _timing={};
+    if (_profileSubmission) _submissionTiming={};
     const auto waitStart=std::chrono::steady_clock::now();
     waitAndRelease(_device, _frameFences[_frameIndex % kFramesInFlight]);
     _timing.fenceWaitMs=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-waitStart).count();
@@ -995,17 +996,38 @@ void SdlGpuRenderer::beginFrame(const gfx::Mat4 &viewProj, const gfx::Vec3 &eye,
 }
 
 void SdlGpuRenderer::draw(const gfx::DrawCall &call) {
-    if (!_pass || call.indexCount == 0)
+    using Clock=std::chrono::steady_clock;
+    using Millis=std::chrono::duration<double,std::milli>;
+    const bool profile=_profileSubmission;
+    auto stageStart=profile?Clock::now():Clock::time_point{};
+    // Consecutive boundaries never overlap; no new clock reads when disabled.
+    auto mark=[&](double& total){
+        if(profile){
+            const auto end=Clock::now();
+            total+=Millis(end-stageStart).count();
+            stageStart=end;
+        }
+    };
+    if (!_pass || call.indexCount == 0) {
+        mark(_submissionTiming.drawPrepareMs);
         return;
+    }
+    mark(_submissionTiming.drawPrepareMs);
     flush();
+    mark(_submissionTiming.drawFlushMs);
     auto mesh = _meshes.find(call.mesh);
-    if (mesh == _meshes.end())
+    if (mesh == _meshes.end()) {
+        mark(_submissionTiming.drawPrepareMs);
         return;
+    }
     const bool skinned=mesh->second.palette!=nullptr;
     if(skinned&&(call.vertexOffset!=0||call.oldVertexOffset!=0||call.backLerp!=0||
        call.firstIndex>mesh->second.indexBytes/4||call.indexCount>mesh->second.indexBytes/4-call.firstIndex)){
-        SDL_Log("Invalid skinned draw range or legacy frame blend");return;
+        SDL_Log("Invalid skinned draw range or legacy frame blend");
+        mark(_submissionTiming.drawPrepareMs);
+        return;
     }
+    mark(_submissionTiming.drawPrepareMs);
     // With the frame's alpha unused, blends of the source alpha go through
     // one pipeline, (one, one minus source alpha), the factors applied in
     // the fragment shader (blendOut). Games that alternate, say, blended
@@ -1033,12 +1055,15 @@ void SdlGpuRenderer::draw(const gfx::DrawCall &call) {
         }
     }
     SDL_GPUGraphicsPipeline *p = pipeline(state,skinned);
-    if (!p)
+    if (!p) {
+        mark(_submissionTiming.drawPipelineMs);
         return;
+    }
     if (p != _boundPipeline) {
         SDL_BindGPUGraphicsPipeline(_pass, p);
         _boundPipeline = p;
     }
+    mark(_submissionTiming.drawPipelineMs);
     // The frame's vertices and the old frame's, by where the bindings
     // start; without a blend both are the same.
     const int32_t oldOffset = call.backLerp != 0 ? call.oldVertexOffset : call.vertexOffset;
@@ -1061,6 +1086,7 @@ void SdlGpuRenderer::draw(const gfx::DrawCall &call) {
         tex = _textures.find(_white);
     SDL_GPUTextureSamplerBinding binding{tex->second.texture, _samplers[tex->second.sampler]};
     SDL_BindGPUFragmentSamplers(_pass, 0, &binding, 1);
+    mark(_submissionTiming.drawBindingMs);
 
     VertexUniforms vu{};
     auto put = [](float *out, const auto &in) { std::copy(in.begin(), in.end(), out); };
@@ -1135,7 +1161,9 @@ void SdlGpuRenderer::draw(const gfx::DrawCall &call) {
             put(u.c, d.vector);
         }
     }
+    mark(_submissionTiming.uniformPackMs);
     SDL_PushGPUVertexUniformData(_cmd, 0, &vu, sizeof(vu));
+    mark(_submissionTiming.uniformPushMs);
     FragmentUniforms fu{};
     fu.params[0] = float(call.state.alphaTest);
     fu.params[3] = call.fogDepth > 0 ? 1.0f : 0.0f;
@@ -1174,9 +1202,12 @@ void SdlGpuRenderer::draw(const gfx::DrawCall &call) {
             std::copy(_lights[i].color.begin(), _lights[i].color.end(), fu.lightColor[i]);
         }
     }
+    mark(_submissionTiming.uniformPackMs);
     SDL_PushGPUFragmentUniformData(_cmd, 0, &fu, sizeof(fu));
+    mark(_submissionTiming.uniformPushMs);
 
     SDL_DrawGPUIndexedPrimitives(_pass, call.indexCount, 1, call.firstIndex, 0, 0);
+    mark(_submissionTiming.drawEncodeMs);
 }
 
 // Submits the frame's commands with a copy of `frame` into memory, waits

@@ -692,6 +692,9 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
         }
         size_t activeLights=0;
         SceneDrawTiming sceneTiming;
+        if(bench&&!r->setSubmissionProfiling(true)){
+            std::cerr<<"BENCHMARK ABORT submission profiling unavailable\n";return 1;
+        }
         auto queueStart=Clock::now();
         auto draws=res.draws(view.eye,view.forward(),float(now-start)/1000,f,lightmaps,cull,mask,
             dynamicLights?std::span<const world::SceneLight>(authoredLights):std::span<const world::SceneLight>{},&indoor,&activeLights,gameplay?std::span<const Vec3>(doors.offsets()):std::span<const Vec3>{},bench?&sceneTiming:nullptr,!bench||bench->reuseQueue);
@@ -735,8 +738,12 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
         }
         auto queueEnd=Clock::now();
         r->beginFrame(vp,view.eye,{24,29,35});
+        const auto beginFrameEnd=bench?Clock::now():Clock::time_point{};
         for(const auto &draw:draws)r->draw(draw);
         const auto submitEnd=bench?Clock::now():Clock::time_point{};
+        // Exclude endFrame's optional full-screen processing draw.
+        const auto submission=bench?r->submissionTiming():SubmissionTiming{};
+        if(bench)r->setSubmissionProfiling(false);
         ++frames;if(now-report>=1000){
             fps=unsigned(frames*1000ull/(now-report));frames=0;report=now;
             if(sampleCount){frameMs=frameSum/sampleCount;queueMs=queueSum/sampleCount;presentMs=presentSum/sampleCount;fenceMs=fenceSum/sampleCount;renderPresentMs=renderPresentSum/sampleCount;}
@@ -1001,7 +1008,8 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                 Millis(frameStart-firstMeasured).count(),cam.yaw,
                  Millis(visibilityEnd-visibilityStart).count(),Millis(queueStart-visibilityEnd).count(),
                  Millis(sceneDrawEnd-queueStart).count(),Millis(queueEnd-sceneDrawEnd).count(),Millis(submitEnd-queueEnd).count(),
-                 sceneTiming.lightingMs,sceneTiming.materialMs,sceneTiming.orderingMs});
+                 sceneTiming.lightingMs,sceneTiming.materialMs,sceneTiming.orderingMs,
+                 Millis(beginFrameEnd-queueEnd).count(),submission.drawPrepareMs,submission.drawFlushMs,submission.drawPipelineMs,submission.drawBindingMs,submission.uniformPackMs,submission.uniformPushMs,submission.drawEncodeMs});
             if(frameEnd>=measureEnd){benchmarkComplete=true;break;}
         }
     }

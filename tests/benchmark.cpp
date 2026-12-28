@@ -15,11 +15,12 @@ int main(){
     if(parse(overflow,o,error))return 3;
     std::vector<Sample> samples(100);
     for(size_t i=0;i<100;++i)samples[i].frameMs=double(i+1);
-    for(auto& f:samples){f.visibilityMs=.125;f.maskMs=.25;f.sceneDrawMs=.5;f.extraDrawMs=1;f.submitMs=2;f.lightingMs=.125;f.materialMs=.25;f.orderingMs=.0625;}
+    for(auto& f:samples){f.visibilityMs=.125;f.maskMs=.25;f.sceneDrawMs=.5;f.extraDrawMs=1;f.submitMs=2;f.lightingMs=.125;f.materialMs=.25;f.orderingMs=.0625;f.fenceWaitMs=.125;f.beginFrameMs=.25;f.drawPrepareMs=.125;f.drawFlushMs=.125;f.drawPipelineMs=.125;f.drawBindingMs=.125;f.uniformPackMs=.125;f.uniformPushMs=.125;f.drawEncodeMs=.125;}
     Summary s;
     if(!summarize(samples,s)||s.frames!=100||s.totalMs!=5050||s.meanMs!=50.5||s.p50Ms!=50||s.p95Ms!=95||s.p99Ms!=99||s.maxMs!=100||s.low1Fps!=10||std::abs(s.fps-1000/50.5)>1e-9)return 4;
     if(s.meanVisibilityMs!=.125||s.meanMaskMs!=.25||s.meanSceneDrawMs!=.5||s.meanExtraDrawMs!=1||s.meanSubmitMs!=2)return 10;
     if(s.meanLightingMs!=.125||s.meanMaterialMs!=.25||s.meanOrderingMs!=.0625)return 14;
+    if(s.meanBeginFrameMs!=.25||s.meanDrawPrepareMs!=.125||s.meanDrawFlushMs!=.125||s.meanDrawPipelineMs!=.125||s.meanDrawBindingMs!=.125||s.meanUniformPackMs!=.125||s.meanUniformPushMs!=.125||s.meanDrawEncodeMs!=.125)return 25;
     std::ostringstream out;if(!csv(out,samples)||!out.str().starts_with("frame,frameMs,queueMs,")||out.str().find("100,100.000000,")==std::string::npos)return 5;
     const std::string_view sweep[]={"640x480","off","0","30","result.csv","sweep"};
     if(!parse(sweep,o,error)||!o.sweep||sweepYaw(0)!=0||sweepYaw(10)!=0||std::abs(sweepYaw(5)-3.141592653589793)>1e-9)return 7;
@@ -32,12 +33,26 @@ int main(){
     if(!parse(reuse,o,error)||!o.reuseQueue||!o.sweep)return 22;
     RunInfo info;info.wallMs=5100;info.gpu="quote\"slash\\";
     std::ostringstream json;if(!metadata(json,o,info,s)||json.str().find("\"wallFps\"")==std::string::npos||json.str().find("quote\\\"slash\\\\")==std::string::npos)return 8;
-    if(json.str().find("\"schema\":7")==std::string::npos||json.str().find("\"meanSubmitMs\":2.000000")==std::string::npos||out.str().find("yaw,visibilityMs,maskMs,sceneDrawMs,extraDrawMs,submitMs")==std::string::npos)return 11;
-    if(json.str().find("\"meanLightingMs\":0.125000")==std::string::npos||json.str().find("\"meanMaterialMs\":0.250000")==std::string::npos||json.str().find("\"meanOrderingMs\":0.062500")==std::string::npos||out.str().find("submitMs,lightingMs,materialMs,orderingMs\n")==std::string::npos)return 15;
+    if(json.str().find("\"schema\":8")==std::string::npos||json.str().find("\"meanSubmitMs\":2.000000")==std::string::npos||out.str().find("yaw,visibilityMs,maskMs,sceneDrawMs,extraDrawMs,submitMs")==std::string::npos)return 11;
+    if(json.str().find("\"meanLightingMs\":0.125000")==std::string::npos||json.str().find("\"meanMaterialMs\":0.250000")==std::string::npos||json.str().find("\"meanOrderingMs\":0.062500")==std::string::npos||out.str().find("submitMs,lightingMs,materialMs,orderingMs,beginFrameMs,drawPrepareMs,drawFlushMs,drawPipelineMs,drawBindingMs,uniformPackMs,uniformPushMs,drawEncodeMs\n")==std::string::npos)return 15;
     if(out.str().find("cacheEligible")!=std::string::npos||json.str().find("\"materialCache\"")!=std::string::npos||json.str().find("\"totalCacheHits\"")!=std::string::npos)return 20;
     if(json.str().find("\"queueReuse\":true")==std::string::npos)return 23;
     std::ostringstream freshJson;
     if(!parse(fresh,o,error)||!metadata(freshJson,o,info,s)||freshJson.str().find("\"queueReuse\":false")==std::string::npos)return 24;
+    if(json.str().find("\"meanBeginFrameMs\":0.250000")==std::string::npos||json.str().find("\"meanDrawPrepareMs\":0.125000")==std::string::npos||json.str().find("\"meanDrawFlushMs\":0.125000")==std::string::npos||json.str().find("\"meanDrawPipelineMs\":0.125000")==std::string::npos||json.str().find("\"meanDrawBindingMs\":0.125000")==std::string::npos||json.str().find("\"meanUniformPackMs\":0.125000")==std::string::npos||json.str().find("\"meanUniformPushMs\":0.125000")==std::string::npos||json.str().find("\"meanDrawEncodeMs\":0.125000")==std::string::npos)return 26;
+    // Every new stage rejects negative/nonfinite values; enforce nesting.
+    double Sample::* stages[]={&Sample::beginFrameMs,&Sample::drawPrepareMs,&Sample::drawFlushMs,&Sample::drawPipelineMs,&Sample::drawBindingMs,&Sample::uniformPackMs,&Sample::uniformPushMs,&Sample::drawEncodeMs};
+    for(auto stage:stages){
+        const double saved=samples[0].*stage;
+        for(double invalid:{-1.,std::numeric_limits<double>::infinity(),std::numeric_limits<double>::quiet_NaN()}){
+            samples[0].*stage=invalid;if(summarize(samples,s)||csv(out,samples))return 27;
+        }
+        samples[0].*stage=saved;
+    }
+    samples[0].drawEncodeMs=2;if(summarize(samples,s)||csv(out,samples))return 28;
+    samples[0].drawEncodeMs=.125;
+    samples[0].fenceWaitMs=.5;if(summarize(samples,s)||csv(out,samples))return 29;
+    samples[0].fenceWaitMs=.125;
     samples[0].lightingMs=-1;if(summarize(samples,s)||csv(out,samples))return 16;
     samples[0].lightingMs=.125;samples[0].materialMs=std::numeric_limits<double>::quiet_NaN();if(summarize(samples,s)||csv(out,samples))return 17;
     samples[0].materialMs=.25;samples[0].orderingMs=std::numeric_limits<double>::infinity();if(summarize(samples,s)||csv(out,samples))return 18;

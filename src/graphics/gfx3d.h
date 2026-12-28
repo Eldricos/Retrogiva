@@ -372,6 +372,11 @@ enum class FrameColorMode : uint8_t { rgba8888 = 0, rgb565 = 1, dither565 = 2 };
 
 // CPU wall-clock durations, not GPU timestamps.
 struct FrameTiming {double fenceWaitMs=0,renderPresentMs=0;};
+// CPU durations accumulated in draw() calls during an opt-in profiling frame.
+// No GPU timestamps; snapshot before endFrame() for scene submission only.
+struct SubmissionTiming {
+    double drawPrepareMs=0,drawFlushMs=0,drawPipelineMs=0,drawBindingMs=0,uniformPackMs=0,uniformPushMs=0,drawEncodeMs=0;
+};
 class Renderer3D {
 public:
     virtual ~Renderer3D() = default;
@@ -560,6 +565,10 @@ public:
      */
     virtual void endFrame(const Surface *overlay) = 0;
     virtual FrameTiming frameTiming() const { return {}; }
+    // Returns true if the backend supports the opt-in submission profiler.
+    // Profiling is off by default and counters reset at beginFrame().
+    virtual bool setSubmissionProfiling(bool enabled) { (void)enabled; return false; }
+    virtual SubmissionTiming submissionTiming() const { return {}; }
     /**
      * Keeps a copy of the next finished frame (as shown, brightness
      * included, without the overlay) for takeCapture().
