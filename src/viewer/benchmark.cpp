@@ -10,7 +10,7 @@ namespace retrogiva::benchmark {
 bool parse(std::span<const std::string_view> args,Options& out,std::string& error){
     Options o;
     auto fail=[&](const char* message){error=message;return false;};
-    if(args.size()<5||args.size()>9)return fail("Expected resolution, visibility, warmup seconds, measured seconds, CSV path");
+    if(args.size()<5||args.size()>10)return fail("Expected resolution, visibility, warmup seconds, measured seconds, CSV path");
     if(args[0]=="640x480"){}else if(args[0]=="800x600"){o.width=800;o.height=600;}else return fail("Invalid benchmark resolution");
     if(args[1]=="on")o.visibility=true;else if(args[1]!="off")return fail("Invalid benchmark visibility");
     auto number=[](std::string_view s,unsigned& n){
@@ -26,7 +26,8 @@ bool parse(std::span<const std::string_view> args,Options& out,std::string& erro
     if(args.size()>=6){if(args[5]=="sweep")o.sweep=true;else if(args[5]!="spawn")return fail("Invalid workload (spawn or sweep)");}
     if(args.size()>=7){if(args[6]=="queue-fresh")o.reuseQueue=false;else if(args[6]!="queue-reuse")return fail("Invalid queue mode (queue-fresh or queue-reuse)");}
     if(args.size()>=8){if(args[7]=="pipeline-map")o.pipelineFastPath=false;else if(args[7]!="pipeline-fast")return fail("Invalid pipeline mode (pipeline-fast or pipeline-map)");}
-    if(args.size()==9){if(args[8]=="sampler-on")o.samplerReuse=true;else if(args[8]!="sampler-off")return fail("Invalid sampler mode (sampler-off or sampler-on)");}
+    if(args.size()>=9){if(args[8]=="sampler-on")o.samplerReuse=true;else if(args[8]!="sampler-off")return fail("Invalid sampler mode (sampler-off or sampler-on)");}
+    if(args.size()==10){if(args[9]=="uniform-on")o.uniformReuse=true;else if(args[9]!="uniform-off")return fail("Invalid uniform mode (uniform-off or uniform-on)");}
     out=std::move(o);error.clear();return true;
 }
 static bool valid(const Sample& s){
@@ -161,8 +162,8 @@ static void quoted(std::ostream& out,std::string_view value){
 bool metadata(std::ostream& out,const Options& o,const RunInfo& i,const Summary& s){
     if((!o.samplerReuse&&(s.totalSamplerSkipSamePipeline||s.totalSamplerSkipAcrossPipeline))||(!o.pipelineFastPath&&s.totalPipelineFastHits!=0)||!s.frames||!std::isfinite(i.wallMs)||i.wallMs<s.totalMs||!std::isfinite(s.fps))return false;
     out.imbue(std::locale::classic());out<<std::fixed<<std::setprecision(6);
-    out<<"{\n  \"schema\":11,\n  \"workload\":\""<<(o.sweep?"sweep":"spawn")<<"\",\n  \"width\":"<<o.width<<",\"height\":"<<o.height
-       <<",\"visibility\":"<<(o.visibility?"true":"false")<<",\"queueReuse\":"<<(o.reuseQueue?"true":"false")<<",\"pipelineFastPath\":"<<(o.pipelineFastPath?"true":"false")<<",\"samplerReuse\":"<<(o.samplerReuse?"true":"false")<<",\"vsyncRequested\":false,\"warmupSeconds\":"<<o.warmup<<",\"seconds\":"<<o.seconds;
+    out<<"{\n  \"schema\":12,\n  \"workload\":\""<<(o.sweep?"sweep":"spawn")<<"\",\n  \"width\":"<<o.width<<",\"height\":"<<o.height
+       <<",\"visibility\":"<<(o.visibility?"true":"false")<<",\"queueReuse\":"<<(o.reuseQueue?"true":"false")<<",\"pipelineFastPath\":"<<(o.pipelineFastPath?"true":"false")<<",\"samplerReuse\":"<<(o.samplerReuse?"true":"false")<<",\"uniformReuse\":"<<(o.uniformReuse?"true":"false")<<",\"vsyncRequested\":false,\"warmupSeconds\":"<<o.warmup<<",\"seconds\":"<<o.seconds;
     auto field=[&](const char* name,std::string_view value){out<<",\n  \""<<name<<"\":";quoted(out,value);};
     field("scene",i.scene);field("avatar",i.avatar);field("gpu",i.gpu);field("platform",i.platform);field("presentation",i.presentation);
     field("sceneFingerprint",i.sceneFingerprint);field("avatarFingerprint",i.avatarFingerprint);

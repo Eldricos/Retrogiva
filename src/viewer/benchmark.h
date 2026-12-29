@@ -10,7 +10,7 @@
 #include <vector>
 namespace retrogiva::benchmark {
 struct Options {
-    bool visibility=false,sweep=false,reuseQueue=true,pipelineFastPath=true,samplerReuse=false;
+    bool visibility=false,sweep=false,reuseQueue=true,pipelineFastPath=true,samplerReuse=false,uniformReuse=false;
     int width=640,height=480;
     unsigned warmup=10,seconds=30;
     std::filesystem::path output;

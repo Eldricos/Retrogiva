@@ -177,4 +177,59 @@ int verifyGpuSamplers(){
     r->destroyMesh(skin);r->destroyMesh(mesh);r->destroyTexture(a);r->destroyTexture(b);r->destroyTexture(c);
     std::cout<<(ok?"GPU_SAMPLER_VERIFY PASS":"GPU_SAMPLER_VERIFY FAIL")<<'\n';return ok?0:1;
 }
+
+// Reference versus reused uniform packing on actual GPU; no sampler reuse.
+int verifyGpuUniforms(){
+    using namespace reluva;using namespace reluva::gfx;
+    SdlSystem sys;if(auto e=sys.init()){std::cerr<<e.message<<'\n';return 1;}
+    Renderer3D* r=nullptr;constexpr int w=64,h=64;
+    if(auto e=sys.init3D(w,h,r)){std::cerr<<e.message<<'\n';return 1;}
+    if(!r||!r->setSamplerReuse(false))return 1;
+    std::vector<Vertex> v(4);
+    const float xy[4][2]={{-1,-1},{1,-1},{1,1},{-1,1}};
+    for(size_t i=0;i<4;++i){
+        v[i].pos[0]=xy[i][0];v[i].pos[1]=xy[i][1];v[i].pos[2]=.5f;
+        v[i].normal[2]=1;std::fill_n(v[i].color,4,uint8_t(255));
+    }
+    MeshId mesh=0;if(r->createMesh(v,{0,1,2,0,2,3},mesh))return 1;
+    std::vector<DynamicLight> lights(2),volumes(1);
+    lights[0].origin={0,0,1};lights[0].radius=4;lights[0].color={.7f,.1f,.2f};
+    lights[1].origin={1,0,1};lights[1].radius=3;lights[1].color={.1f,.5f,.2f};
+    volumes[0]=lights[0];volumes[0].fog=.25f;
+    auto render=[&](bool reuse,std::vector<uint8_t>& pixels){
+        if(!r->setUniformReuse(reuse))return false;
+        r->setDynamicLights(lights);r->setVolumeLights(volumes);
+        r->beginFrame(identity(),{0,0,1},{0,0,0});
+        DrawCall d;d.mesh=mesh;d.indexCount=6;d.state.cull=Cull::kNone;
+        d.state.depthTest=d.state.depthWrite=false;
+        auto tile=[&](int n){r->setViewport((n%4)*16,(n/4)*32,16,32);r->draw(d);};
+        d.color={1,.2f,.2f,1};d.time=.25f;tile(0);
+        d.rgbSource=ColorSource::kLighting;d.ambientLight={.4f,.4f,.4f};d.vertexLightCount=2;
+        d.vertexLights[0].position={0,0,1};d.vertexLights[0].radius=3;d.vertexLights[0].color={.5f,.5f,.5f};
+        d.vertexLights[1]=d.vertexLights[0];tile(1);
+        d.vertexLightCount=0;d.rgbSource=ColorSource::kConstant;d.color={.2f,1,.2f,1};tile(2);
+        d.dynamicLights=true;tile(3);
+        r->clearDepth();
+        auto view=identity();view[12]=.1f;r->setView(view,{.5f,0,1});
+        d.dynamicLights=false;d.dynamicLightsTextured=true;tile(4);
+        r->setDynamicLights({lights[0]});tile(5);
+        d.volumeLights=true;tile(6);
+        d.volumeLights=d.dynamicLightsTextured=false;d.color={.2f,.2f,1,1};tile(7);
+        r->captureNextFrame();r->endFrame(nullptr);return r->takeCapture(pixels);
+    };
+    bool ok=true;
+    for(float gamma:{1.f,1.2f}){
+        r->setGamma(gamma);
+        std::vector<uint8_t> reference,reused;
+        if(!render(false,reference)||!render(true,reused))return 1;
+        auto c=retro::compareFrame(reference,reused,w,h,FrameColorMode::rgba8888);
+        size_t lit=0;for(size_t i=0;i+3<reference.size();i+=4)
+            if(reference[i]>100||reference[i+1]>100||reference[i+2]>100)++lit;
+        const bool pass=c.valid&&c.mismatched==0&&lit>100;
+        std::cout<<"UNIFORM_VERIFY gamma="<<gamma<<" mismatched="<<c.mismatched<<" lit="<<lit<<" "<<(pass?"PASS":"FAIL")<<'\n';
+        ok=ok&&pass;
+    }
+    r->setUniformReuse(false);r->destroyMesh(mesh);
+    std::cout<<(ok?"GPU_UNIFORM_VERIFY PASS":"GPU_UNIFORM_VERIFY FAIL")<<'\n';return ok?0:1;
+}
 }

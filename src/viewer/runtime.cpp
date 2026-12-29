@@ -171,6 +171,9 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
     if(bench&&!r->setSamplerReuse(bench->samplerReuse)){
         std::cerr<<"BENCHMARK ABORT sampler reuse unsupported (requires audited bundled SDL Vulkan)\n";return 1;
     }
+    if(bench&&!r->setUniformReuse(bench->uniformReuse)){
+        std::cerr<<"BENCHMARK ABORT uniform reuse unsupported\n";return 1;
+    }
     reluva::audio::Mixer audioMixer(sys.audioRate());
     spatial::Space soundSpace(audioMixer);
     game::GameplayAudio gameSound(soundSpace);
@@ -336,7 +339,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
     const auto benchmarkStart=Clock::now();
     const auto measureStart=benchmarkStart+std::chrono::seconds(bench?bench->warmup:0);
     const auto measureEnd=measureStart+std::chrono::seconds(bench?bench->seconds:0);
-    if(bench)std::cout<<"BENCHMARK START mode="<<(bench->sweep?"sweep":"spawn")<<" width="<<config.width<<" height="<<config.height<<" visibility="<<bench->visibility<<" queueReuse="<<bench->reuseQueue<<" pipelineFastPath="<<bench->pipelineFastPath<<" samplerReuse="<<bench->samplerReuse<<" vsync=0 warmup="<<bench->warmup<<" seconds="<<bench->seconds<<" gpu="<<r->deviceName()<<'\n';
+    if(bench)std::cout<<"BENCHMARK START mode="<<(bench->sweep?"sweep":"spawn")<<" width="<<config.width<<" height="<<config.height<<" visibility="<<bench->visibility<<" queueReuse="<<bench->reuseQueue<<" pipelineFastPath="<<bench->pipelineFastPath<<" samplerReuse="<<bench->samplerReuse<<" uniformReuse="<<bench->uniformReuse<<" vsync=0 warmup="<<bench->warmup<<" seconds="<<bench->seconds<<" gpu="<<r->deviceName()<<'\n';
     bool benchmarkComplete=false;
     while(!quit&&!sys.quitRequested()){
         auto frameStart=Clock::now();

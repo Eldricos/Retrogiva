@@ -11,7 +11,7 @@
 #endif
 
 #if RETROGIVA_HAS_SDL3
-namespace retrogiva::demo {int run(int width,int height); int verifyGpu(); int verifyGpuSkin(); int verifyGpuSamplers(); }
+namespace retrogiva::demo {int run(int width,int height); int verifyGpu(); int verifyGpuSkin(); int verifyGpuSamplers(); int verifyGpuUniforms(); }
 namespace {
 int runPlatform(bool smoke) {
     reluva::SdlSystem sys;
@@ -60,8 +60,8 @@ int main(int argc,char **argv){
     }
 #if RETROGIVA_HAS_SDL3
     if(argc>1&&std::string_view(argv[1])=="--benchmark"){
-        if(argc<9||argc>13){std::cerr<<"Usage: retrogiva --benchmark scene.glb avatar.glb 640x480|800x600 off|on warmupSeconds seconds output.csv [spawn|sweep [queue-fresh|queue-reuse [pipeline-fast|pipeline-map [sampler-off|sampler-on]]]]\n";return 2;}
-        const std::string_view args[]={argv[4],argv[5],argv[6],argv[7],argv[8],argc>=10?argv[9]:"spawn",argc>=11?argv[10]:"queue-reuse",argc>=12?argv[11]:"pipeline-fast",argc==13?argv[12]:"sampler-off"};
+        if(argc<9||argc>14){std::cerr<<"Usage: retrogiva --benchmark scene.glb avatar.glb 640x480|800x600 off|on warmupSeconds seconds output.csv [spawn|sweep [queue-fresh|queue-reuse [pipeline-fast|pipeline-map [sampler-off|sampler-on [uniform-off|uniform-on]]]]]\n";return 2;}
+        const std::string_view args[]={argv[4],argv[5],argv[6],argv[7],argv[8],argc>=10?argv[9]:"spawn",argc>=11?argv[10]:"queue-reuse",argc>=12?argv[11]:"pipeline-fast",argc>=13?argv[12]:"sampler-off",argc==14?argv[13]:"uniform-off"};
         retrogiva::benchmark::Options bench;std::string error;
         if(!retrogiva::benchmark::parse(args,bench,error)){std::cerr<<error<<'\n';return 2;}
         const int result=retrogiva::viewer::run(argv[2],true,argv[3],true,false,false,&bench);
@@ -79,6 +79,7 @@ int main(int argc,char **argv){
     if(argc==2&&arg=="--gpu-verify")return retrogiva::demo::verifyGpu();
     if(argc==2&&arg=="--gpu-skin-verify")return retrogiva::demo::verifyGpuSkin();
     if(argc==2&&arg=="--gpu-sampler-verify")return retrogiva::demo::verifyGpuSamplers();
+    if(argc==2&&arg=="--gpu-uniform-verify")return retrogiva::demo::verifyGpuUniforms();
     if(argc==2&&arg=="--demo-800")return retrogiva::demo::run(800,600);
     if(argc==2&&arg=="--platform-smoke")return runPlatform(true);
 #else
@@ -86,7 +87,7 @@ int main(int argc,char **argv){
 #endif
     std::cerr<<"Usage: retrogiva [--version|--backend";
 #if RETROGIVA_HAS_SDL3
-    std::cerr<<"|--demo|--demo-640|--demo-800|--gpu-verify|--gpu-skin-verify|--gpu-sampler-verify|--platform-smoke|--spatial-audio file.glb|--particles file.glb|--scene file.glb|--walk file.glb|--character scene.glb avatar.glb|--gameplay scene.glb avatar.glb|--benchmark scene.glb avatar.glb resolution visibility warmup seconds output.csv";
+    std::cerr<<"|--demo|--demo-640|--demo-800|--gpu-verify|--gpu-skin-verify|--gpu-sampler-verify|--gpu-uniform-verify|--platform-smoke|--spatial-audio file.glb|--particles file.glb|--scene file.glb|--walk file.glb|--character scene.glb avatar.glb|--gameplay scene.glb avatar.glb|--benchmark scene.glb avatar.glb resolution visibility warmup seconds output.csv";
 #endif
     std::cerr<<"]\n";return 2;
 }

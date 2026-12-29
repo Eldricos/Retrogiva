@@ -21,51 +21,6 @@ Error sdlError(const char *what) {
     return Error::fail(std::string(what) + ": " + SDL_GetError());
 }
 
-// The layouts of draw.vert's and draw.frag's uniform blocks (std140).
-struct DeformUniforms {
-    float a[4];
-    float b[4];
-    float c[4];
-};
-struct VertexUniforms {
-    float viewProj[16];
-    float model[16];
-    float eye[4];
-    float preRow0[4];
-    float preRow1[4];
-    float postRow0[4];
-    float postRow1[4];
-    float turb[4];
-    float texVec0[4];
-    float texVec1[4];
-    float color[4];
-    float mode[4];
-    float mode2[4];
-    float fogPlane[4];
-    float ambient[4];
-    float directed[4];
-    float lightDir[4];
-    DeformUniforms deforms[2];
-    float fillColor[2][4];
-    float fillDir[2][4];
-    float matAmbient[4]; // w: 1 to light as Direct3D does
-    float matEmissive[4];
-    float linearFog[4]; // x, y: where the fog starts and is complete (y 0: none); z: 1 for screenDepth;
-                        // w: 1 for specularFromNormal
-    float vlPos[gfx::kMaxVertexLights][4];   // xyz, radius
-    float vlColor[gfx::kMaxVertexLights][4]; // rgb
-    float vlParams[4];                       // count, scale, specular
-};
-struct FragmentUniforms {
-    float params[4];
-    float fog[4];   // rgb, and DrawCall::tableFog (-1: vertex fog)
-    float blend[4]; // blendOut's factors (draw); z, w: AlphaTest::kCompare's function and reference (0-255)
-    float lightCount[4];
-    float lightPos[gfx::kMaxDynamicLights][4]; // xyz, radius
-    float lightColor[gfx::kMaxDynamicLights][4];
-    float linearFogColor[4];
-    float atmosphere[4]; // density, near distance, overlay flag, unused
-};
 
 SDL_GPUBlendFactor blendFactor(gfx::Blend b) {
     switch (b) {
@@ -1007,8 +962,7 @@ SDL_GPUGraphicsPipeline *SdlGpuRenderer::pipeline(const gfx::DrawState &state, b
 }
 
 void SdlGpuRenderer::beginFrame(const gfx::Mat4 &viewProj, const gfx::Vec3 &eye, Color clear) {
-    _viewProj = viewProj;
-    _eye = eye;
+    setView(viewProj,eye);
     _boundPipeline = nullptr;
     _maxDepth = 1;
     _viewport = {0, 0, float(_width), float(_height), 0, 1};
@@ -1152,120 +1106,11 @@ void SdlGpuRenderer::draw(const gfx::DrawCall &call) {
     }
     mark(_submissionTiming.drawBindingMs);
 
-    VertexUniforms vu{};
-    auto put = [](float *out, const auto &in) { std::copy(in.begin(), in.end(), out); };
-    put(vu.viewProj, _viewProj);
-    put(vu.model, call.model);
-    put(vu.ambient, call.ambientLight);
-    put(vu.directed, call.directedLight);
-    put(vu.lightDir, call.lightDirection);
-    vu.vlParams[0] = float(call.rgbSource == gfx::ColorSource::kLighting ? call.vertexLightCount : 0);
-    vu.vlParams[1] = call.vertexLightScale;
-    vu.vlParams[2] = call.specular;
-    vu.vlParams[3] = call.surfaceLighting ? 1.0f : 0.0f;
-    for (int i = 0; i < call.vertexLightCount && i < gfx::kMaxVertexLights; ++i) {
-        const gfx::VertexLight &l = call.vertexLights[size_t(i)];
-        put(vu.vlPos[i], l.position);
-        vu.vlPos[i][3] = l.radius;
-        put(vu.vlColor[i], l.color);
-        vu.vlColor[i][3] = l.cylinder ? 1.0f : 0.0f;
-    }
-    if (call.rgbSource == gfx::ColorSource::kShadow) {
-        put(vu.ambient, call.shadowLight);
-        vu.ambient[3] = call.shadowReach;
-        vu.directed[0] = call.shadowStrength;
-        vu.directed[1] = call.shadowMax;
-    }
-    put(vu.eye, _eye);
-    vu.eye[3] = call.time;
-    put(vu.preRow0, call.preRow0);
-    put(vu.preRow1, call.preRow1);
-    put(vu.postRow0, call.postRow0);
-    put(vu.postRow1, call.postRow1);
-    vu.turb[0] = call.turbAmplitude;
-    vu.turb[1] = call.turbPhase;
-    put(vu.texVec0, call.texVector0);
-    put(vu.texVec1, call.texVector1);
-    put(vu.color, call.color);
-    vu.mode[0] = float(call.texGen);
-    vu.mode[1] = float(call.rgbSource);
-    vu.mode[2] = float(call.alphaSource);
-    vu.mode[3] = call.fogByViewDepth ? -call.fogDistance : call.fogDistance;
-    vu.mode2[0] = call.followCamera ? 1.0f : 0.0f;
-    vu.mode2[1] = call.backLerp;
-    vu.mode2[2] = call.fogDepth;
-    vu.mode2[3] = call.tableFogFromDepth ? 1.0f : 0.0f;
-    put(vu.fogPlane, call.fogPlane);
-    for (size_t k = 0; k < 2; ++k) {
-        put(vu.fillColor[k], call.fillLight[k]);
-        put(vu.fillDir[k], call.fillDirection[k]);
-    }
-    put(vu.matAmbient, call.materialAmbient);
-    vu.matAmbient[3] = call.materialLit ? 1.0f : 0.0f;
-    put(vu.matEmissive, call.materialEmissive);
-    vu.linearFog[0] = call.fogNear;
-    vu.linearFog[1] = call.fogFar;
-    vu.linearFog[2] = call.screenDepth ? 1.0f : 0.0f;
-    vu.linearFog[3] = call.specularFromNormal ? 1.0f : 0.0f;
-    for (size_t i = 0; i < call.deforms.size(); ++i) {
-        const gfx::Deform &d = call.deforms[i];
-        DeformUniforms &u = vu.deforms[i];
-        u.a[0] = float(d.type);
-        u.a[1] = float(d.wave.func);
-        u.a[2] = d.wave.base;
-        u.a[3] = d.wave.amplitude;
-        u.b[0] = d.wave.phase;
-        u.b[1] = d.wave.frequency;
-        u.b[2] = d.spread;
-        if (d.type == gfx::Deform::Type::kBulge) {
-            u.c[0] = d.width;
-            u.c[1] = d.height;
-            u.c[2] = d.speed;
-        } else {
-            put(u.c, d.vector);
-        }
-    }
+    const auto& vu=_uniformPacker.vertex(call,_viewProj,_eye);
     mark(_submissionTiming.uniformPackMs);
     SDL_PushGPUVertexUniformData(_cmd, 0, &vu, sizeof(vu));
     mark(_submissionTiming.uniformPushMs);
-    FragmentUniforms fu{};
-    fu.params[0] = float(call.state.alphaTest);
-    fu.params[3] = call.fogDepth > 0 ? 1.0f : 0.0f;
-    fu.blend[0] = blendSrc;
-    fu.blend[1] = blendDst;
-    fu.blend[2] = float(call.alphaFunc);
-    fu.blend[3] = std::floor(std::clamp(call.alphaRef, 0.0f, 1.0f) * 255 + 0.5f);
-    std::copy(call.tableFogColor.begin(), call.tableFogColor.end(), fu.fog);
-    fu.fog[3] = call.vertexFog ? -1.0f : call.tableFog;
-    std::copy(call.fogColor.begin(), call.fogColor.end(), fu.linearFogColor);
-    fu.atmosphere[0] = call.fogDensity;
-    fu.atmosphere[1] = call.fogNear;
-    fu.atmosphere[2] = call.fogOverlay ? 1.0f : 0.0f;
-    std::copy(_eye.begin(), _eye.end(), fu.lightCount + 1);
-    if (call.texture == _frameTexture) {
-        fu.params[1] = 2; // final frame processing
-        fu.params[2] = 1.0f / _gamma;
-        fu.params[3] = float(_frameColorMode);
-    }
-    if (call.volumeLights) {
-        fu.params[1] = 4;
-        fu.lightCount[0] = float(_volumes.size());
-        std::copy(_eye.begin(), _eye.end(), fu.lightCount + 1);
-        for (size_t i = 0; i < _volumes.size(); ++i) {
-            std::copy(_volumes[i].origin.begin(), _volumes[i].origin.end(), fu.lightPos[i]);
-            fu.lightPos[i][3] = _volumes[i].radius;
-            std::copy(_volumes[i].color.begin(), _volumes[i].color.end(), fu.lightColor[i]);
-            fu.lightColor[i][3] = _volumes[i].fog;
-        }
-    } else if (call.dynamicLights || call.dynamicLightsTextured) {
-        fu.params[1] = call.dynamicLightsTextured ? 3 : 1;
-        fu.lightCount[0] = float(_lights.size());
-        for (size_t i = 0; i < _lights.size(); ++i) {
-            std::copy(_lights[i].origin.begin(), _lights[i].origin.end(), fu.lightPos[i]);
-            fu.lightPos[i][3] = _lights[i].radius;
-            std::copy(_lights[i].color.begin(), _lights[i].color.end(), fu.lightColor[i]);
-        }
-    }
+    const auto& fu=_uniformPacker.fragment(call,_eye,_lights,_volumes,_frameTexture,_gamma,_frameColorMode,blendSrc,blendDst);
     mark(_submissionTiming.uniformPackMs);
     SDL_PushGPUFragmentUniformData(_cmd, 0, &fu, sizeof(fu));
     mark(_submissionTiming.uniformPushMs);
@@ -1339,6 +1184,7 @@ void SdlGpuRenderer::endFrame(const Surface *overlay) {
         _boundPipeline = nullptr;
         _boundMesh = 0;
         _viewProj = gfx::identity();
+        _uniformPacker.invalidateView();
         setViewport(0, 0, _width, _height);
         setDepthRange(1);
         gfx::DrawCall call;

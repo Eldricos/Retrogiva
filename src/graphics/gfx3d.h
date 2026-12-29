@@ -579,6 +579,8 @@ public:
     virtual bool setPipelineFastPath(bool enabled) { (void)enabled; return false; }
     // Experimental, opt-in. Unsupported backends retain the reference path.
     virtual bool setSamplerReuse(bool enabled) { return !enabled; }
+    // Experimental CPU uniform packing only; no shader ABI or upload changes.
+    virtual bool setUniformReuse(bool enabled) { return !enabled; }
     /**
      * Keeps a copy of the next finished frame (as shown, brightness
      * included, without the overlay) for takeCapture().

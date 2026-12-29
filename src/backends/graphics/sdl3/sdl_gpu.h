@@ -6,6 +6,7 @@
 #include "graphics/gfx3d.h"
 #include "graphics/pipeline_lookup.h"
 #include "graphics/binding_observation.h"
+#include "graphics/uniform_packing.h"
 
 #include <SDL3/SDL.h>
 
@@ -68,10 +69,12 @@ public:
     void setDynamicLights(const std::vector<gfx::DynamicLight> &lights) override {
         _lights.assign(lights.begin(),
                        lights.begin() + std::min<ptrdiff_t>(ptrdiff_t(lights.size()), gfx::kMaxDynamicLights));
+        _uniformPacker.invalidateLights();
     }
     void setVolumeLights(const std::vector<gfx::DynamicLight> &lights) override {
         _volumes.assign(lights.begin(),
                         lights.begin() + std::min<ptrdiff_t>(ptrdiff_t(lights.size()), gfx::kMaxDynamicLights));
+        _uniformPacker.invalidateLights();
     }
     void setViewport(int x, int y, int w, int h) override;
     void setDepthRange(float maxDepth) override;
@@ -98,6 +101,7 @@ public:
     void setView(const gfx::Mat4 &viewProj, const gfx::Vec3 &eye) override {
         _viewProj = viewProj;
         _eye = eye;
+        _uniformPacker.invalidateView();
     }
     void endFrame(const Surface *overlay) override;
     gfx::FrameTiming frameTiming() const override { return _timing; }
@@ -107,6 +111,7 @@ public:
         _pipelineFastPath=enabled; _recentPipelines.clear(); return true;
     }
     bool setSamplerReuse(bool enabled) override;
+    bool setUniformReuse(bool enabled) override { _uniformPacker.setReuse(enabled); return true; }
     void captureNextFrame() override { _captureWanted = true; }
     bool takeCapture(std::vector<uint8_t> &rgba) override {
         if (_capture.empty())
@@ -173,6 +178,7 @@ private:
     int _texturesUnwaited = 0;                        // made since the last wait for everything
     SDL_GPUFence *_frameFences[kFramesInFlight] = {}; // the last frames sent, by _frameIndex
     unsigned _frameIndex = 0;
+    gfx::UniformPacker _uniformPacker;
     gfx::FrameTiming _timing{};
     bool _profileSubmission=false;
     gfx::SubmissionTiming _submissionTiming{};
