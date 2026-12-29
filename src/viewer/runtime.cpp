@@ -321,7 +321,10 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
     };
     double mechanismSum=0;size_t mechanismSamples=0,lastRebuilds=0;
     std::vector<benchmark::Sample> benchmarkSamples;
-    if(bench)benchmarkSamples.reserve(benchmark::maxSamples);
+    // Schema 13 samples include a 120-counter matrix. Reserve enough for
+    // ordinary runs without committing storage for the entire hard limit.
+    // The vector can still grow up to maxSamples for longer/faster runs.
+    if(bench)benchmarkSamples.reserve(std::min(benchmark::maxSamples,size_t(65536)));
     benchmark::RunInfo benchmarkInfo;
     if(bench){
         benchmarkInfo.scene=path.string();benchmarkInfo.avatar=avatarPath.string();benchmarkInfo.gpu=r->deviceName();
