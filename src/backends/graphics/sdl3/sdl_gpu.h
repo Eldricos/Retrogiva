@@ -182,6 +182,7 @@ private:
     gfx::FrameTiming _timing{};
     bool _profileSubmission=false;
     gfx::SubmissionTiming _submissionTiming{};
+    gfx::PassObserver _passObserver;
     // Profiling only: last actual resource bindings, never used to suppress a call.
     using VertexBindingKey=std::array<std::pair<SDL_GPUBuffer*,uint32_t>,2>;
     gfx::BindingObservation<VertexBindingKey> _observedVertex;

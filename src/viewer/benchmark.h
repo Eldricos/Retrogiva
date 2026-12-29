@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include "graphics/pass_profile.h"
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -29,6 +30,7 @@ struct Sample {
     uint64_t paletteBinds=0,paletteRepeatSamePipeline=0,paletteRepeatAcrossPipeline=0;
     uint64_t samplerBinds=0,samplerRepeatSamePipeline=0,samplerRepeatAcrossPipeline=0;
     uint64_t samplerSkipSamePipeline=0,samplerSkipAcrossPipeline=0;
+    reluva::gfx::PassProfile materialPasses{};
 };
 struct Summary {
     size_t frames=0;
@@ -42,6 +44,7 @@ struct Summary {
     uint64_t totalPaletteBinds=0,totalPaletteRepeatSamePipeline=0,totalPaletteRepeatAcrossPipeline=0;
     uint64_t totalSamplerBinds=0,totalSamplerRepeatSamePipeline=0,totalSamplerRepeatAcrossPipeline=0;
     uint64_t totalSamplerSkipSamePipeline=0,totalSamplerSkipAcrossPipeline=0;
+    reluva::gfx::PassProfile totalMaterialPasses{};
 };
 constexpr size_t maxSamples=1000000;
 bool summarize(std::span<const Sample>,Summary&);

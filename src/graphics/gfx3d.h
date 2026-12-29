@@ -4,6 +4,7 @@
 #pragma once
 
 #include "common/types.h"
+#include "graphics/pass_profile.h"
 
 #include <algorithm>
 #include <array>
@@ -352,6 +353,7 @@ struct DrawCall {
     // pass blended One, OneMinusSrcAlpha over drawn geometry.
     bool volumeLights = false;
     DrawState state;
+    MaterialPass materialPass=MaterialPass::other; // diagnostic only
 };
 
 /** A rectangle of new pixels for a texture (RGBA, w * h, rows top to bottom). */
@@ -382,6 +384,7 @@ struct SubmissionTiming {
     uint64_t paletteBinds=0,paletteRepeatSamePipeline=0,paletteRepeatAcrossPipeline=0;
     uint64_t samplerBinds=0,samplerRepeatSamePipeline=0,samplerRepeatAcrossPipeline=0;
     uint64_t samplerSkipSamePipeline=0,samplerSkipAcrossPipeline=0;
+    PassProfile materialPasses{};
 };
 class Renderer3D {
 public:

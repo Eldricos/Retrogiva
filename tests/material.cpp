@@ -23,10 +23,10 @@ void library(){
 }
 void blending(){
     auto m=fixture();auto i=instance();auto p=passes(m,i,0);
-    check(p.size()==1&&p[0].state.depthWrite&&p[0].state.src==Blend::kOne&&p[0].rgbSource==ColorSource::kVertex,"opaque");
-    m.surface=SurfaceMode::cutout;m.cutoff=.3f;p=passes(m,i,0);check(p[0].state.alphaTest==AlphaTest::kCompare&&p[0].alphaRef==.3f&&p[0].state.depthWrite,"cutout");
-    m.surface=SurfaceMode::translucent;p=passes(m,i,0);check(!p[0].state.depthWrite&&p[0].state.dst==Blend::kOneMinusSrcAlpha,"alpha");
-    m.surface=SurfaceMode::additive;p=passes(m,i,0,{{1,1,1},1,9});check(p[0].state.dst==Blend::kOne&&!p[0].state.depthWrite&&p[0].fogColor==Vec3{},"additive");
+    check(p.size()==1&&p[0].state.depthWrite&&p[0].state.src==Blend::kOne&&p[0].rgbSource==ColorSource::kVertex&&p[0].materialPass==MaterialPass::opaqueBase,"opaque");
+    m.surface=SurfaceMode::cutout;m.cutoff=.3f;p=passes(m,i,0);check(p[0].state.alphaTest==AlphaTest::kCompare&&p[0].alphaRef==.3f&&p[0].state.depthWrite&&p[0].materialPass==MaterialPass::cutoutBase,"cutout");
+    m.surface=SurfaceMode::translucent;p=passes(m,i,0);check(!p[0].state.depthWrite&&p[0].state.dst==Blend::kOneMinusSrcAlpha&&p[0].materialPass==MaterialPass::translucentBase,"alpha");
+    m.surface=SurfaceMode::additive;p=passes(m,i,0,{{1,1,1},1,9});check(p[0].state.dst==Blend::kOne&&!p[0].state.depthWrite&&p[0].fogColor==Vec3{}&&p[0].materialPass==MaterialPass::additiveBase,"additive");
 }
 void lighting(){
     auto m=fixture();m.lighting=Lighting::unlit;check(passes(m,instance(),0)[0].rgbSource==ColorSource::kConstant,"unlit");
@@ -40,6 +40,7 @@ void layers(){
     check(p[1].texture==11&&p[1].texGen==TexGen::kUv2&&p[1].state.src==Blend::kDstColor,"lightmap");
     check(p[2].texGen==TexGen::kEnvironment&&p[2].color[3]==m.reflection&&p[3].texture==13,"reflection emission");
     for(size_t k=1;k<p.size();++k)check(p[k].state.depthEqual&&!p[k].state.depthWrite,"secondary depth");
+    check(p[0].materialPass==MaterialPass::opaqueBase&&p[1].materialPass==MaterialPass::lightmap&&p[2].materialPass==MaterialPass::environment&&p[3].materialPass==MaterialPass::emissive&&p[4].materialPass==MaterialPass::fogOverlay,"layer tags");
 }
 void animation(){
     auto m=fixture();m.uvScroll={.25f,-.5f};auto p=passes(m,instance(),2);
@@ -77,7 +78,7 @@ void orderingReference(){
         check(actual.size()==expected.size(),"reference draw count");
         for(size_t k=0;k<actual.size();++k){
             const auto& a=actual[k];const auto& b=expected[k];
-            check(a.mesh==b.mesh&&a.firstIndex==b.firstIndex&&a.indexCount==b.indexCount&&a.model==b.model&&a.texture==b.texture&&a.texGen==b.texGen&&a.color==b.color&&a.time==b.time&&a.postRow0==b.postRow0&&a.postRow1==b.postRow1&&a.rgbSource==b.rgbSource&&a.alphaSource==b.alphaSource&&a.fogColor==b.fogColor&&a.fogNear==b.fogNear&&a.fogFar==b.fogFar&&a.fogOverlay==b.fogOverlay&&a.state.cull==b.state.cull&&a.state.src==b.state.src&&a.state.dst==b.state.dst&&a.state.depthWrite==b.state.depthWrite&&a.state.depthEqual==b.state.depthEqual&&a.state.alphaTest==b.state.alphaTest&&a.alphaRef==b.alphaRef&&a.alphaFunc==b.alphaFunc,"reference pass order and fields");
+            check(a.materialPass==b.materialPass&&a.mesh==b.mesh&&a.firstIndex==b.firstIndex&&a.indexCount==b.indexCount&&a.model==b.model&&a.texture==b.texture&&a.texGen==b.texGen&&a.color==b.color&&a.time==b.time&&a.postRow0==b.postRow0&&a.postRow1==b.postRow1&&a.rgbSource==b.rgbSource&&a.alphaSource==b.alphaSource&&a.fogColor==b.fogColor&&a.fogNear==b.fogNear&&a.fogFar==b.fogFar&&a.fogOverlay==b.fogOverlay&&a.state.cull==b.state.cull&&a.state.src==b.state.src&&a.state.dst==b.state.dst&&a.state.depthWrite==b.state.depthWrite&&a.state.depthEqual==b.state.depthEqual&&a.state.alphaTest==b.state.alphaTest&&a.alphaRef==b.alphaRef&&a.alphaFunc==b.alphaFunc,"reference pass order and fields");
         }
     };
     compare({},{0,0,-1},true);compare({2,1,3},{1,0,1},true);compare({},{0,0,0},true);

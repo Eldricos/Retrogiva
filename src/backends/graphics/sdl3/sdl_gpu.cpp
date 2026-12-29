@@ -177,6 +177,7 @@ bool SdlGpuRenderer::makeMultisampleTargets() {
 }
 
 SDL_GPURenderPass *SdlGpuRenderer::beginPass(const SDL_FColor *clear, bool keepStencil) {
+    if (_profileSubmission) _passObserver.reset();
     resetBindingObservations();
     SDL_GPUColorTargetInfo color{};
     color.load_op = clear ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_LOAD;
@@ -972,6 +973,7 @@ void SdlGpuRenderer::beginFrame(const gfx::Mat4 &viewProj, const gfx::Vec3 &eye,
     _timing={};
     if (_profileSubmission) {
         _submissionTiming={};
+        _passObserver.reset();
         resetBindingObservations();
     }
     const auto waitStart=std::chrono::steady_clock::now();
@@ -1058,7 +1060,8 @@ void SdlGpuRenderer::draw(const gfx::DrawCall &call) {
         mark(_submissionTiming.drawPipelineMs);
         return;
     }
-    if (p != _boundPipeline) {
+    const bool pipelineBound=p != _boundPipeline;
+    if (pipelineBound) {
         SDL_BindGPUGraphicsPipeline(_pass, p);
         if (_profileSubmission) ++_submissionTiming.pipelineBinds;
         bindingPipelineChanged();
@@ -1116,6 +1119,7 @@ void SdlGpuRenderer::draw(const gfx::DrawCall &call) {
     mark(_submissionTiming.uniformPushMs);
 
     SDL_DrawGPUIndexedPrimitives(_pass, call.indexCount, 1, call.firstIndex, 0, 0);
+    if (profile) _passObserver.observe(_submissionTiming.materialPasses,call.materialPass,pipelineBound);
     mark(_submissionTiming.drawEncodeMs);
 }
 
@@ -1175,6 +1179,7 @@ void SdlGpuRenderer::endFrame(const Surface *overlay) {
         depth.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE;
         depth.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
         resetBindingObservations();
+        if (_profileSubmission) _passObserver.reset();
         _pass = SDL_BeginGPURenderPass(_cmd, &color, 1, &depth);
         if (!_pass) {
             SDL_Log("Cannot begin final frame pass: %s", SDL_GetError());

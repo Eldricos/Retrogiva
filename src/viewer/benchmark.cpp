@@ -35,6 +35,7 @@ static bool valid(const Sample& s){
     if(s.samplerBinds>s.pipelineLookups||s.samplerSkipSamePipeline>s.pipelineLookups-s.samplerBinds||
        s.samplerSkipAcrossPipeline>s.pipelineLookups-s.samplerBinds-s.samplerSkipSamePipeline)return false;
     const auto samplerRequests=s.samplerBinds+s.samplerSkipSamePipeline+s.samplerSkipAcrossPipeline;
+    if(!s.materialPasses.valid(samplerRequests,s.pipelineBinds))return false;
     return std::isfinite(s.frameMs)&&s.frameMs>0&&
         std::isfinite(s.queueMs)&&s.queueMs>=0&&std::isfinite(s.endFrameMs)&&s.endFrameMs>=0&&
         std::isfinite(s.fenceWaitMs)&&s.fenceWaitMs>=0&&std::isfinite(s.renderPresentMs)&&s.renderPresentMs>=0&&std::isfinite(s.elapsedMs)&&s.elapsedMs>=0&&std::isfinite(s.yaw)&&
@@ -112,6 +113,7 @@ bool summarize(std::span<const Sample> samples,Summary& out){
         s.totalSamplerSkipSamePipeline+=f.samplerSkipSamePipeline;
         if(f.samplerSkipAcrossPipeline>UINT64_MAX-s.totalSamplerSkipAcrossPipeline)return false;
         s.totalSamplerSkipAcrossPipeline+=f.samplerSkipAcrossPipeline;
+        if(!s.totalMaterialPasses.add(f.materialPasses))return false;
     }
     if(!std::isfinite(s.totalMs))return false;
     std::sort(times.begin(),times.end());
@@ -130,8 +132,18 @@ bool csv(std::ostream& out,std::span<const Sample> samples){
     if(samples.empty()||samples.size()>maxSamples)return false;
     for(const auto& s:samples)if(!valid(s))return false;
     out.imbue(std::locale::classic());out<<std::fixed<<std::setprecision(6);
-    out<<"frame,frameMs,queueMs,endFrameMs,fenceWaitMs,renderPresentMs,draws,nodes,rooms,elapsedMs,yaw,visibilityMs,maskMs,sceneDrawMs,extraDrawMs,submitMs,lightingMs,materialMs,orderingMs,beginFrameMs,drawPrepareMs,drawFlushMs,drawPipelineMs,drawBindingMs,uniformPackMs,uniformPushMs,drawEncodeMs,pipelineLookups,pipelineFastHits,pipelineMapHits,pipelineCreates,pipelineBinds,vertexBinds,vertexRepeatSamePipeline,vertexRepeatAcrossPipeline,indexBinds,indexRepeatSamePipeline,indexRepeatAcrossPipeline,paletteBinds,paletteRepeatSamePipeline,paletteRepeatAcrossPipeline,samplerBinds,samplerRepeatSamePipeline,samplerRepeatAcrossPipeline,samplerSkipSamePipeline,samplerSkipAcrossPipeline\n";
-    size_t i=0;for(const auto& s:samples)out<<++i<<','<<s.frameMs<<','<<s.queueMs<<','<<s.endFrameMs<<','<<s.fenceWaitMs<<','<<s.renderPresentMs<<','<<s.draws<<','<<s.nodes<<','<<s.rooms<<','<<s.elapsedMs<<','<<s.yaw<<','<<s.visibilityMs<<','<<s.maskMs<<','<<s.sceneDrawMs<<','<<s.extraDrawMs<<','<<s.submitMs<<','<<s.lightingMs<<','<<s.materialMs<<','<<s.orderingMs<<','<<s.beginFrameMs<<','<<s.drawPrepareMs<<','<<s.drawFlushMs<<','<<s.drawPipelineMs<<','<<s.drawBindingMs<<','<<s.uniformPackMs<<','<<s.uniformPushMs<<','<<s.drawEncodeMs<<','<<s.pipelineLookups<<','<<s.pipelineFastHits<<','<<s.pipelineMapHits<<','<<s.pipelineCreates<<','<<s.pipelineBinds<<','<<s.vertexBinds<<','<<s.vertexRepeatSamePipeline<<','<<s.vertexRepeatAcrossPipeline<<','<<s.indexBinds<<','<<s.indexRepeatSamePipeline<<','<<s.indexRepeatAcrossPipeline<<','<<s.paletteBinds<<','<<s.paletteRepeatSamePipeline<<','<<s.paletteRepeatAcrossPipeline<<','<<s.samplerBinds<<','<<s.samplerRepeatSamePipeline<<','<<s.samplerRepeatAcrossPipeline<<','<<s.samplerSkipSamePipeline<<','<<s.samplerSkipAcrossPipeline<<'\n';
+    out<<"frame,frameMs,queueMs,endFrameMs,fenceWaitMs,renderPresentMs,draws,nodes,rooms,elapsedMs,yaw,visibilityMs,maskMs,sceneDrawMs,extraDrawMs,submitMs,lightingMs,materialMs,orderingMs,beginFrameMs,drawPrepareMs,drawFlushMs,drawPipelineMs,drawBindingMs,uniformPackMs,uniformPushMs,drawEncodeMs,pipelineLookups,pipelineFastHits,pipelineMapHits,pipelineCreates,pipelineBinds,vertexBinds,vertexRepeatSamePipeline,vertexRepeatAcrossPipeline,indexBinds,indexRepeatSamePipeline,indexRepeatAcrossPipeline,paletteBinds,paletteRepeatSamePipeline,paletteRepeatAcrossPipeline,samplerBinds,samplerRepeatSamePipeline,samplerRepeatAcrossPipeline,samplerSkipSamePipeline,samplerSkipAcrossPipeline";
+    using reluva::gfx::materialPassNames;
+    for(auto name:materialPassNames)out<<",passDraws"<<name;
+    for(auto name:materialPassNames)out<<",passInitialBinds"<<name;
+    for(auto from:materialPassNames)for(auto to:materialPassNames)out<<",passSwitch"<<from<<"To"<<to;
+    out<<'\n';
+    size_t i=0;for(const auto& s:samples){out<<++i<<','<<s.frameMs<<','<<s.queueMs<<','<<s.endFrameMs<<','<<s.fenceWaitMs<<','<<s.renderPresentMs<<','<<s.draws<<','<<s.nodes<<','<<s.rooms<<','<<s.elapsedMs<<','<<s.yaw<<','<<s.visibilityMs<<','<<s.maskMs<<','<<s.sceneDrawMs<<','<<s.extraDrawMs<<','<<s.submitMs<<','<<s.lightingMs<<','<<s.materialMs<<','<<s.orderingMs<<','<<s.beginFrameMs<<','<<s.drawPrepareMs<<','<<s.drawFlushMs<<','<<s.drawPipelineMs<<','<<s.drawBindingMs<<','<<s.uniformPackMs<<','<<s.uniformPushMs<<','<<s.drawEncodeMs<<','<<s.pipelineLookups<<','<<s.pipelineFastHits<<','<<s.pipelineMapHits<<','<<s.pipelineCreates<<','<<s.pipelineBinds<<','<<s.vertexBinds<<','<<s.vertexRepeatSamePipeline<<','<<s.vertexRepeatAcrossPipeline<<','<<s.indexBinds<<','<<s.indexRepeatSamePipeline<<','<<s.indexRepeatAcrossPipeline<<','<<s.paletteBinds<<','<<s.paletteRepeatSamePipeline<<','<<s.paletteRepeatAcrossPipeline<<','<<s.samplerBinds<<','<<s.samplerRepeatSamePipeline<<','<<s.samplerRepeatAcrossPipeline<<','<<s.samplerSkipSamePipeline<<','<<s.samplerSkipAcrossPipeline;
+        for(auto n:s.materialPasses.draws)out<<','<<n;
+        for(auto n:s.materialPasses.initialBinds)out<<','<<n;
+        for(const auto& row:s.materialPasses.switches)for(auto n:row)out<<','<<n;
+        out<<'\n';
+    }
     return bool(out);
 }
 bool write(const std::filesystem::path& path,std::span<const Sample> samples,std::string& error){
@@ -162,7 +174,7 @@ static void quoted(std::ostream& out,std::string_view value){
 bool metadata(std::ostream& out,const Options& o,const RunInfo& i,const Summary& s){
     if((!o.samplerReuse&&(s.totalSamplerSkipSamePipeline||s.totalSamplerSkipAcrossPipeline))||(!o.pipelineFastPath&&s.totalPipelineFastHits!=0)||!s.frames||!std::isfinite(i.wallMs)||i.wallMs<s.totalMs||!std::isfinite(s.fps))return false;
     out.imbue(std::locale::classic());out<<std::fixed<<std::setprecision(6);
-    out<<"{\n  \"schema\":12,\n  \"workload\":\""<<(o.sweep?"sweep":"spawn")<<"\",\n  \"width\":"<<o.width<<",\"height\":"<<o.height
+    out<<"{\n  \"schema\":13,\n  \"workload\":\""<<(o.sweep?"sweep":"spawn")<<"\",\n  \"width\":"<<o.width<<",\"height\":"<<o.height
        <<",\"visibility\":"<<(o.visibility?"true":"false")<<",\"queueReuse\":"<<(o.reuseQueue?"true":"false")<<",\"pipelineFastPath\":"<<(o.pipelineFastPath?"true":"false")<<",\"samplerReuse\":"<<(o.samplerReuse?"true":"false")<<",\"uniformReuse\":"<<(o.uniformReuse?"true":"false")<<",\"vsyncRequested\":false,\"warmupSeconds\":"<<o.warmup<<",\"seconds\":"<<o.seconds;
     auto field=[&](const char* name,std::string_view value){out<<",\n  \""<<name<<"\":";quoted(out,value);};
     field("scene",i.scene);field("avatar",i.avatar);field("gpu",i.gpu);field("platform",i.platform);field("presentation",i.presentation);
@@ -205,7 +217,16 @@ bool metadata(std::ostream& out,const Options& o,const RunInfo& i,const Summary&
        <<",\"totalSamplerRepeatSamePipeline\":"<<s.totalSamplerRepeatSamePipeline
        <<",\"totalSamplerRepeatAcrossPipeline\":"<<s.totalSamplerRepeatAcrossPipeline
        <<",\"totalSamplerSkipSamePipeline\":"<<s.totalSamplerSkipSamePipeline
-       <<",\"totalSamplerSkipAcrossPipeline\":"<<s.totalSamplerSkipAcrossPipeline<<"\n}\n";
+       <<",\"totalSamplerSkipAcrossPipeline\":"<<s.totalSamplerSkipAcrossPipeline;
+    using reluva::gfx::materialPassNames;
+    using reluva::gfx::materialPassCount;
+    for(size_t j=0;j<materialPassCount;++j)
+        out<<",\"totalPassDraws"<<materialPassNames[j]<<"\":"<<s.totalMaterialPasses.draws[j];
+    for(size_t j=0;j<materialPassCount;++j)
+        out<<",\"totalPassInitialBinds"<<materialPassNames[j]<<"\":"<<s.totalMaterialPasses.initialBinds[j];
+    for(size_t from=0;from<materialPassCount;++from)for(size_t to=0;to<materialPassCount;++to)
+        out<<",\"totalPassSwitch"<<materialPassNames[from]<<"To"<<materialPassNames[to]<<"\":"<<s.totalMaterialPasses.switches[from][to];
+    out<<"\n}\n";
     return bool(out);
 }
 bool writeMetadata(const Options& o,const RunInfo& i,const Summary& s,std::string& error){

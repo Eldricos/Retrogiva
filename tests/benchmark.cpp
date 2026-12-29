@@ -15,7 +15,7 @@ int main(){
     if(parse(overflow,o,error))return 3;
     std::vector<Sample> samples(100);
     for(size_t i=0;i<100;++i)samples[i].frameMs=double(i+1);
-    for(auto& f:samples){f.visibilityMs=.125;f.maskMs=.25;f.sceneDrawMs=.5;f.extraDrawMs=1;f.submitMs=2;f.lightingMs=.125;f.materialMs=.25;f.orderingMs=.0625;f.fenceWaitMs=.125;f.beginFrameMs=.25;f.drawPrepareMs=.125;f.drawFlushMs=.125;f.drawPipelineMs=.125;f.drawBindingMs=.125;f.uniformPackMs=.125;f.uniformPushMs=.125;f.drawEncodeMs=.125;f.draws=10;f.pipelineLookups=9;f.pipelineFastHits=6;f.pipelineMapHits=2;f.pipelineCreates=1;f.pipelineBinds=4;f.vertexBinds=5;f.vertexRepeatSamePipeline=1;f.vertexRepeatAcrossPipeline=2;f.indexBinds=4;f.indexRepeatSamePipeline=1;f.indexRepeatAcrossPipeline=1;f.paletteBinds=3;f.paletteRepeatSamePipeline=1;f.paletteRepeatAcrossPipeline=1;f.samplerBinds=9;f.samplerRepeatSamePipeline=2;f.samplerRepeatAcrossPipeline=5;}
+    for(auto& f:samples){f.visibilityMs=.125;f.maskMs=.25;f.sceneDrawMs=.5;f.extraDrawMs=1;f.submitMs=2;f.lightingMs=.125;f.materialMs=.25;f.orderingMs=.0625;f.fenceWaitMs=.125;f.beginFrameMs=.25;f.drawPrepareMs=.125;f.drawFlushMs=.125;f.drawPipelineMs=.125;f.drawBindingMs=.125;f.uniformPackMs=.125;f.uniformPushMs=.125;f.drawEncodeMs=.125;f.draws=10;f.pipelineLookups=9;f.pipelineFastHits=6;f.pipelineMapHits=2;f.pipelineCreates=1;f.pipelineBinds=4;f.vertexBinds=5;f.vertexRepeatSamePipeline=1;f.vertexRepeatAcrossPipeline=2;f.indexBinds=4;f.indexRepeatSamePipeline=1;f.indexRepeatAcrossPipeline=1;f.paletteBinds=3;f.paletteRepeatSamePipeline=1;f.paletteRepeatAcrossPipeline=1;f.samplerBinds=9;f.samplerRepeatSamePipeline=2;f.samplerRepeatAcrossPipeline=5;f.materialPasses.draws[0]=9;f.materialPasses.initialBinds[0]=1;f.materialPasses.switches[0][0]=3;}
     Summary s;
     if(!summarize(samples,s)||s.frames!=100||s.totalMs!=5050||s.meanMs!=50.5||s.p50Ms!=50||s.p95Ms!=95||s.p99Ms!=99||s.maxMs!=100||s.low1Fps!=10||std::abs(s.fps-1000/50.5)>1e-9)return 4;
     if(s.meanVisibilityMs!=.125||s.meanMaskMs!=.25||s.meanSceneDrawMs!=.5||s.meanExtraDrawMs!=1||s.meanSubmitMs!=2)return 10;
@@ -40,8 +40,8 @@ int main(){
     if(s.totalVertexBinds!=500||s.totalVertexRepeatSamePipeline!=100||s.totalVertexRepeatAcrossPipeline!=200||s.totalIndexBinds!=400||s.totalIndexRepeatSamePipeline!=100||s.totalIndexRepeatAcrossPipeline!=100||s.totalPaletteBinds!=300||s.totalPaletteRepeatSamePipeline!=100||s.totalPaletteRepeatAcrossPipeline!=100||s.totalSamplerBinds!=900||s.totalSamplerRepeatSamePipeline!=200||s.totalSamplerRepeatAcrossPipeline!=500)return 41;
     RunInfo info;info.wallMs=5100;info.gpu="quote\"slash\\";
     std::ostringstream json;if(!metadata(json,o,info,s)||json.str().find("\"wallFps\"")==std::string::npos||json.str().find("quote\\\"slash\\\\")==std::string::npos)return 8;
-    if(json.str().find("\"schema\":12")==std::string::npos||json.str().find("\"meanSubmitMs\":2.000000")==std::string::npos||out.str().find("yaw,visibilityMs,maskMs,sceneDrawMs,extraDrawMs,submitMs")==std::string::npos)return 11;
-    if(json.str().find("\"meanLightingMs\":0.125000")==std::string::npos||json.str().find("\"meanMaterialMs\":0.250000")==std::string::npos||json.str().find("\"meanOrderingMs\":0.062500")==std::string::npos||out.str().find("submitMs,lightingMs,materialMs,orderingMs,beginFrameMs,drawPrepareMs,drawFlushMs,drawPipelineMs,drawBindingMs,uniformPackMs,uniformPushMs,drawEncodeMs,pipelineLookups,pipelineFastHits,pipelineMapHits,pipelineCreates,pipelineBinds,vertexBinds,vertexRepeatSamePipeline,vertexRepeatAcrossPipeline,indexBinds,indexRepeatSamePipeline,indexRepeatAcrossPipeline,paletteBinds,paletteRepeatSamePipeline,paletteRepeatAcrossPipeline,samplerBinds,samplerRepeatSamePipeline,samplerRepeatAcrossPipeline,samplerSkipSamePipeline,samplerSkipAcrossPipeline\n")==std::string::npos)return 15;
+    if(json.str().find("\"schema\":13")==std::string::npos||json.str().find("\"meanSubmitMs\":2.000000")==std::string::npos||out.str().find("yaw,visibilityMs,maskMs,sceneDrawMs,extraDrawMs,submitMs")==std::string::npos)return 11;
+    if(json.str().find("\"meanLightingMs\":0.125000")==std::string::npos||json.str().find("\"meanMaterialMs\":0.250000")==std::string::npos||json.str().find("\"meanOrderingMs\":0.062500")==std::string::npos||out.str().find("submitMs,lightingMs,materialMs,orderingMs,beginFrameMs,drawPrepareMs,drawFlushMs,drawPipelineMs,drawBindingMs,uniformPackMs,uniformPushMs,drawEncodeMs,pipelineLookups,pipelineFastHits,pipelineMapHits,pipelineCreates,pipelineBinds,vertexBinds,vertexRepeatSamePipeline,vertexRepeatAcrossPipeline,indexBinds,indexRepeatSamePipeline,indexRepeatAcrossPipeline,paletteBinds,paletteRepeatSamePipeline,paletteRepeatAcrossPipeline,samplerBinds,samplerRepeatSamePipeline,samplerRepeatAcrossPipeline,samplerSkipSamePipeline,samplerSkipAcrossPipeline,passDrawsOther,passDrawsOpaqueBase")==std::string::npos)return 15;
     if(out.str().find("cacheEligible")!=std::string::npos||json.str().find("\"materialCache\"")!=std::string::npos||json.str().find("\"totalCacheHits\"")!=std::string::npos)return 20;
     if(json.str().find("\"queueReuse\":true")==std::string::npos)return 23;
     std::ostringstream freshJson;
@@ -97,6 +97,18 @@ int main(){
        !summarize(samples,uniformSummary)||!metadata(uniformJson,o,info,uniformSummary)||
        uniformJson.str().find("\"uniformReuse\":true")==std::string::npos)return 51;
     if(!parse(uniformOff,o,error)||o.uniformReuse||json.str().find("\"uniformReuse\":false")==std::string::npos)return 52;
+    if(summarize(samples,s)==false||s.totalMaterialPasses.draws[0]!=900||
+       s.totalMaterialPasses.initialBinds[0]!=100||s.totalMaterialPasses.switches[0][0]!=300)return 53;
+    if(json.str().find("\"totalPassDrawsOther\":900")==std::string::npos||
+       json.str().find("\"totalPassInitialBindsOther\":100")==std::string::npos||
+       json.str().find("\"totalPassSwitchOtherToOther\":300")==std::string::npos||
+       out.str().find("passSwitchFogOverlayToFogOverlay\n")==std::string::npos)return 54;
+    samples[0].materialPasses.draws[0]=8;if(summarize(samples,s)||csv(out,samples))return 55;
+    samples[0].materialPasses.draws[0]=9;
+    samples[0].materialPasses.initialBinds[0]=2;if(summarize(samples,s)||csv(out,samples))return 56;
+    samples[0].materialPasses.initialBinds[0]=1;
+    samples[0].materialPasses.switches[0][1]=1;if(summarize(samples,s)||csv(out,samples))return 57;
+    samples[0].materialPasses.switches[0][1]=0;
     // Every new stage rejects negative/nonfinite values; enforce nesting.
     double Sample::* stages[]={&Sample::beginFrameMs,&Sample::drawPrepareMs,&Sample::drawFlushMs,&Sample::drawPipelineMs,&Sample::drawBindingMs,&Sample::uniformPackMs,&Sample::uniformPushMs,&Sample::drawEncodeMs};
     for(auto stage:stages){

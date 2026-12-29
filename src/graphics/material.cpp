@@ -65,6 +65,12 @@ static bool appendPasses(std::vector<DrawCall>& out,const Material &m,const Inst
         case SurfaceMode::additive:additive(base);break;
         default:break;
     }
+    switch(m.surface){
+        case SurfaceMode::opaque:base.materialPass=MaterialPass::opaqueBase;break;
+        case SurfaceMode::cutout:base.materialPass=MaterialPass::cutoutBase;break;
+        case SurfaceMode::translucent:base.materialPass=MaterialPass::translucentBase;break;
+        case SurfaceMode::additive:base.materialPass=MaterialPass::additiveBase;break;
+    }
     // Fog layered opaque materials only once, after all colour layers.
     const bool localLayer=m.additiveLocalLights&&!m.lights.empty();
     const bool layered=m.lightmap||m.environment||m.emissive||localLayer;
@@ -76,11 +82,11 @@ static bool appendPasses(std::vector<DrawCall>& out,const Material &m,const Inst
         return d;
     };
     if(m.lightmap){
-        auto d=secondary(m.lightmap);d.texGen=TexGen::kUv2;d.state.src=Blend::kDstColor;d.state.dst=Blend::kZero;
+        auto d=secondary(m.lightmap);d.materialPass=MaterialPass::lightmap;d.texGen=TexGen::kUv2;d.state.src=Blend::kDstColor;d.state.dst=Blend::kZero;
         out.push_back(d);
     }
     if(localLayer){
-        auto d=secondary(m.base);d.rgbSource=ColorSource::kLighting;d.surfaceLighting=true;
+        auto d=secondary(m.base);d.materialPass=MaterialPass::localLight;d.rgbSource=ColorSource::kLighting;d.surfaceLighting=true;
         d.color=m.tint;d.color[3]=1;d.ambientLight={0,0,0};
         auto lights=atmosphere::selectLights(m.lights,i.center);
         d.vertexLightCount=int(lights.size());std::copy(lights.begin(),lights.end(),d.vertexLights.begin());
@@ -88,15 +94,15 @@ static bool appendPasses(std::vector<DrawCall>& out,const Material &m,const Inst
         out.push_back(d);
     }
     if(m.environment&&m.reflection>0){
-        auto d=secondary(m.environment);d.texGen=TexGen::kEnvironment;d.color[3]=m.reflection;additive(d);
+        auto d=secondary(m.environment);d.materialPass=MaterialPass::environment;d.texGen=TexGen::kEnvironment;d.color[3]=m.reflection;additive(d);
         out.push_back(d);
     }
     if(m.emissive&&m.emission>0){
-        auto d=secondary(m.emissive);for(int k=0;k<3;++k)d.color[k]=m.emissionTint[k];d.color[3]=m.emission*(m.animatedEmission?atmosphere::intensity(m.flicker,t):1.f);additive(d);uv(d,m,t);
+        auto d=secondary(m.emissive);d.materialPass=MaterialPass::emissive;for(int k=0;k<3;++k)d.color[k]=m.emissionTint[k];d.color[3]=m.emission*(m.animatedEmission?atmosphere::intensity(m.flicker,t):1.f);additive(d);uv(d,m,t);
         out.push_back(d);
     }
     if(layered&&fogEnabled){
-        auto d=secondary(0);applyFog(d);d.fogOverlay=true;
+        auto d=secondary(0);d.materialPass=MaterialPass::fogOverlay;applyFog(d);d.fogOverlay=true;
         d.state.src=Blend::kSrcAlpha;d.state.dst=Blend::kOneMinusSrcAlpha;
         out.push_back(d);
     }
