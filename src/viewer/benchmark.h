@@ -11,7 +11,7 @@
 #include <vector>
 namespace retrogiva::benchmark {
 struct Options {
-    bool visibility=false,sweep=false,reuseQueue=true,pipelineFastPath=true,samplerReuse=false,uniformReuse=false;
+    bool visibility=false,sweep=false,reuseQueue=true,pipelineFastPath=true,samplerReuse=false,uniformReuse=false,passScheduling=false;
     int width=640,height=480;
     unsigned warmup=10,seconds=30;
     std::filesystem::path output;
@@ -31,6 +31,7 @@ struct Sample {
     uint64_t samplerBinds=0,samplerRepeatSamePipeline=0,samplerRepeatAcrossPipeline=0;
     uint64_t samplerSkipSamePipeline=0,samplerSkipAcrossPipeline=0;
     reluva::gfx::PassProfile materialPasses{};
+    uint64_t scheduleEligibleGroups=0,scheduleGroupedGroups=0,scheduleBatches=0,scheduleGroupedDraws=0;
 };
 struct Summary {
     size_t frames=0;
@@ -45,6 +46,7 @@ struct Summary {
     uint64_t totalSamplerBinds=0,totalSamplerRepeatSamePipeline=0,totalSamplerRepeatAcrossPipeline=0;
     uint64_t totalSamplerSkipSamePipeline=0,totalSamplerSkipAcrossPipeline=0;
     reluva::gfx::PassProfile totalMaterialPasses{};
+    uint64_t totalScheduleEligibleGroups=0,totalScheduleGroupedGroups=0,totalScheduleBatches=0,totalScheduleGroupedDraws=0;
 };
 constexpr size_t maxSamples=1000000;
 bool summarize(std::span<const Sample>,Summary&);

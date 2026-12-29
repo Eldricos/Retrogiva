@@ -2,6 +2,7 @@
 #pragma once
 #include "graphics/gfx3d.h"
 #include "graphics/atmosphere.h"
+#include "graphics/pass_schedule.h"
 #include <string>
 #include <vector>
 namespace retrogiva::material {
@@ -49,13 +50,13 @@ private:
 };
 class Queue {
 public:
-    bool add(const Material &m,const Instance &instance,float seconds,const Fog &fog={});
-    std::vector<DrawCall> ordered(const Vec3 &eye,const Vec3 &forward) const;
+    bool add(const Material &m,const Instance &instance,float seconds,const Fog &fog={},ScreenBounds bounds={});
+    std::vector<DrawCall> ordered(const Vec3 &eye,const Vec3 &forward,ScheduleStats* schedule=nullptr) const;
     // Optional capacity hints; clear retains both buffers for reuse.
     void reserve(size_t groups,size_t passes){items_.reserve(groups);draws_.reserve(passes);}
     void clear(){items_.clear();draws_.clear();}
 private:
-    struct Item {bool transparent;Vec3 center;size_t first,count;};
+    struct Item {bool transparent;Vec3 center;size_t first,count;ScreenBounds bounds;};
     std::vector<Item> items_;
     std::vector<DrawCall> draws_;
 };

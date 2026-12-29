@@ -166,7 +166,7 @@ bool Resources::upload(const assets::StaticAsset &a,std::string &error){
                 if(e||!id)return fail(e?e.message:"Mesh upload returned zero");
                 ids[i]=id;
             }
-            Item item;item.node=k;item.id=n.metadata.id;item.lo=n.minimum;item.hi=n.maximum;item.bounds=n.hasBounds;item.material=p.material<0?defaultMaterial:materials[size_t(p.material)];
+            Item item;item.node=k;item.id=n.metadata.id;item.lo=n.minimum;item.hi=n.maximum;item.bounds=n.hasBounds;item.localLo=p.minimum;item.localHi=p.maximum;item.material=p.material<0?defaultMaterial:materials[size_t(p.material)];
             auto &inst=item.instance;inst.mesh=ids[i];inst.indexCount=uint32_t(p.indices.size());inst.model=n.world;inst.mirrored=n.mirrored;
             Vec3 center{};for(int j=0;j<3;++j)center[j]=p.minimum[j]*.5f+p.maximum[j]*.5f;
             inst.center=transformPoint(n.world,center);
@@ -176,7 +176,7 @@ bool Resources::upload(const assets::StaticAsset &a,std::string &error){
     if(items_.empty())return fail("Scene contains no visible mesh primitives");
     return true;
 }
-std::vector<DrawCall> Resources::draws(const Vec3 &eye,const Vec3 &forward,float seconds,const material::Fog &fog,bool lightmaps,bool cull,std::span<const uint8_t> visibleNodes,std::span<const world::SceneLight> lights,const world::IndoorWorld *indoor,size_t *activeLights,std::span<const Vec3> nodeOffsets,SceneDrawTiming* timing,bool reuseQueue)const{
+std::vector<DrawCall> Resources::draws(const Vec3 &eye,const Vec3 &forward,float seconds,const material::Fog &fog,bool lightmaps,bool cull,std::span<const uint8_t> visibleNodes,std::span<const world::SceneLight> lights,const world::IndoorWorld *indoor,size_t *activeLights,std::span<const Vec3> nodeOffsets,SceneDrawTiming* timing,bool reuseQueue,const ScheduleView* schedule)const{
     using Clock=std::chrono::steady_clock;
     using Millis=std::chrono::duration<double,std::milli>;
     if(timing)*timing={};
@@ -204,7 +204,10 @@ std::vector<DrawCall> Resources::draws(const Vec3 &eye,const Vec3 &forward,float
         }
         if(m.emissive)m.emission*=indicatorFactor(i.id,lights,seconds);
         const auto lightEnd=timing?Clock::now():Clock::time_point{};
-        q.add(m,instance,seconds,fog);
+        material::ScreenBounds rect;
+        if(schedule&&i.bounds&&m.surface==material::SurfaceMode::opaque)
+            rect=material::projectBounds(i.localLo,i.localHi,instance.model,schedule->viewProj,schedule->width,schedule->height);
+        q.add(m,instance,seconds,fog,rect);
         if(timing){
             const auto materialEnd=Clock::now();
             timing->lightingMs+=Millis(lightEnd-lightStart).count();
@@ -212,7 +215,8 @@ std::vector<DrawCall> Resources::draws(const Vec3 &eye,const Vec3 &forward,float
         }
     }
     const auto orderStart=timing?Clock::now():Clock::time_point{};
-    auto ordered=q.ordered(eye,forward);
+    material::ScheduleStats ignored;
+    auto ordered=q.ordered(eye,forward,schedule?(timing?&timing->schedule:&ignored):nullptr);
     if(timing)timing->orderingMs=Millis(Clock::now()-orderStart).count();
     // Ordered output owns its own copies; only scratch capacity survives.
     if(reuseQueue)q.clear();

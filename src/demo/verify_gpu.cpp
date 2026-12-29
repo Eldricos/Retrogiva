@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "graphics/render_config.h"
+#include "graphics/material.h"
 #include "backends/platform/sdl3/sdl_system.h"
 #include <iostream>
 namespace retrogiva::demo {
@@ -231,5 +232,56 @@ int verifyGpuUniforms(){
     }
     r->setUniformReuse(false);r->destroyMesh(mesh);
     std::cout<<(ok?"GPU_UNIFORM_VERIFY PASS":"GPU_UNIFORM_VERIFY FAIL")<<'\n';return ok?0:1;
+}
+
+int verifyGpuScheduling(){
+    using namespace reluva;using namespace reluva::gfx;using namespace retrogiva::material;
+    SdlSystem sys;if(auto e=sys.init()){std::cerr<<e.message<<'\n';return 1;}
+    Renderer3D* r=nullptr;constexpr int w=128,h=96;
+    if(auto e=sys.init3D(w,h,r)){std::cerr<<e.message<<'\n';return 1;}
+    if(!r||!r->setSamplerReuse(false)||!r->setUniformReuse(false))return 1;
+    TextureParams params;params.nearest=true;params.mipmaps=false;
+    const uint8_t red[]={100,30,20,255},light[]={128,128,128,255};
+    TextureId base=0,lm=0;MeshId mesh=0;
+    if(r->createTexture(1,1,red,params,base)||r->createTexture(1,1,light,params,lm))return 1;
+    std::vector<Vertex> v(4);const float xy[4][2]={{-.16f,-.16f},{.16f,-.16f},{.16f,.16f},{-.16f,.16f}};
+    for(size_t i=0;i<4;++i){v[i].pos[0]=xy[i][0];v[i].pos[1]=xy[i][1];v[i].pos[2]=.5f;v[i].normal[2]=1;std::fill_n(v[i].color,4,uint8_t(255));}
+    if(r->createMesh(v,{0,1,2,0,2,3},mesh))return 1;
+    Material m;m.name="schedule";m.base=base;m.lightmap=lm;m.doubleSided=true;
+    Material alpha=m;alpha.lightmap=0;alpha.surface=SurfaceMode::translucent;alpha.tint={.1f,1,.2f,.5f};
+    Queue q;ScheduleStats stats;const auto vp=identity();
+    const Fog fog{{.1f,.2f,.3f},.1f,3.f};
+    auto add=[&](const Material& mat,float x,float y,bool bounded){
+        Instance i;i.mesh=mesh;i.indexCount=6;i.model[12]=x;i.model[13]=y;i.center={x,y,.5f};
+        auto rect=bounded?projectBounds({-.16f,-.16f,.5f},{.16f,.16f,.5f},i.model,vp,w,h):ScreenBounds{};
+        return q.add(mat,i,0,fog,rect);
+    };
+    // Disjoint first pair, overlapping/coplanar next groups, unknown barrier,
+    // transparent last. Fog/lightmap layers are kept in per-group order.
+    if(!add(m,-.65f,-.5f,true)||!add(m,.65f,-.5f,true)||!add(m,0,.5f,true)||
+       !add(m,.05f,.5f,true)||!add(m,-.05f,.5f,false)||!add(alpha,0,.5f,true))return 1;
+    const auto reference=q.ordered({}, {0,0,-1}),scheduled=q.ordered({}, {0,0,-1},&stats);
+    if(stats.groupedGroups<2||reference.size()!=scheduled.size())return 1;
+    auto render=[&](const std::vector<DrawCall>& calls,std::vector<uint8_t>& pixels,SubmissionTiming& timing){
+        if(!r->setSubmissionProfiling(true))return false;
+        r->beginFrame(vp,{0,0,1},{0,0,0});
+        for(const auto& d:calls)r->draw(d);
+        timing=r->submissionTiming();r->setSubmissionProfiling(false);
+        r->captureNextFrame();r->endFrame(nullptr);return r->takeCapture(pixels);
+    };
+    bool ok=true;
+    for(int samples:{1,4}){
+        const int actual=r->setMultisampling(samples);
+        if(samples==4&&actual==1){std::cout<<"SCHEDULE MSAA unavailable\n";continue;}
+        std::vector<uint8_t> a,b;SubmissionTiming ta,tb;
+        if(!render(reference,a,ta)||!render(scheduled,b,tb))return 1;
+        const auto c=retro::compareFrame(a,b,w,h,FrameColorMode::rgba8888);
+        size_t lit=0;for(size_t j=0;j+3<a.size();j+=4)if(a[j]||a[j+1]||a[j+2])++lit;
+        const bool pass=c.valid&&c.mismatched==0&&lit>100&&ta.samplerBinds==reference.size()&&tb.samplerBinds==scheduled.size()&&tb.pipelineBinds<ta.pipelineBinds;
+        std::cout<<"SCHEDULE_VERIFY samples="<<actual<<" mismatched="<<c.mismatched<<" referenceBinds="<<ta.pipelineBinds<<" scheduledBinds="<<tb.pipelineBinds<<" grouped="<<stats.groupedGroups<<" "<<(pass?"PASS":"FAIL")<<'\n';
+        ok=ok&&pass;
+    }
+    r->destroyMesh(mesh);r->destroyTexture(base);r->destroyTexture(lm);
+    std::cout<<(ok?"GPU_SCHEDULE_VERIFY PASS":"GPU_SCHEDULE_VERIFY FAIL")<<'\n';return ok?0:1;
 }
 }

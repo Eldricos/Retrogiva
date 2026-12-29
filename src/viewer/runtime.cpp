@@ -342,7 +342,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
     const auto benchmarkStart=Clock::now();
     const auto measureStart=benchmarkStart+std::chrono::seconds(bench?bench->warmup:0);
     const auto measureEnd=measureStart+std::chrono::seconds(bench?bench->seconds:0);
-    if(bench)std::cout<<"BENCHMARK START mode="<<(bench->sweep?"sweep":"spawn")<<" width="<<config.width<<" height="<<config.height<<" visibility="<<bench->visibility<<" queueReuse="<<bench->reuseQueue<<" pipelineFastPath="<<bench->pipelineFastPath<<" samplerReuse="<<bench->samplerReuse<<" uniformReuse="<<bench->uniformReuse<<" vsync=0 warmup="<<bench->warmup<<" seconds="<<bench->seconds<<" gpu="<<r->deviceName()<<'\n';
+    if(bench)std::cout<<"BENCHMARK START mode="<<(bench->sweep?"sweep":"spawn")<<" width="<<config.width<<" height="<<config.height<<" visibility="<<bench->visibility<<" queueReuse="<<bench->reuseQueue<<" pipelineFastPath="<<bench->pipelineFastPath<<" samplerReuse="<<bench->samplerReuse<<" uniformReuse="<<bench->uniformReuse<<" passScheduling="<<bench->passScheduling<<" vsync=0 warmup="<<bench->warmup<<" seconds="<<bench->seconds<<" gpu="<<r->deviceName()<<'\n';
     bool benchmarkComplete=false;
     while(!quit&&!sys.quitRequested()){
         auto frameStart=Clock::now();
@@ -708,8 +708,9 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
             std::cerr<<"BENCHMARK ABORT submission profiling unavailable\n";return 1;
         }
         auto queueStart=Clock::now();
+        const ScheduleView scheduleView{vp,config.width,config.height};
         auto draws=res.draws(view.eye,view.forward(),float(now-start)/1000,f,lightmaps,cull,mask,
-            dynamicLights?std::span<const world::SceneLight>(authoredLights):std::span<const world::SceneLight>{},&indoor,&activeLights,gameplay?std::span<const Vec3>(doors.offsets()):std::span<const Vec3>{},bench?&sceneTiming:nullptr,!bench||bench->reuseQueue);
+            dynamicLights?std::span<const world::SceneLight>(authoredLights):std::span<const world::SceneLight>{},&indoor,&activeLights,gameplay?std::span<const Vec3>(doors.offsets()):std::span<const Vec3>{},bench?&sceneTiming:nullptr,!bench||bench->reuseQueue,bench&&bench->passScheduling?&scheduleView:nullptr);
         const auto sceneDrawEnd=bench?Clock::now():Clock::time_point{};
         bool showAvatar=animated&&thirdPerson&&!followResult.fallback;
         if(showAvatar){
@@ -1024,7 +1025,7 @@ int run(const std::filesystem::path &path,bool walkMode,const std::filesystem::p
                  Millis(beginFrameEnd-queueEnd).count(),submission.drawPrepareMs,submission.drawFlushMs,submission.drawPipelineMs,submission.drawBindingMs,submission.uniformPackMs,submission.uniformPushMs,submission.drawEncodeMs,
                  submission.pipelineLookups,submission.pipelineFastHits,submission.pipelineMapHits,submission.pipelineCreates,submission.pipelineBinds,
                  submission.vertexBinds,submission.vertexRepeatSamePipeline,submission.vertexRepeatAcrossPipeline,submission.indexBinds,submission.indexRepeatSamePipeline,submission.indexRepeatAcrossPipeline,submission.paletteBinds,submission.paletteRepeatSamePipeline,submission.paletteRepeatAcrossPipeline,submission.samplerBinds,submission.samplerRepeatSamePipeline,submission.samplerRepeatAcrossPipeline,
-                 submission.samplerSkipSamePipeline,submission.samplerSkipAcrossPipeline,submission.materialPasses});
+                 submission.samplerSkipSamePipeline,submission.samplerSkipAcrossPipeline,submission.materialPasses,sceneTiming.schedule.eligibleGroups,sceneTiming.schedule.groupedGroups,sceneTiming.schedule.batches,sceneTiming.schedule.groupedDraws});
             if(frameEnd>=measureEnd){benchmarkComplete=true;break;}
         }
     }

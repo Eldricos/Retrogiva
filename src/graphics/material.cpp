@@ -122,19 +122,20 @@ Id Library::find(const std::string &name)const{
     for(size_t i=0;i<materials_.size();++i)if(materials_[i].name==name)return static_cast<Id>(i+1);
     return 0;
 }
-bool Queue::add(const Material &m,const Instance &i,float t,const Fog &f){
+bool Queue::add(const Material &m,const Instance &i,float t,const Fog &f,ScreenBounds bounds){
     const size_t first=draws_.size();
     // Roll back appended passes if allocation or construction throws.
     try {
         if(!appendPasses(draws_,m,i,t,f))return false;
-        items_.push_back({transparent(m.surface),i.center,first,draws_.size()-first});
+        items_.push_back({transparent(m.surface),i.center,first,draws_.size()-first,m.surface==SurfaceMode::opaque?bounds:ScreenBounds{}});
     } catch(...) {
         draws_.resize(first);
         throw;
     }
     return true;
 }
-std::vector<DrawCall> Queue::ordered(const Vec3 &eye,const Vec3 &forward)const{
+std::vector<DrawCall> Queue::ordered(const Vec3 &eye,const Vec3 &forward,ScheduleStats* schedule)const{
+    if(schedule)*schedule={};
     struct Ranked {const Item* item;double depth;};
     size_t blendedCount=0;
     for(const auto& i:items_)if(i.transparent)++blendedCount;
@@ -146,12 +147,47 @@ std::vector<DrawCall> Queue::ordered(const Vec3 &eye,const Vec3 &forward)const{
     auto copyGroup=[&](const Item& i){
         out.insert(out.end(),draws_.begin()+i.first,draws_.begin()+i.first+i.count);
     };
+    // Only interleave small contiguous windows of pairwise-disjoint opaque
+    // groups with identical state sequences. All other groups are barriers.
+    std::array<const Item*,8> batch{};size_t used=0;
+    auto flush=[&](){
+        if(used==1)copyGroup(*batch[0]);
+        else if(used>1){
+            ++schedule->batches;schedule->groupedGroups+=used;
+            schedule->groupedDraws+=used*batch[0]->count;
+            for(size_t pass=0;pass<batch[0]->count;++pass)
+                for(size_t j=0;j<used;++j)out.push_back(draws_[batch[j]->first+pass]);
+        }
+        used=0;
+    };
+    auto eligible=[&](const Item& i){
+        if(!i.bounds.valid||i.count<2)return false;
+        // Require a real state alternation; no benefit from an already uniform group.
+        bool different=false;
+        for(size_t j=1;j<i.count;++j)if(!(draws_[i.first+j].state==draws_[i.first].state))different=true;
+        return different;
+    };
+    auto compatible=[&](const Item& a,const Item& b){
+        if(a.count!=b.count||!separated(a.bounds,b.bounds))return false;
+        for(size_t j=0;j<a.count;++j)if(!(draws_[a.first+j].state==draws_[b.first+j].state))return false;
+        return true;
+    };
     for(const auto& i:items_){
-        if(!i.transparent){copyGroup(i);continue;}
+        if(!i.transparent){
+            if(!schedule){copyGroup(i);continue;}
+            if(!eligible(i)){flush();copyGroup(i);continue;}
+            ++schedule->eligibleGroups;
+            bool fits=used<batch.size();
+            for(size_t j=0;fits&&j<used;++j)fits=compatible(*batch[j],i);
+            if(!fits)flush();
+            batch[used++]=&i;continue;
+        }
+        if(schedule)flush();
         double depth=0;
         if(sortable)for(int k=0;k<3;++k)depth+=(double(i.center[k])-eye[k])*forward[k];
         blended.push_back({&i,depth});
     }
+    if(schedule)flush();
     if(sortable&&blended.size()>1)
         std::stable_sort(blended.begin(),blended.end(),[](const Ranked& a,const Ranked& b){return a.depth>b.depth;});
     for(const auto& r:blended)copyGroup(*r.item);

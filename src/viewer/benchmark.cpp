@@ -10,7 +10,7 @@ namespace retrogiva::benchmark {
 bool parse(std::span<const std::string_view> args,Options& out,std::string& error){
     Options o;
     auto fail=[&](const char* message){error=message;return false;};
-    if(args.size()<5||args.size()>10)return fail("Expected resolution, visibility, warmup seconds, measured seconds, CSV path");
+    if(args.size()<5||args.size()>11)return fail("Expected resolution, visibility, warmup seconds, measured seconds, CSV path");
     if(args[0]=="640x480"){}else if(args[0]=="800x600"){o.width=800;o.height=600;}else return fail("Invalid benchmark resolution");
     if(args[1]=="on")o.visibility=true;else if(args[1]!="off")return fail("Invalid benchmark visibility");
     auto number=[](std::string_view s,unsigned& n){
@@ -27,7 +27,8 @@ bool parse(std::span<const std::string_view> args,Options& out,std::string& erro
     if(args.size()>=7){if(args[6]=="queue-fresh")o.reuseQueue=false;else if(args[6]!="queue-reuse")return fail("Invalid queue mode (queue-fresh or queue-reuse)");}
     if(args.size()>=8){if(args[7]=="pipeline-map")o.pipelineFastPath=false;else if(args[7]!="pipeline-fast")return fail("Invalid pipeline mode (pipeline-fast or pipeline-map)");}
     if(args.size()>=9){if(args[8]=="sampler-on")o.samplerReuse=true;else if(args[8]!="sampler-off")return fail("Invalid sampler mode (sampler-off or sampler-on)");}
-    if(args.size()==10){if(args[9]=="uniform-on")o.uniformReuse=true;else if(args[9]!="uniform-off")return fail("Invalid uniform mode (uniform-off or uniform-on)");}
+    if(args.size()>=10){if(args[9]=="uniform-on")o.uniformReuse=true;else if(args[9]!="uniform-off")return fail("Invalid uniform mode (uniform-off or uniform-on)");}
+    if(args.size()==11){if(args[10]=="schedule-on")o.passScheduling=true;else if(args[10]!="schedule-off")return fail("Invalid scheduling mode (schedule-off or schedule-on)");}
     out=std::move(o);error.clear();return true;
 }
 static bool valid(const Sample& s){
@@ -36,6 +37,12 @@ static bool valid(const Sample& s){
        s.samplerSkipAcrossPipeline>s.pipelineLookups-s.samplerBinds-s.samplerSkipSamePipeline)return false;
     const auto samplerRequests=s.samplerBinds+s.samplerSkipSamePipeline+s.samplerSkipAcrossPipeline;
     if(!s.materialPasses.valid(samplerRequests,s.pipelineBinds))return false;
+    if(s.scheduleEligibleGroups>s.draws/2||s.scheduleGroupedGroups>s.scheduleEligibleGroups||
+       s.scheduleBatches>s.scheduleGroupedGroups/2||s.scheduleGroupedDraws>s.draws||
+       s.scheduleGroupedGroups>s.scheduleGroupedDraws/2||
+       (s.scheduleBatches==0)!=(s.scheduleGroupedGroups==0)||
+       (s.scheduleGroupedGroups==0)!=(s.scheduleGroupedDraws==0)||
+       (s.scheduleGroupedGroups/8+(s.scheduleGroupedGroups%8!=0))>s.scheduleBatches)return false;
     return std::isfinite(s.frameMs)&&s.frameMs>0&&
         std::isfinite(s.queueMs)&&s.queueMs>=0&&std::isfinite(s.endFrameMs)&&s.endFrameMs>=0&&
         std::isfinite(s.fenceWaitMs)&&s.fenceWaitMs>=0&&std::isfinite(s.renderPresentMs)&&s.renderPresentMs>=0&&std::isfinite(s.elapsedMs)&&s.elapsedMs>=0&&std::isfinite(s.yaw)&&
@@ -114,6 +121,14 @@ bool summarize(std::span<const Sample> samples,Summary& out){
         if(f.samplerSkipAcrossPipeline>UINT64_MAX-s.totalSamplerSkipAcrossPipeline)return false;
         s.totalSamplerSkipAcrossPipeline+=f.samplerSkipAcrossPipeline;
         if(!s.totalMaterialPasses.add(f.materialPasses))return false;
+        if(f.scheduleEligibleGroups>UINT64_MAX-s.totalScheduleEligibleGroups)return false;
+        s.totalScheduleEligibleGroups+=f.scheduleEligibleGroups;
+        if(f.scheduleGroupedGroups>UINT64_MAX-s.totalScheduleGroupedGroups)return false;
+        s.totalScheduleGroupedGroups+=f.scheduleGroupedGroups;
+        if(f.scheduleBatches>UINT64_MAX-s.totalScheduleBatches)return false;
+        s.totalScheduleBatches+=f.scheduleBatches;
+        if(f.scheduleGroupedDraws>UINT64_MAX-s.totalScheduleGroupedDraws)return false;
+        s.totalScheduleGroupedDraws+=f.scheduleGroupedDraws;
     }
     if(!std::isfinite(s.totalMs))return false;
     std::sort(times.begin(),times.end());
@@ -137,12 +152,12 @@ bool csv(std::ostream& out,std::span<const Sample> samples){
     for(auto name:materialPassNames)out<<",passDraws"<<name;
     for(auto name:materialPassNames)out<<",passInitialBinds"<<name;
     for(auto from:materialPassNames)for(auto to:materialPassNames)out<<",passSwitch"<<from<<"To"<<to;
-    out<<'\n';
+    out<<",scheduleEligibleGroups,scheduleGroupedGroups,scheduleBatches,scheduleGroupedDraws\n";
     size_t i=0;for(const auto& s:samples){out<<++i<<','<<s.frameMs<<','<<s.queueMs<<','<<s.endFrameMs<<','<<s.fenceWaitMs<<','<<s.renderPresentMs<<','<<s.draws<<','<<s.nodes<<','<<s.rooms<<','<<s.elapsedMs<<','<<s.yaw<<','<<s.visibilityMs<<','<<s.maskMs<<','<<s.sceneDrawMs<<','<<s.extraDrawMs<<','<<s.submitMs<<','<<s.lightingMs<<','<<s.materialMs<<','<<s.orderingMs<<','<<s.beginFrameMs<<','<<s.drawPrepareMs<<','<<s.drawFlushMs<<','<<s.drawPipelineMs<<','<<s.drawBindingMs<<','<<s.uniformPackMs<<','<<s.uniformPushMs<<','<<s.drawEncodeMs<<','<<s.pipelineLookups<<','<<s.pipelineFastHits<<','<<s.pipelineMapHits<<','<<s.pipelineCreates<<','<<s.pipelineBinds<<','<<s.vertexBinds<<','<<s.vertexRepeatSamePipeline<<','<<s.vertexRepeatAcrossPipeline<<','<<s.indexBinds<<','<<s.indexRepeatSamePipeline<<','<<s.indexRepeatAcrossPipeline<<','<<s.paletteBinds<<','<<s.paletteRepeatSamePipeline<<','<<s.paletteRepeatAcrossPipeline<<','<<s.samplerBinds<<','<<s.samplerRepeatSamePipeline<<','<<s.samplerRepeatAcrossPipeline<<','<<s.samplerSkipSamePipeline<<','<<s.samplerSkipAcrossPipeline;
         for(auto n:s.materialPasses.draws)out<<','<<n;
         for(auto n:s.materialPasses.initialBinds)out<<','<<n;
         for(const auto& row:s.materialPasses.switches)for(auto n:row)out<<','<<n;
-        out<<'\n';
+        out<<','<<s.scheduleEligibleGroups<<','<<s.scheduleGroupedGroups<<','<<s.scheduleBatches<<','<<s.scheduleGroupedDraws<<'\n';
     }
     return bool(out);
 }
@@ -172,10 +187,10 @@ static void quoted(std::ostream& out,std::string_view value){
     out<<'"';
 }
 bool metadata(std::ostream& out,const Options& o,const RunInfo& i,const Summary& s){
-    if((!o.samplerReuse&&(s.totalSamplerSkipSamePipeline||s.totalSamplerSkipAcrossPipeline))||(!o.pipelineFastPath&&s.totalPipelineFastHits!=0)||!s.frames||!std::isfinite(i.wallMs)||i.wallMs<s.totalMs||!std::isfinite(s.fps))return false;
+    if((!o.passScheduling&&(s.totalScheduleEligibleGroups||s.totalScheduleGroupedGroups||s.totalScheduleBatches||s.totalScheduleGroupedDraws))||(!o.samplerReuse&&(s.totalSamplerSkipSamePipeline||s.totalSamplerSkipAcrossPipeline))||(!o.pipelineFastPath&&s.totalPipelineFastHits!=0)||!s.frames||!std::isfinite(i.wallMs)||i.wallMs<s.totalMs||!std::isfinite(s.fps))return false;
     out.imbue(std::locale::classic());out<<std::fixed<<std::setprecision(6);
-    out<<"{\n  \"schema\":13,\n  \"workload\":\""<<(o.sweep?"sweep":"spawn")<<"\",\n  \"width\":"<<o.width<<",\"height\":"<<o.height
-       <<",\"visibility\":"<<(o.visibility?"true":"false")<<",\"queueReuse\":"<<(o.reuseQueue?"true":"false")<<",\"pipelineFastPath\":"<<(o.pipelineFastPath?"true":"false")<<",\"samplerReuse\":"<<(o.samplerReuse?"true":"false")<<",\"uniformReuse\":"<<(o.uniformReuse?"true":"false")<<",\"vsyncRequested\":false,\"warmupSeconds\":"<<o.warmup<<",\"seconds\":"<<o.seconds;
+    out<<"{\n  \"schema\":14,\n  \"workload\":\""<<(o.sweep?"sweep":"spawn")<<"\",\n  \"width\":"<<o.width<<",\"height\":"<<o.height
+       <<",\"visibility\":"<<(o.visibility?"true":"false")<<",\"queueReuse\":"<<(o.reuseQueue?"true":"false")<<",\"pipelineFastPath\":"<<(o.pipelineFastPath?"true":"false")<<",\"samplerReuse\":"<<(o.samplerReuse?"true":"false")<<",\"uniformReuse\":"<<(o.uniformReuse?"true":"false")<<",\"passScheduling\":"<<(o.passScheduling?"true":"false")<<",\"vsyncRequested\":false,\"warmupSeconds\":"<<o.warmup<<",\"seconds\":"<<o.seconds;
     auto field=[&](const char* name,std::string_view value){out<<",\n  \""<<name<<"\":";quoted(out,value);};
     field("scene",i.scene);field("avatar",i.avatar);field("gpu",i.gpu);field("platform",i.platform);field("presentation",i.presentation);
     field("sceneFingerprint",i.sceneFingerprint);field("avatarFingerprint",i.avatarFingerprint);
@@ -226,7 +241,10 @@ bool metadata(std::ostream& out,const Options& o,const RunInfo& i,const Summary&
         out<<",\"totalPassInitialBinds"<<materialPassNames[j]<<"\":"<<s.totalMaterialPasses.initialBinds[j];
     for(size_t from=0;from<materialPassCount;++from)for(size_t to=0;to<materialPassCount;++to)
         out<<",\"totalPassSwitch"<<materialPassNames[from]<<"To"<<materialPassNames[to]<<"\":"<<s.totalMaterialPasses.switches[from][to];
-    out<<"\n}\n";
+    out<<",\"totalScheduleEligibleGroups\":"<<s.totalScheduleEligibleGroups
+       <<",\"totalScheduleGroupedGroups\":"<<s.totalScheduleGroupedGroups
+       <<",\"totalScheduleBatches\":"<<s.totalScheduleBatches
+       <<",\"totalScheduleGroupedDraws\":"<<s.totalScheduleGroupedDraws<<"\n}\n";
     return bool(out);
 }
 bool writeMetadata(const Options& o,const RunInfo& i,const Summary& s,std::string& error){

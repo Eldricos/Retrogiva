@@ -40,7 +40,7 @@ int main(){
     if(s.totalVertexBinds!=500||s.totalVertexRepeatSamePipeline!=100||s.totalVertexRepeatAcrossPipeline!=200||s.totalIndexBinds!=400||s.totalIndexRepeatSamePipeline!=100||s.totalIndexRepeatAcrossPipeline!=100||s.totalPaletteBinds!=300||s.totalPaletteRepeatSamePipeline!=100||s.totalPaletteRepeatAcrossPipeline!=100||s.totalSamplerBinds!=900||s.totalSamplerRepeatSamePipeline!=200||s.totalSamplerRepeatAcrossPipeline!=500)return 41;
     RunInfo info;info.wallMs=5100;info.gpu="quote\"slash\\";
     std::ostringstream json;if(!metadata(json,o,info,s)||json.str().find("\"wallFps\"")==std::string::npos||json.str().find("quote\\\"slash\\\\")==std::string::npos)return 8;
-    if(json.str().find("\"schema\":13")==std::string::npos||json.str().find("\"meanSubmitMs\":2.000000")==std::string::npos||out.str().find("yaw,visibilityMs,maskMs,sceneDrawMs,extraDrawMs,submitMs")==std::string::npos)return 11;
+    if(json.str().find("\"schema\":14")==std::string::npos||json.str().find("\"meanSubmitMs\":2.000000")==std::string::npos||out.str().find("yaw,visibilityMs,maskMs,sceneDrawMs,extraDrawMs,submitMs")==std::string::npos)return 11;
     if(json.str().find("\"meanLightingMs\":0.125000")==std::string::npos||json.str().find("\"meanMaterialMs\":0.250000")==std::string::npos||json.str().find("\"meanOrderingMs\":0.062500")==std::string::npos||out.str().find("submitMs,lightingMs,materialMs,orderingMs,beginFrameMs,drawPrepareMs,drawFlushMs,drawPipelineMs,drawBindingMs,uniformPackMs,uniformPushMs,drawEncodeMs,pipelineLookups,pipelineFastHits,pipelineMapHits,pipelineCreates,pipelineBinds,vertexBinds,vertexRepeatSamePipeline,vertexRepeatAcrossPipeline,indexBinds,indexRepeatSamePipeline,indexRepeatAcrossPipeline,paletteBinds,paletteRepeatSamePipeline,paletteRepeatAcrossPipeline,samplerBinds,samplerRepeatSamePipeline,samplerRepeatAcrossPipeline,samplerSkipSamePipeline,samplerSkipAcrossPipeline,passDrawsOther,passDrawsOpaqueBase")==std::string::npos)return 15;
     if(out.str().find("cacheEligible")!=std::string::npos||json.str().find("\"materialCache\"")!=std::string::npos||json.str().find("\"totalCacheHits\"")!=std::string::npos)return 20;
     if(json.str().find("\"queueReuse\":true")==std::string::npos)return 23;
@@ -102,13 +102,26 @@ int main(){
     if(json.str().find("\"totalPassDrawsOther\":900")==std::string::npos||
        json.str().find("\"totalPassInitialBindsOther\":100")==std::string::npos||
        json.str().find("\"totalPassSwitchOtherToOther\":300")==std::string::npos||
-       out.str().find("passSwitchFogOverlayToFogOverlay\n")==std::string::npos)return 54;
+       out.str().find("passSwitchFogOverlayToFogOverlay,scheduleEligibleGroups,scheduleGroupedGroups,scheduleBatches,scheduleGroupedDraws\n")==std::string::npos)return 54;
     samples[0].materialPasses.draws[0]=8;if(summarize(samples,s)||csv(out,samples))return 55;
     samples[0].materialPasses.draws[0]=9;
     samples[0].materialPasses.initialBinds[0]=2;if(summarize(samples,s)||csv(out,samples))return 56;
     samples[0].materialPasses.initialBinds[0]=1;
     samples[0].materialPasses.switches[0][1]=1;if(summarize(samples,s)||csv(out,samples))return 57;
     samples[0].materialPasses.switches[0][1]=0;
+    const std::string_view scheduleOn[]={"640x480","on","0","30","result.csv","spawn","queue-reuse","pipeline-fast","sampler-off","uniform-off","schedule-on"};
+    const std::string_view scheduleOff[]={"640x480","on","0","30","result.csv","spawn","queue-reuse","pipeline-fast","sampler-off","uniform-off","schedule-off"};
+    const std::string_view scheduleBad[]={"640x480","on","0","30","result.csv","spawn","queue-reuse","pipeline-fast","sampler-off","uniform-off","schedule-bad"};
+    auto scheduled=samples;for(auto& sample:scheduled){sample.scheduleEligibleGroups=3;sample.scheduleGroupedGroups=2;sample.scheduleBatches=1;sample.scheduleGroupedDraws=4;}
+    Summary ss;std::ostringstream sj;
+    if(!parse(scheduleOn,o,error)||!o.passScheduling||parse(scheduleBad,o,error)||!o.passScheduling||
+       !summarize(scheduled,ss)||ss.totalScheduleEligibleGroups!=300||ss.totalScheduleGroupedGroups!=200||
+       ss.totalScheduleBatches!=100||ss.totalScheduleGroupedDraws!=400||!metadata(sj,o,info,ss)||
+       sj.str().find("\"passScheduling\":true")==std::string::npos||sj.str().find("\"totalScheduleGroupedDraws\":400")==std::string::npos)return 58;
+    if(!parse(scheduleOff,o,error)||o.passScheduling||metadata(sj,o,info,ss))return 59;
+    scheduled[0].scheduleGroupedGroups=4;if(summarize(scheduled,ss)||csv(out,scheduled))return 60;
+    scheduled[0].scheduleGroupedGroups=2;scheduled[0].scheduleBatches=0;
+    if(summarize(scheduled,ss)||csv(out,scheduled))return 61;
     // Every new stage rejects negative/nonfinite values; enforce nesting.
     double Sample::* stages[]={&Sample::beginFrameMs,&Sample::drawPrepareMs,&Sample::drawFlushMs,&Sample::drawPipelineMs,&Sample::drawBindingMs,&Sample::uniformPackMs,&Sample::uniformPushMs,&Sample::drawEncodeMs};
     for(auto stage:stages){

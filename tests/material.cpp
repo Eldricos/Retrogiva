@@ -134,6 +134,34 @@ void ordering(){
         }
     }
 }
+void scheduling(){
+    auto m=fixture();m.lightmap=11;
+    Queue q;ScheduleStats stats;
+    const auto vp=identity();
+    auto rect=[&](float x){
+        auto model=identity();model[12]=x;
+        return projectBounds({-.1f,-.1f,.5f},{.1f,.1f,.5f},model,vp,640,480);
+    };
+    const auto left=rect(-.6f),right=rect(.6f),middle=rect(0);
+    check(separated(left,right)&&separated(left,middle),"disjoint projection");
+    check(!projectBounds({-1,-1,-.1f},{1,1,.5f},identity(),vp,640,480).valid,"near plane barrier");
+    check(!projectBounds({0,0,.5f},{1,1,.5f},identity(),vp,0,480).valid,"invalid viewport");
+    auto bad=identity();bad[0]=std::numeric_limits<float>::infinity();
+    check(!projectBounds({0,0,.5f},{1,1,.5f},bad,vp,640,480).valid,"nonfinite barrier");
+    auto add=[&](MeshId id,ScreenBounds b){check(q.add(m,instance(id),0,{},b),"schedule add");};
+    add(1,left);add(2,right);add(3,right);add(4,{});
+    auto reference=q.ordered({}, {0,0,-1});auto sorted=q.ordered({}, {0,0,-1},&stats);
+    check(reference.size()==8&&sorted.size()==8,"schedule draw count");
+    check(sorted[0].mesh==1&&sorted[1].mesh==2&&sorted[2].mesh==1&&sorted[3].mesh==2&&
+          sorted[4].mesh==3&&sorted[5].mesh==3&&sorted[6].mesh==4&&sorted[7].mesh==4,"disjoint only");
+    check(stats.eligibleGroups==3&&stats.groupedGroups==2&&stats.batches==1&&stats.groupedDraws==4,"schedule stats");
+    q.clear();add(1,left);add(2,left);sorted=q.ordered({}, {0,0,-1},&stats);
+    check(stats.groupedGroups==0&&sorted[1].mesh==1,"overlap barrier");
+    q.clear();add(1,left);auto alpha=m;alpha.lightmap=0;alpha.surface=SurfaceMode::translucent;
+    check(q.add(alpha,instance(9),0,{},middle),"transparent barrier");add(2,right);
+    sorted=q.ordered({}, {0,0,-1},&stats);
+    check(stats.groupedGroups==0&&sorted[1].mesh==1&&sorted.back().mesh==9,"transparent order");
+}
 int main(int argc,char**argv){try{if(argc!=2)return 2;std::string_view t=argv[1];
-    if(t=="validation")validation();else if(t=="library")library();else if(t=="blending")blending();else if(t=="lighting")lighting();else if(t=="layers")layers();else if(t=="animation")animation();else if(t=="ordering")ordering();else return 2;
+    if(t=="validation")validation();else if(t=="library")library();else if(t=="blending")blending();else if(t=="lighting")lighting();else if(t=="layers")layers();else if(t=="animation")animation();else if(t=="ordering")ordering();else if(t=="scheduling")scheduling();else return 2;
     return 0;}catch(const std::exception &e){std::cerr<<e.what()<<'\n';return 1;}}
