@@ -106,6 +106,7 @@ public:
     bool setPipelineFastPath(bool enabled) override {
         _pipelineFastPath=enabled; _recentPipelines.clear(); return true;
     }
+    bool setSamplerReuse(bool enabled) override;
     void captureNextFrame() override { _captureWanted = true; }
     bool takeCapture(std::vector<uint8_t> &rgba) override {
         if (_capture.empty())
@@ -179,13 +180,19 @@ private:
     using VertexBindingKey=std::array<std::pair<SDL_GPUBuffer*,uint32_t>,2>;
     gfx::BindingObservation<VertexBindingKey> _observedVertex;
     gfx::BindingObservation<SDL_GPUBuffer*> _observedIndex,_observedPalette;
-    gfx::BindingObservation<std::pair<SDL_GPUTexture*,SDL_GPUSampler*>> _observedSampler;
+    using SamplerBindingKey=std::pair<SDL_GPUTexture*,SDL_GPUSampler*>;
+    gfx::BindingObservation<SamplerBindingKey> _observedSampler;
+    // Separate request history: only the audited Vulkan path may skip binds.
+    bool _reuseSampler=false;
+    gfx::BindingObservation<SamplerBindingKey> _samplerRequests;
     void resetBindingObservations() noexcept {
+        if (_reuseSampler) _samplerRequests.clear();
         if (!_profileSubmission) return;
         _observedVertex.clear(); _observedIndex.clear();
         _observedPalette.clear(); _observedSampler.clear();
     }
     void bindingPipelineChanged() noexcept {
+        if (_reuseSampler) _samplerRequests.pipelineChanged();
         if (!_profileSubmission) return;
         _observedVertex.pipelineChanged(); _observedIndex.pipelineChanged();
         _observedPalette.pipelineChanged(); _observedSampler.pipelineChanged();

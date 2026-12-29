@@ -93,6 +93,12 @@ if(NOT RETROGIVA_HEADLESS)
     src/backends/platform/sdl3/sdl_controller.cpp
     src/backends/graphics/sdl3/sdl_gpu.cpp
     src/backends/graphics/sdl3/sdl_compute.cpp)
+  # The experimental sampler reuse relies on the reviewed, pinned Vulkan
+  # implementation, not a general SDL API promise. Disable for system SDL
+  # or a user-provided FetchContent source override.
+  if(NOT RETROGIVA_USE_SYSTEM_SDL AND NOT FETCHCONTENT_SOURCE_DIR_SDL3)
+    target_compile_definitions(retrogiva_backend_sdl3 PRIVATE RETROGIVA_AUDITED_SDL_VULKAN=1)
+  endif()
   include(cmake/RetrogivaShaders.cmake)
   target_link_libraries(retrogiva_backend_sdl3 PUBLIC retrogiva_core retrogiva_graphics retrogiva_backend_sockets SDL3::SDL3)
   target_sources(retrogiva PRIVATE src/demo/runtime.cpp src/demo/verify_gpu.cpp src/viewer/runtime.cpp)

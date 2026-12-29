@@ -381,6 +381,7 @@ struct SubmissionTiming {
     uint64_t indexBinds=0,indexRepeatSamePipeline=0,indexRepeatAcrossPipeline=0;
     uint64_t paletteBinds=0,paletteRepeatSamePipeline=0,paletteRepeatAcrossPipeline=0;
     uint64_t samplerBinds=0,samplerRepeatSamePipeline=0,samplerRepeatAcrossPipeline=0;
+    uint64_t samplerSkipSamePipeline=0,samplerSkipAcrossPipeline=0;
 };
 class Renderer3D {
 public:
@@ -576,6 +577,8 @@ public:
     virtual SubmissionTiming submissionTiming() const { return {}; }
     // Benchmark reference path: disable only the recent-key pipeline lookup.
     virtual bool setPipelineFastPath(bool enabled) { (void)enabled; return false; }
+    // Experimental, opt-in. Unsupported backends retain the reference path.
+    virtual bool setSamplerReuse(bool enabled) { return !enabled; }
     /**
      * Keeps a copy of the next finished frame (as shown, brightness
      * included, without the overlay) for takeCapture().

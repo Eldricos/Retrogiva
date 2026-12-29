@@ -8,7 +8,7 @@ using namespace retrogiva::benchmark;
 int main(){
     Options o;std::string error;
     const std::string_view good[]={"800x600","on","10","30","result.csv"};
-    if(!parse(good,o,error)||o.width!=800||o.height!=600||!o.visibility||o.warmup!=10||o.seconds!=30||!o.reuseQueue||!o.pipelineFastPath)return 1;
+    if(!parse(good,o,error)||o.width!=800||o.height!=600||!o.visibility||o.warmup!=10||o.seconds!=30||!o.reuseQueue||!o.pipelineFastPath||o.samplerReuse)return 1;
     const std::string_view bad[]={"640x480","off","0","0","result.csv"};
     if(parse(bad,o,error)||o.width!=800)return 2;
     const std::string_view overflow[]={"640x480","off","99999999999999999","30","result.csv"};
@@ -40,8 +40,8 @@ int main(){
     if(s.totalVertexBinds!=500||s.totalVertexRepeatSamePipeline!=100||s.totalVertexRepeatAcrossPipeline!=200||s.totalIndexBinds!=400||s.totalIndexRepeatSamePipeline!=100||s.totalIndexRepeatAcrossPipeline!=100||s.totalPaletteBinds!=300||s.totalPaletteRepeatSamePipeline!=100||s.totalPaletteRepeatAcrossPipeline!=100||s.totalSamplerBinds!=900||s.totalSamplerRepeatSamePipeline!=200||s.totalSamplerRepeatAcrossPipeline!=500)return 41;
     RunInfo info;info.wallMs=5100;info.gpu="quote\"slash\\";
     std::ostringstream json;if(!metadata(json,o,info,s)||json.str().find("\"wallFps\"")==std::string::npos||json.str().find("quote\\\"slash\\\\")==std::string::npos)return 8;
-    if(json.str().find("\"schema\":10")==std::string::npos||json.str().find("\"meanSubmitMs\":2.000000")==std::string::npos||out.str().find("yaw,visibilityMs,maskMs,sceneDrawMs,extraDrawMs,submitMs")==std::string::npos)return 11;
-    if(json.str().find("\"meanLightingMs\":0.125000")==std::string::npos||json.str().find("\"meanMaterialMs\":0.250000")==std::string::npos||json.str().find("\"meanOrderingMs\":0.062500")==std::string::npos||out.str().find("submitMs,lightingMs,materialMs,orderingMs,beginFrameMs,drawPrepareMs,drawFlushMs,drawPipelineMs,drawBindingMs,uniformPackMs,uniformPushMs,drawEncodeMs,pipelineLookups,pipelineFastHits,pipelineMapHits,pipelineCreates,pipelineBinds,vertexBinds,vertexRepeatSamePipeline,vertexRepeatAcrossPipeline,indexBinds,indexRepeatSamePipeline,indexRepeatAcrossPipeline,paletteBinds,paletteRepeatSamePipeline,paletteRepeatAcrossPipeline,samplerBinds,samplerRepeatSamePipeline,samplerRepeatAcrossPipeline\n")==std::string::npos)return 15;
+    if(json.str().find("\"schema\":11")==std::string::npos||json.str().find("\"meanSubmitMs\":2.000000")==std::string::npos||out.str().find("yaw,visibilityMs,maskMs,sceneDrawMs,extraDrawMs,submitMs")==std::string::npos)return 11;
+    if(json.str().find("\"meanLightingMs\":0.125000")==std::string::npos||json.str().find("\"meanMaterialMs\":0.250000")==std::string::npos||json.str().find("\"meanOrderingMs\":0.062500")==std::string::npos||out.str().find("submitMs,lightingMs,materialMs,orderingMs,beginFrameMs,drawPrepareMs,drawFlushMs,drawPipelineMs,drawBindingMs,uniformPackMs,uniformPushMs,drawEncodeMs,pipelineLookups,pipelineFastHits,pipelineMapHits,pipelineCreates,pipelineBinds,vertexBinds,vertexRepeatSamePipeline,vertexRepeatAcrossPipeline,indexBinds,indexRepeatSamePipeline,indexRepeatAcrossPipeline,paletteBinds,paletteRepeatSamePipeline,paletteRepeatAcrossPipeline,samplerBinds,samplerRepeatSamePipeline,samplerRepeatAcrossPipeline,samplerSkipSamePipeline,samplerSkipAcrossPipeline\n")==std::string::npos)return 15;
     if(out.str().find("cacheEligible")!=std::string::npos||json.str().find("\"materialCache\"")!=std::string::npos||json.str().find("\"totalCacheHits\"")!=std::string::npos)return 20;
     if(json.str().find("\"queueReuse\":true")==std::string::npos)return 23;
     std::ostringstream freshJson;
@@ -71,6 +71,24 @@ int main(){
     samples[0].samplerRepeatSamePipeline=5;
     if(summarize(samples,s)||csv(out,samples))return 44;
     samples[0].samplerRepeatSamePipeline=2;
+    const std::string_view samplerOn[]={"640x480","on","0","30","result.csv","spawn","queue-reuse","pipeline-fast","sampler-on"};
+    const std::string_view samplerOff[]={"640x480","on","0","30","result.csv","spawn","queue-reuse","pipeline-fast","sampler-off"};
+    const std::string_view samplerBad[]={"640x480","on","0","30","result.csv","spawn","queue-reuse","pipeline-fast","sampler-invalid"};
+    if(!parse(samplerOn,o,error)||!o.samplerReuse||parse(samplerBad,o,error)||!o.samplerReuse)return 45;
+    auto reused=samples;
+    for(auto& sample:reused){sample.samplerBinds=2;sample.samplerRepeatSamePipeline=0;sample.samplerRepeatAcrossPipeline=0;sample.samplerSkipSamePipeline=2;sample.samplerSkipAcrossPipeline=5;}
+    Summary reuseSummary;std::ostringstream reuseJson;
+    if(!summarize(reused,reuseSummary)||reuseSummary.totalSamplerBinds!=200||reuseSummary.totalSamplerSkipSamePipeline!=200||
+       reuseSummary.totalSamplerSkipAcrossPipeline!=500||!metadata(reuseJson,o,info,reuseSummary)||
+       reuseJson.str().find("\"samplerReuse\":true")==std::string::npos||
+       reuseJson.str().find("\"totalSamplerSkipSamePipeline\":200")==std::string::npos||
+       reuseJson.str().find("\"totalSamplerSkipAcrossPipeline\":500")==std::string::npos)return 46;
+    if(!parse(samplerOff,o,error)||o.samplerReuse||metadata(reuseJson,o,info,reuseSummary))return 47;
+    reused[0].samplerSkipAcrossPipeline=6;
+    if(summarize(reused,reuseSummary)||csv(out,reused))return 48;
+    reused[0].samplerSkipAcrossPipeline=UINT64_MAX;
+    if(summarize(reused,reuseSummary)||csv(out,reused))return 49;
+    if(json.str().find("\"samplerReuse\":false")==std::string::npos||json.str().find("\"totalSamplerSkipAcrossPipeline\":0")==std::string::npos)return 50;
     // Every new stage rejects negative/nonfinite values; enforce nesting.
     double Sample::* stages[]={&Sample::beginFrameMs,&Sample::drawPrepareMs,&Sample::drawFlushMs,&Sample::drawPipelineMs,&Sample::drawBindingMs,&Sample::uniformPackMs,&Sample::uniformPushMs,&Sample::drawEncodeMs};
     for(auto stage:stages){

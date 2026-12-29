@@ -91,4 +91,90 @@ int verifyGpu(){
     r->destroyMesh(mesh);r->destroyTexture(tex);
     std::cout<<(ok?"GPU_VERIFY PASS":"GPU_VERIFY FAIL")<<"\n";return ok?0:1;
 }
+
+// Compare real GPU captures with sampler reuse on/off, including pipeline,
+// texture and sampler changes, fallback, skinning, pass reset and MSAA.
+int verifyGpuSamplers(){
+    using namespace reluva;using namespace reluva::gfx;
+    SdlSystem sys;if(auto e=sys.init()){std::cerr<<e.message<<'\n';return 1;}
+    Renderer3D* r=nullptr;constexpr int w=64,h=64;
+    if(auto e=sys.init3D(w,h,r)){std::cerr<<e.message<<'\n';return 1;}
+    if(!r||!r->setSamplerReuse(true)){
+        std::cerr<<"GPU_SAMPLER_VERIFY unsupported audited Vulkan path\n";return 1;
+    }
+    r->setSamplerReuse(false);
+    std::cout<<"GPU: "<<r->deviceName()<<'\n';
+    TextureParams params;params.nearest=true;params.mipmaps=false;params.clamp=true;
+    const uint8_t red[]={255,0,0,255},green[]={0,255,0,255};
+    TextureId a=0,b=0,c=0;MeshId mesh=0,skin=0;
+    if(r->createTexture(1,1,red,params,a))return 1;
+    if(r->createTexture(1,1,green,params,b))return 1;
+    params.nearest=false;
+    if(r->createTexture(1,1,green,params,c))return 1;
+    std::vector<Vertex> v(4);const float xy[4][4]={{-1,-1,0,1},{1,-1,1,1},{1,1,1,0},{-1,1,0,0}};
+    for(size_t k=0;k<4;++k){
+        v[k].pos[0]=xy[k][0];v[k].pos[1]=xy[k][1];v[k].pos[2]=.5f;
+        v[k].uv[0]=xy[k][2];v[k].uv[1]=xy[k][3];v[k].normal[2]=1;
+        std::fill_n(v[k].color,4,uint8_t(255));
+    }
+    const std::vector<uint32_t> indices{0,1,2,0,2,3};
+    if(r->createMesh(v,indices,mesh))return 1;
+    std::vector<SkinInfluence> influences(4);
+    for(auto& i:influences){i.joints={0,0,0,0};i.weights={1,0,0,0};}
+    if(r->createSkinnedMesh(v,indices,influences,1,skin))return 1;
+    if(r->setJointPalette(skin,{identity()}))return 1;
+    bool ok=true;
+    const auto render=[&](bool reuse,std::vector<uint8_t>& pixels,SubmissionTiming& counts){
+        if(!r->setSamplerReuse(reuse)||!r->setSubmissionProfiling(true))return false;
+        r->beginFrame(identity(),{0,0,1},{0,0,0});
+        DrawCall d;d.mesh=mesh;d.indexCount=6;d.state.cull=Cull::kNone;
+        d.state.depthTest=d.state.depthWrite=false;
+        auto tile=[&](int n,TextureId t,MeshId m,bool depth){
+            r->setViewport((n%4)*16,(n/4)*32,16,32);
+            d.texture=t;d.mesh=m;d.state.depthTest=depth;r->draw(d);
+        };
+        tile(0,a,mesh,false);tile(1,a,mesh,false); // same pipeline
+        tile(2,a,skin,false); // compatible fragment layout, different vertex shader
+        tile(3,b,mesh,false);
+        r->clearDepth(); // must bind again in a new pass
+        tile(4,b,mesh,false);tile(5,b,mesh,true); // same resource, new pipeline
+        tile(6,c,mesh,true); // different texture and sampler
+        tile(7,0,mesh,true); // white fallback
+        counts=r->submissionTiming();
+        r->setSubmissionProfiling(false);
+        r->captureNextFrame();r->endFrame(nullptr);
+        return r->takeCapture(pixels);
+    };
+    for(int samples:{1,4}){
+        const int actual=r->setMultisampling(samples);
+        if(samples==4&&actual==1){std::cout<<"SAMPLER MSAA unavailable\n";continue;}
+        for(float gamma:{1.f,1.2f}){
+            r->setGamma(gamma);
+            std::vector<uint8_t> reference,reused;
+            SubmissionTiming refCounts,fastCounts;
+            if(!render(false,reference,refCounts)||!render(true,reused,fastCounts))return 1;
+            const auto comparison=retro::compareFrame(reference,reused,w,h,FrameColorMode::rgba8888);
+            // Nonblank reference with all three known colours prevents a false pass.
+            size_t reds=0,greens=0,whites=0;
+            for(size_t i=0;i+3<reference.size();i+=4){
+                const auto R=reference[i],G=reference[i+1],B=reference[i+2];
+                if(R>200&&G<20&&B<20)++reds;
+                if(G>200&&R<20&&B<20)++greens;
+                if(R>200&&G>200&&B>200)++whites;
+            }
+            const bool pass=comparison.valid&&comparison.mismatched==0&&reds>100&&greens>100&&whites>100&&
+                refCounts.samplerBinds==8&&refCounts.samplerSkipSamePipeline==0&&refCounts.samplerSkipAcrossPipeline==0&&
+                fastCounts.samplerBinds==5&&fastCounts.samplerSkipSamePipeline==1&&fastCounts.samplerSkipAcrossPipeline==2&&
+                refCounts.pipelineBinds==fastCounts.pipelineBinds;
+            std::cout<<"SAMPLER_VERIFY samples="<<actual<<" gamma="<<gamma<<" mismatched="<<comparison.mismatched
+                <<" referenceBinds="<<refCounts.samplerBinds<<" reusedBinds="<<fastCounts.samplerBinds
+                <<" sameSkips="<<fastCounts.samplerSkipSamePipeline<<" acrossSkips="<<fastCounts.samplerSkipAcrossPipeline
+                <<" "<<(pass?"PASS":"FAIL")<<'\n';
+            ok=ok&&pass;
+        }
+    }
+    r->setSamplerReuse(false);
+    r->destroyMesh(skin);r->destroyMesh(mesh);r->destroyTexture(a);r->destroyTexture(b);r->destroyTexture(c);
+    std::cout<<(ok?"GPU_SAMPLER_VERIFY PASS":"GPU_SAMPLER_VERIFY FAIL")<<'\n';return ok?0:1;
+}
 }

@@ -684,6 +684,24 @@ Error SdlGpuRenderer::updateTextures(const std::vector<gfx::TextureRegion> &regi
     return ok ? Error::success() : sdlError("Cannot update a texture");
 }
 
+bool SdlGpuRenderer::setSamplerReuse(bool enabled) {
+    _reuseSampler=false;
+    _samplerRequests.clear();
+    if (!enabled) return true;
+#if defined(RETROGIVA_AUDITED_SDL_VULKAN) && RETROGIVA_AUDITED_SDL_VULKAN
+    // Pinned SDL 3.4.14: Vulkan BindGraphicsPipeline retains fragment
+    // sampler/view arrays and dirties descriptors; EndRenderPass clears them.
+    // Every graphics pipeline here shares _fragmentShader (slot 0, one sampler).
+    const char* driver=SDL_GetGPUDeviceDriver(_device);
+    if (driver && std::strcmp(driver,"vulkan")==0 &&
+        SDL_GetVersion()==SDL_VERSIONNUM(3,4,14)) {
+        _reuseSampler=true;
+        return true;
+    }
+#endif
+    return false; // explicit request unsupported; leave reference path active
+}
+
 std::string SdlGpuRenderer::deviceName() const {
     const SDL_PropertiesID props = SDL_GetGPUDeviceProperties(_device);
     std::string name = SDL_GetStringProperty(props, SDL_PROP_GPU_DEVICE_NAME_STRING, "unknown GPU");
@@ -1088,10 +1106,8 @@ void SdlGpuRenderer::draw(const gfx::DrawCall &call) {
     }
     if (p != _boundPipeline) {
         SDL_BindGPUGraphicsPipeline(_pass, p);
-        if (_profileSubmission) {
-            ++_submissionTiming.pipelineBinds;
-            bindingPipelineChanged();
-        }
+        if (_profileSubmission) ++_submissionTiming.pipelineBinds;
+        bindingPipelineChanged();
         _boundPipeline = p;
     }
     mark(_submissionTiming.drawPipelineMs);
@@ -1124,9 +1140,16 @@ void SdlGpuRenderer::draw(const gfx::DrawCall &call) {
     if (tex == _textures.end())
         tex = _textures.find(_white);
     SDL_GPUTextureSamplerBinding binding{tex->second.texture, _samplers[tex->second.sampler]};
-    SDL_BindGPUFragmentSamplers(_pass, 0, &binding, 1);
-    if (profile) gfx::countBinding(_observedSampler,std::pair{binding.texture,binding.sampler},
-                _submissionTiming.samplerBinds,_submissionTiming.samplerRepeatSamePipeline,_submissionTiming.samplerRepeatAcrossPipeline);
+    const SamplerBindingKey key{binding.texture,binding.sampler};
+    const auto repeat=_reuseSampler?_samplerRequests.observe(key):gfx::BindingRepeat::changed;
+    if (repeat==gfx::BindingRepeat::changed) {
+        SDL_BindGPUFragmentSamplers(_pass, 0, &binding, 1);
+        if (profile) gfx::countBinding(_observedSampler,key,
+            _submissionTiming.samplerBinds,_submissionTiming.samplerRepeatSamePipeline,_submissionTiming.samplerRepeatAcrossPipeline);
+    } else if (profile) {
+        if (repeat==gfx::BindingRepeat::samePipeline) ++_submissionTiming.samplerSkipSamePipeline;
+        else ++_submissionTiming.samplerSkipAcrossPipeline;
+    }
     mark(_submissionTiming.drawBindingMs);
 
     VertexUniforms vu{};
